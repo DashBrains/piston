@@ -16,7 +16,7 @@ class HomeController {
         return this.response.send('hello world !')
     }
 
-    @Get(":id")
+    @Get("/id/:id")
     @View()
     public View() {
         return {data: this.request.params.id}
