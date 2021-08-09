@@ -12,6 +12,7 @@
     "url": "git+https://github.com/frederic2ec/piston.git"
   },
   "scripts": {
+    "prepublish": "npm run build",
     "build": "tsc",
     "build:watch": "tsc --watch"
   },
