@@ -25,7 +25,7 @@ class Bootstrapper {
         }
         config?.modules?.forEach(async module=> {
             if(module.beforeBootstrap) {
-                const result = await module.beforeBootstrap(this.#root)
+                const result = await module.beforeBootstrap(this.#root, this.#app)
                 if (!result) {
                     process.exit(1)
                 }
