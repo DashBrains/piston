@@ -33,20 +33,20 @@ class Routes {
                 const routePath = path.join('/', <string>controller.path, <string>route.path)
                 const functionName = this.getFunction(route.method)
                 // @ts-ignore
-                this.#router[functionName](routePath, (req: Request, res: Response) => {
+                this.#router[functionName](routePath, async (req: Request, res: Response) => {
                     const control = require(<string>controller.file)
                     const classs = new control[controller.name]()
                     classs.request = req
                     classs.response = res
                     switch(route.action) {
                         case Action.JSON:
-                            return res.json(classs[route.function]())
+                            return res.json(await classs[route.function]())
                         case Action.SEND:
-                            return res.send(classs[route.function]())
+                            return res.send(await classs[route.function]())
                         case Action.VIEW:
-                            return res.render(path.join(<string>controller.name.toLocaleLowerCase().replace('controller', ''), <string>route.function.toLocaleLowerCase()), classs[route.function]())
+                            return res.render(path.join(<string>controller.name.toLocaleLowerCase().replace('controller', ''), <string>route.function.toLocaleLowerCase()), await classs[route.function]())
                         default:
-                            return classs[route.function]()
+                            return await classs[route.function]()
                     }
                 })
             })
