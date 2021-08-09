@@ -1,33 +1,17 @@
 import "reflect-metadata"
-import {createConnection} from "typeorm";
-import * as glob from "glob";
-import * as path from "path";
-import {TypeormConfig} from "./types";
+import {ConnectionOptions, createConnection} from "typeorm";
 
 class TypeormModule {
-    #config: TypeormConfig
-    #entities = []
+    #config: ConnectionOptions
 
-    constructor(config: TypeormConfig) {
+    constructor(config: ConnectionOptions) {
         if(config) {
             this.#config = config
         }
 
     }
-    public beforeBootstrap(root: string) {
+    public beforeBootstrap() {
         return new Promise((resolve, _) => {
-            const models = glob.sync(path.join(root, "models", "*.model.*"))
-            models.forEach(model => {
-                const classs = require(model) as object
-
-                Object.keys(classs).forEach(key => {
-                    // @ts-ignore
-                    this.#entities.push(classs[key])
-                })
-            })
-
-            this.#config.entities = this.#entities
-
             // @ts-ignore
             createConnection(this.#config).then((_) => {
                 console.log("TypeORM => Connection successful !")

@@ -1,0 +1,30 @@
+{
+  "name": "@piston/apolloserver",
+  "private": true,
+  "version": "0.0.1",
+  "description": "> TODO: description",
+  "author": "frederic2ec <freddy.cho@hotmail.com>",
+  "homepage": "https://github.com/frederic2ec/piston#readme",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "typings": "dist/index.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/frederic2ec/piston.git"
+  },
+  "scripts": {
+    "build": "tsc",
+    "build:watch": "tsc --watch"
+  },
+  "bugs": {
+    "url": "https://github.com/frederic2ec/piston/issues"
+  },
+  "devDependencies": {
+    "@types/node": "^16.0.0"
+  },
+  "peerDependencies": {
+    "apollo-server-express": "^3.0.2",
+    "graphql": "^15.5.1",
+    "typeorm": "^0.2.34"
+  }
+}

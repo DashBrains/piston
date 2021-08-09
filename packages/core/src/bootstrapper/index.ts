@@ -6,6 +6,7 @@ import {BootstrapperConfig} from "../types"
 import {Routes} from "./routes"
 import * as exphbs from "express-handlebars"
 import * as bodyParser from "body-parser";
+import * as cors from "cors"
 
 class Bootstrapper {
     #app: Express = express()
@@ -23,11 +24,15 @@ class Bootstrapper {
             this.#host = config.host
         }
         config?.modules?.forEach(async module=> {
-            const result = await module.beforeBootstrap(this.#root)
-            if (!result) {
-                process.exit(1)
+            if(module.beforeBootstrap) {
+                const result = await module.beforeBootstrap(this.#root)
+                if (!result) {
+                    process.exit(1)
+                }
             }
         })
+        // Cors
+        this.#app.use(cors())
         // Set support of JSON
         this.#app.use(bodyParser.json());
         this.#app.use(bodyParser.urlencoded({ extended: false }));
@@ -43,6 +48,15 @@ class Bootstrapper {
         const router = new Routes()
         router.generateRoutes()
         this.#app.use(router.getRouter())
+        // Before startup
+        config?.modules?.forEach(async module=> {
+            if (module.beforeStartup) {
+                const result = await module.beforeStartup(this.#root, this.#app)
+                if (!result) {
+                    process.exit(1)
+                }
+            }
+        })
         // Launch app
         this.listen()
     }
