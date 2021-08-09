@@ -1,5 +1,5 @@
 import * as express from "express";
-import {Application} from "express";
+import {Application } from "express";
 import * as path from "path"
 import cache from "../cache/controller"
 import {BootstrapperConfig} from "../types"
