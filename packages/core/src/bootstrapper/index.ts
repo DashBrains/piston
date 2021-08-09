@@ -1,5 +1,5 @@
 import * as express from "express";
-import {Express} from "express";
+import {Application } from "express";
 import * as path from "path"
 import cache from "../cache/controller"
 import {BootstrapperConfig} from "../types"
@@ -9,7 +9,7 @@ import * as bodyParser from "body-parser";
 import * as cors from "cors"
 
 class Bootstrapper {
-    #app: Express = express()
+    #app: Application = express()
 
     #port: number = parseInt(process.env.PORT || "8080")
     #host: string = process.env.HOST || "0.0.0.0"
@@ -25,7 +25,7 @@ class Bootstrapper {
         }
         config?.modules?.forEach(async module=> {
             if(module.beforeBootstrap) {
-                const result = await module.beforeBootstrap(this.#root)
+                const result = await module.beforeBootstrap(this.#root, this.#app)
                 if (!result) {
                     process.exit(1)
                 }
