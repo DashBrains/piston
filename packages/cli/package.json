@@ -1,5 +1,5 @@
 {
-  "name": "@piston/cli",
+  "name": "@pistonjs/cli",
   "private": true,
   "version": "0.0.1",
   "description": "> TODO: description",
