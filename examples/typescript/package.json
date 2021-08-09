@@ -1,7 +1,7 @@
 {
   "name": "typescript-example",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.0.1",
   "description": "",
   "main": "index.ts",
   "scripts": {
@@ -13,9 +13,9 @@
   "keywords": [],
   "author": "",
   "dependencies": {
-    "@piston/apolloserver": "*",
-    "@piston/core": "*",
-    "@piston/typeorm": "*",
+    "@piston/apolloserver": "^0.0.1",
+    "@piston/core": "^0.0.1",
+    "@piston/typeorm": "^0.0.1",
     "apollo-server-express": "^3.0.2",
     "graphql": "^15.5.1",
     "pg": "^8.6.0",
