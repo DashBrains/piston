@@ -1,5 +1,6 @@
 {
   "name": "@piston/cli",
+  "private": true,
   "version": "0.0.0",
   "description": "> TODO: description",
   "author": "frederic2ec <freddy.cho@hotmail.com>",
