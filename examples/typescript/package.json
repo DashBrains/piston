@@ -16,15 +16,15 @@
     "@piston/apolloserver": "^0.0.1",
     "@piston/core": "^0.0.1",
     "@piston/typeorm": "^0.0.1",
-    "apollo-server-express": "^3.0.2",
+    "apollo-server-express": "^3.1.2",
     "graphql": "^15.5.1",
-    "pg": "^8.6.0",
+    "pg": "^8.7.1",
     "reflect-metadata": "^0.1.13",
-    "typeorm": "^0.2.34"
+    "typeorm": "^0.2.36"
   },
   "devDependencies": {
     "ts-node-dev": "^1.1.8",
-    "typescript": "^4.2.3"
+    "typescript": "^4.3.5"
   },
   "license": "ISC"
 }

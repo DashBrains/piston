@@ -20,7 +20,7 @@
     "url": "https://github.com/frederic2ec/piston/issues"
   },
   "devDependencies": {
-    "@types/node": "^16.0.0"
+    "@types/node": "^16.4.13"
   },
   "dependencies": {
     "reflect-metadata": "^0.1.13"
