@@ -1,10 +1,10 @@
 import * as express from "express";
-import {Application } from "express";
+import {Application} from "express";
 import * as path from "path"
 import cache from "../cache/controller"
 import {BootstrapperConfig} from "../types"
 import {Routes} from "./routes"
-import * as exphbs from "express-handlebars"
+import {engine as exphbs} from "express-handlebars"
 import * as bodyParser from "body-parser";
 import * as cors from "cors"
 
@@ -23,8 +23,8 @@ class Bootstrapper {
         if (config?.host && !process.env.HOST) {
             this.#host = config.host
         }
-        config?.modules?.forEach(async module=> {
-            if(module.beforeBootstrap) {
+        config?.modules?.forEach(async module => {
+            if (module.beforeBootstrap) {
                 const result = await module.beforeBootstrap(this.#root, this.#app)
                 if (!result) {
                     process.exit(1)
@@ -35,7 +35,7 @@ class Bootstrapper {
         this.#app.use(cors())
         // Set support of JSON
         this.#app.use(bodyParser.json());
-        this.#app.use(bodyParser.urlencoded({ extended: false }));
+        this.#app.use(bodyParser.urlencoded({extended: false}));
         // Set view engine
         this.#app.engine('handlebars', exphbs());
         this.#app.set('view engine', 'handlebars');
@@ -49,7 +49,7 @@ class Bootstrapper {
         router.generateRoutes()
         this.#app.use(router.getRouter())
         // Before startup
-        config?.modules?.forEach(async module=> {
+        config?.modules?.forEach(async module => {
             if (module.beforeStartup) {
                 const result = await module.beforeStartup(this.#root, this.#app)
                 if (!result) {
@@ -68,4 +68,4 @@ class Bootstrapper {
     }
 }
 
-export { Bootstrapper };
+export {Bootstrapper};

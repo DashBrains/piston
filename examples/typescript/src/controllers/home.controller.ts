@@ -1,4 +1,4 @@
-import {Controller, Get, Send, View, Response, Request} from "@piston/core"
+import {Controller, Get, Send, View, Response, Request} from "@pistonjs/core"
 
 @Controller("/")
 class HomeController {

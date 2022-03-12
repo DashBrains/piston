@@ -1,4 +1,4 @@
-import {Controller, Get, Json, Response, Request} from "@piston/core";
+import {Controller, Get, Json, Response, Request} from "@pistonjs/core";
 
 @Controller()
 class AuthController {

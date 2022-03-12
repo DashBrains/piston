@@ -13,14 +13,7 @@
   "keywords": [],
   "author": "",
   "dependencies": {
-    "@pistonjs/apolloserver": "^0.0.3",
-    "@pistonjs/core": "^0.0.1",
-    "@pistonjs/typeorm": "^0.0.3",
-    "apollo-server-express": "^3.1.2",
-    "graphql": "^15.5.1",
-    "pg": "^8.7.1",
-    "reflect-metadata": "^0.1.13",
-    "typeorm": "^0.2.36"
+    "@pistonjs/core": "workspace:*"
   },
   "devDependencies": {
     "ts-node-dev": "^1.1.8",
