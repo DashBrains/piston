@@ -1,2 +1,3 @@
 export * from "./bootstrapper"
-export * from "./controllerCache"
+export * from "./controller"
+export * from "./module"

@@ -13,7 +13,8 @@
   "keywords": [],
   "author": "",
   "dependencies": {
-    "@pistonjs/core": "workspace:*"
+    "@pistonjs/core": "workspace:*",
+    "express-handlebars": "^6.0.3"
   },
   "devDependencies": {
     "ts-node-dev": "^1.1.8",

@@ -1,6 +1,6 @@
 import * as glob from "glob";
 import * as path from "path";
-import {ControllerCache as ControllerCacheType, RouteCache} from "../types"
+import {Controller as ControllerCacheType, RouteCache} from "../types"
 
 class ControllerCache {
     #controllers: ControllerCacheType[] = []

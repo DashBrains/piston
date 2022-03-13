@@ -20,7 +20,7 @@ export interface RouteCache {
     controller: string
 }
 
-export interface ControllerCache {
+export interface Controller {
     name: string,
     path?: string,
     routes?: RouteCache[],
