@@ -5,6 +5,7 @@ import { Job } from '../src/index.js'
 import { messageBytes } from '../src/message.js'
 import {
   type FailedJobMessage,
+  type JobFailure,
   createJobConsumer,
 } from '../src/worker/index.js'
 
@@ -35,7 +36,7 @@ const consume = createJobConsumer({ RunJob, OtherClass, NeverJob }, () => 0.5)
 
 function message(job: string, args: unknown, attempts = 1) {
   return {
-    id: job,
+    id: job.slice(0, 32),
     timestamp: new Date(),
     attempts,
     body: { job, args },
@@ -147,6 +148,7 @@ test('sends unknown, invalid and over-limit jobs straight to the failed queue', 
     expect(failed.send).toHaveBeenCalledWith(
       expect.objectContaining({
         ...item.body,
+        messageId: item.id,
         attempts: item.attempts,
         failedAt: expect.any(String),
         error: expect.objectContaining({
@@ -292,4 +294,172 @@ test('shortens a job name that fills the whole message', async () => {
 
   expect(messageBytes(record)).toBeLessThanOrEqual(128_000)
   expect(item.ack).toHaveBeenCalledOnce()
+})
+
+function failedMessage(
+  id: string,
+  body: unknown,
+  attempts = 1,
+  timestamp = new Date('2026-01-01T12:00:00.000Z'),
+) {
+  return {
+    id,
+    timestamp,
+    attempts,
+    body,
+    ack: vi.fn<() => void>(),
+    retry: vi.fn<(options?: QueueRetryOptions) => void>(),
+  }
+}
+
+function failedBatch(...messages: Message[]): MessageBatch {
+  return {
+    ...batch(...messages),
+    queue: 'test-jobs-failed',
+  }
+}
+
+test('rejects a FailedJob class without a static record method', () => {
+  class FailedJob {}
+
+  expect(() => createJobConsumer({ FailedJob })).toThrow(
+    'FailedJob must define a static record(failure) method.',
+  )
+})
+
+test('records failures from Piston, Cloudflare dead-letter delivery and non-job messages', async () => {
+  const record = vi.fn<(failure: JobFailure) => Promise<void>>()
+
+  class FailedJob {
+    static record = record
+  }
+
+  const consumer = createJobConsumer({ RunJob, FailedJob }, () => 0.5)
+  const timestamp = new Date('2026-01-02T03:04:05.000Z')
+
+  const recorded = failedMessage(
+    'msg-1',
+    {
+      messageId: 'job-1',
+      job: 'RunJob',
+      args: { value: '10' },
+      error: { name: 'RangeError', message: 'too large', stack: '' },
+      attempts: 6,
+      failedAt: '2026-01-02T00:00:00.000Z',
+    },
+    1,
+    timestamp,
+  )
+
+  const deadLetter = failedMessage(
+    'msg-2',
+    { job: 'RunJob', args: { value: '20' } },
+    1,
+    timestamp,
+  )
+
+  const foreign = failedMessage('msg-3', { event: 'created' }, 1, timestamp)
+  const unserializable = failedMessage('msg-4', new Date(), 1, timestamp)
+
+  await consumer(failedBatch(recorded, deadLetter, foreign, unserializable), {
+    FAILED_JOBS: failedQueue(),
+  })
+
+  expect(record.mock.calls.map(([failure]) => failure)).toEqual([
+    {
+      messageId: 'job-1',
+      job: 'RunJob',
+      args: { value: '10' },
+      error: { name: 'RangeError', message: 'too large', stack: null },
+      attempts: 6,
+      failedAt: new Date('2026-01-02T00:00:00.000Z'),
+    },
+    {
+      messageId: 'msg-2',
+      job: 'RunJob',
+      args: { value: '20' },
+      error: {
+        name: 'Error',
+        message:
+          'Cloudflare Queues moved this job to the failed queue without an error record.',
+        stack: null,
+      },
+      attempts: 0,
+      failedAt: timestamp,
+    },
+    {
+      messageId: 'msg-3',
+      job: '<unknown>',
+      args: { event: 'created' },
+      error: {
+        name: 'Error',
+        message: 'The failed queue message is not a Piston job.',
+        stack: null,
+      },
+      attempts: 0,
+      failedAt: timestamp,
+    },
+    {
+      messageId: 'msg-4',
+      job: '<unknown>',
+      args: null,
+      error: {
+        name: 'Error',
+        message: 'The failed queue message is not a Piston job.',
+        stack: null,
+      },
+      attempts: 0,
+      failedAt: timestamp,
+    },
+  ])
+
+  for (const item of [recorded, deadLetter, foreign, unserializable]) {
+    expect(item.ack).toHaveBeenCalledOnce()
+    expect(item.retry).not.toHaveBeenCalled()
+  }
+})
+
+test('retries with job waits and logs without arguments when FailedJob.record throws', async () => {
+  const error = new Error('database busy')
+
+  class FailedJob {
+    static record(): never {
+      throw error
+    }
+  }
+
+  const consumer = createJobConsumer({ FailedJob }, () => 0.5)
+
+  const item = failedMessage(
+    'msg-retry',
+    {
+      messageId: 'job-1',
+      job: 'RunJob',
+      args: { secret: 'private-token' },
+      error: { name: 'Error', message: 'boom', stack: 'Error: boom' },
+      attempts: 6,
+      failedAt: '2026-01-02T00:00:00.000Z',
+    },
+    3,
+  )
+
+  await consumer(failedBatch(item), { FAILED_JOBS: failedQueue() })
+
+  expect(item.ack).not.toHaveBeenCalled()
+  expect(item.retry).toHaveBeenCalledWith({ delaySeconds: 89 })
+
+  expect(log).toHaveBeenCalledWith(
+    'Job RunJob, attempt 3: could not record failure, retrying in 89 seconds.',
+    error,
+  )
+
+  expect(inspect(log.mock.calls)).not.toContain('private-token')
+})
+
+test('throws when a failed queue batch arrives without FailedJob loaded', async () => {
+  await expect(
+    consume(failedBatch(failedMessage('msg-1', {})), {
+      FAILED_JOBS: failedQueue(),
+    }),
+  ).rejects.toThrow('No FailedJob class is loaded.')
 })

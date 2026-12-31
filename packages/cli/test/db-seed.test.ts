@@ -295,3 +295,71 @@ test('db seed follows the aliases and envDir of vite.config.ts without starting 
     { title: 'Aliased seed from settings' },
   ])
 })
+
+test('db seed runs jobs enqueued by db/seeds.ts and fails when a job fails', async () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(root, 'package.json'), 'utf8'),
+  ) as { dependencies: Record<string, string> }
+
+  manifest.dependencies['@pistonjs/jobs'] = 'workspace:*'
+  write('package.json', `${JSON.stringify(manifest, null, 2)}\n`)
+
+  write(
+    'app/jobs/application_job.ts',
+    'export class ApplicationJob extends Job {}\n',
+  )
+
+  write(
+    'app/jobs/seed_post_job.ts',
+    [
+      "import * as z from 'zod'",
+      '',
+      'export class SeedPostJob extends ApplicationJob.args({',
+      '  title: z.string(),',
+      '  followUp: z.string().optional(),',
+      '  fail: z.boolean().optional(),',
+      '}) {',
+      '  async perform(): Promise<void> {',
+      "    if (this.args.fail) throw new Error('Seed job exploded')",
+      '',
+      '    await Post.create({ title: this.args.title })',
+      '',
+      '    if (this.args.followUp !== undefined) {',
+      '      await SeedPostJob.later({ title: this.args.followUp })',
+      '    }',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  )
+
+  await generateAndMigrate()
+
+  write(
+    'db/seeds.ts',
+    "await SeedPostJob.later({ title: 'From seed job', followUp: 'From child job' })\n",
+  )
+
+  const seeded = await run('db', 'seed')
+
+  expect(seeded).toEqual({
+    status: 0,
+    stdout: 'Seeded database from db/seeds.ts.',
+    stderr: '',
+  })
+
+  expect(
+    await queryAll<{ title: string }>('SELECT title FROM posts ORDER BY id'),
+  ).toEqual([{ title: 'From seed job' }, { title: 'From child job' }])
+
+  write(
+    'db/seeds.ts',
+    "await SeedPostJob.later({ title: 'Broken', fail: true })\n",
+  )
+
+  const failed = await run('db', 'seed')
+  expect(failed.status).toBe(1)
+  expect(failed.stdout).toBe('')
+  expect(failed.stderr).toContain('app/jobs/seed_post_job.ts:9')
+  expect(failed.stderr).toContain('Seed job exploded')
+}, 30_000)

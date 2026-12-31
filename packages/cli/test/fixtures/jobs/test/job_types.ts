@@ -9,6 +9,18 @@ async function jobTypes(): Promise<void> {
   await WriteJob.laterIn('10 minutes', { id: 1 })
   await WriteJob.laterAll([{ id: 1 }])
   await WriteJob.now({ id: 1 })
+  await enqueueJob({ job: 'WriteJob', args: { id: 1 } })
+
+  const failure: JobFailure = {
+    messageId: 'msg-1',
+    job: 'WriteJob',
+    args: { id: 1 },
+    error: { name: 'Error', message: 'failed', stack: null },
+    attempts: 1,
+    failedAt: new Date(),
+  }
+
+  void failure
   await LoopJob.later()
   assertEnqueued(WriteJob, { id: 1 })
   assertEnqueued(WriteJob)

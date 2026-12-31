@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { Job } from '../src/index.js'
+import { Job, type JobFailure, enqueueJob } from '../src/index.js'
 
 class CleanJob extends Job {}
 
@@ -38,6 +38,18 @@ async function jobTypes(): Promise<void> {
   await CleanJob.laterAll([undefined, undefined])
   await DateJob.now({ value: new Date() })
   await ParseJob.later({ value: '1' })
+  await enqueueJob({ job: 'ParseJob', args: { value: '1' } })
+
+  const failure: JobFailure = {
+    messageId: 'msg-1',
+    job: 'ParseJob',
+    args: { value: '1' },
+    error: { name: 'Error', message: 'failed', stack: null },
+    attempts: 6,
+    failedAt: new Date(),
+  }
+
+  void failure
 
   await ListJob.later({ names: ['a'], extra: undefined, when: undefined })
   // @ts-expect-error JSON turns undefined in an array into null.

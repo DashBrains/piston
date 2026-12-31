@@ -5,6 +5,7 @@ import {
   databasePackage,
   jobsPackage,
 } from '../application-packages.js'
+import { findAppClasses } from '../autoload/app-classes.js'
 import { autoload, workerEntry } from '../autoload/index.js'
 import { databaseBinding, defaultDatabase } from '../database/binding.js'
 import { workerSettings } from '../worker-settings.js'
@@ -15,6 +16,7 @@ const maxQueueName = 63
 export function piston(): PluginOption[] {
   let database = false
   let jobs = false
+  let failedJobs = false
 
   const packages: Plugin = {
     name: 'piston:packages',
@@ -22,6 +24,7 @@ export function piston(): PluginOption[] {
       const dependencies = applicationPackages(root)
       database = dependencies.has(databasePackage)
       jobs = dependencies.has(jobsPackage)
+      failedJobs = jobs && findAppClasses(root).has('FailedJob')
 
       return {
         define: {
@@ -83,6 +86,16 @@ export function piston(): PluginOption[] {
               maxBatchSize: 1,
               deadLetterQueue: failedQueue,
             },
+            ...(failedJobs
+              ? [
+                  {
+                    type: 'queue' as const,
+                    name: failedQueue,
+                    maxRetries: 100,
+                    maxBatchSize: 1,
+                  },
+                ]
+              : []),
           ]
         }
 

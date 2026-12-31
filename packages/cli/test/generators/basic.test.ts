@@ -411,3 +411,77 @@ test('the job generator requires @pistonjs/jobs and writes jobs with Application
     'test/jobs/cleanup_job_test.ts',
   )
 })
+
+test('the failed-jobs generator requires @pistonjs/jobs and behaves like other generators', async () => {
+  const missingJobs = await run('g', 'failed-jobs')
+  expect(missingJobs).toMatchObject({ status: 1, stdout: '' })
+  expect(missingJobs.stderr).toContain('@pistonjs/jobs')
+  expect(has('app/models/failed_job.ts')).toBe(false)
+
+  const help = (await run('--help')).stdout
+  expect(help).toContain('piston generate failed-jobs')
+  expect(help).toContain('piston jobs failed')
+  expect(help).toContain('piston jobs retry')
+
+  write(
+    'package.json',
+    '{ "type": "module", "dependencies": { "@pistonjs/core": "workspace:*", "@pistonjs/database": "workspace:*", "@pistonjs/jobs": "workspace:*" } }',
+  )
+
+  const preview = await run('g', 'failed-jobs', '--dry-run')
+  expect(preview).toMatchObject({ status: 0, stderr: '' })
+  expect(preview.stdout).toContain('create  app/models/failed_job.ts')
+  expect(preview.stdout).toContain('create  test/models/failed_job_test.ts')
+
+  expect(preview.stdout).toContain(
+    'create  test/factories/failed_job_factory.ts',
+  )
+
+  expect(preview.stdout).toMatch(/create  db\/migrate\/\d{14}_.*\.sql/)
+  expect(has('app/models/failed_job.ts')).toBe(false)
+  expect(has('db')).toBe(false)
+
+  const created = await run('g', 'failed-jobs')
+  expect(created).toMatchObject({ status: 0, stderr: '' })
+  expect(created.stdout).toContain('Run piston db migrate')
+
+  expect(read('app/models/failed_job.ts')).toContain(
+    'static async record(failure: JobFailure)',
+  )
+
+  expect(read('app/models/failed_job.ts')).toContain('async retry()')
+
+  const migrations = readdirSync(path.join(root, 'db/migrate'))
+  expect(migrations).toHaveLength(1)
+
+  expect(read(`db/migrate/${migrations[0]}`)).toContain(
+    'CREATE TABLE `failed_jobs`',
+  )
+
+  const second = await run('g', 'failed-jobs')
+  expect(second).toMatchObject({ status: 0, stderr: '' })
+  expect(second.stdout).toContain('identical  app/models/failed_job.ts')
+  expect(readdirSync(path.join(root, 'db/migrate'))).toEqual(migrations)
+
+  write('app/models/failed_job.ts', '// Custom failed job\n')
+
+  const conflict = await run('g', 'failed-jobs')
+  expect(conflict).toMatchObject({ status: 1, stdout: '' })
+  expect(conflict.stderr).toContain('app/models/failed_job.ts')
+
+  const skipped = await run('g', 'failed-jobs', '--skip')
+  expect(skipped).toMatchObject({ status: 0, stderr: '' })
+  expect(skipped.stdout).toContain('skip  app/models/failed_job.ts')
+  expect(read('app/models/failed_job.ts')).toBe('// Custom failed job\n')
+
+  const forced = await run('g', 'failed-jobs', '--force', '--no-migration')
+  expect(forced).toMatchObject({ status: 0, stderr: '' })
+  expect(forced.stdout).toContain('overwrite  app/models/failed_job.ts')
+  expect(read('app/models/failed_job.ts')).toContain('class FailedJob')
+
+  await expectFormat(
+    'app/models/failed_job.ts',
+    'test/models/failed_job_test.ts',
+    'test/factories/failed_job_factory.ts',
+  )
+})

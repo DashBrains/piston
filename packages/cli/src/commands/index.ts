@@ -6,12 +6,15 @@ import { dbSeed } from './db-seed.js'
 import { dev } from './dev.js'
 import { generateController } from './generate-controller.js'
 import { generateError } from './generate-error.js'
+import { generateFailedJobs } from './generate-failed-jobs.js'
 import { generateForm } from './generate-form.js'
 import { generateJob } from './generate-job.js'
 import { generateMigration } from './generate-migration.js'
 import { generateModel } from './generate-model.js'
 import { generateResource } from './generate-resource.js'
 import { generateScaffold } from './generate-scaffold.js'
+import { jobsFailed } from './jobs-failed.js'
+import { jobsRetry } from './jobs-retry.js'
 import { routes } from './routes.js'
 import { test } from './test.js'
 import { types } from './types.js'
@@ -28,10 +31,13 @@ const commands: readonly Command[] = [
   generateForm,
   generateError,
   generateJob,
+  generateFailedJobs,
   generateMigration,
   dbMigrate,
   dbSeed,
   dbReset,
+  jobsFailed,
+  jobsRetry,
 ]
 
 /** Runs one command and returns the exit code. */
@@ -57,8 +63,13 @@ export async function run(args: readonly string[]): Promise<number> {
 
   try {
     const root = process.cwd()
+    const required = command.requires ?? corePackage
 
-    requireApplication(root, command.requires ?? corePackage)
+    if (typeof required === 'string') {
+      requireApplication(root, required)
+    } else {
+      for (const name of required) requireApplication(root, name)
+    }
 
     return (await runCommand(root)) ?? 0
   } catch (error) {

@@ -121,6 +121,7 @@ test('all three generators write applications that run in workerd', async () => 
     )
 
     const cleanupJob = await run('g', 'job', 'Cleanup')
+    const failedJobs = await run('g', 'failed-jobs')
     const migrations = readdirSync(path.join(root, 'db/migrate'))
 
     const generated = [
@@ -130,6 +131,7 @@ test('all three generators write applications that run in workerd', async () => 
       empty,
       fetchFeedJob,
       cleanupJob,
+      failedJobs,
     ].flatMap((output) =>
       [...output.matchAll(/^\s*(?:create|route)\s+(\S+\.tsx?)\b/gm)].map(
         (match) => match[1],
@@ -137,6 +139,10 @@ test('all three generators write applications that run in workerd', async () => 
     )
 
     expect(await run(...args)).not.toMatch(
+      /^\s*(?:create|update|route|overwrite)\s/m,
+    )
+
+    expect(await run('g', 'failed-jobs')).not.toMatch(
       /^\s*(?:create|update|route|overwrite)\s/m,
     )
 
@@ -218,7 +224,7 @@ test('the scaffold shows fallbacks and keeps hidden values out of pages', async 
       ['run'],
     )
 
-    expect(tested).toMatch(/Test Files\s+13 passed \(13\)/)
+    expect(tested).toMatch(/Test Files\s+14 passed \(14\)/)
 
     await check(path.join(cli, 'node_modules/typescript/bin/tsc'), [
       '--noEmit',
