@@ -45,7 +45,8 @@ export function objectConnection(
     return connection
   }
 
-  const names = [...storedIn].map(({ name }) => name).sort()
+  // A development server loads a changed class again beside the old one.
+  const names = [...new Set([...storedIn].map(({ name }) => name))].sort()
   const classes = new Intl.ListFormat('en').format(names)
 
   const method =

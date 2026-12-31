@@ -15,7 +15,7 @@ features:
   `static models` are built.
 </Callout>
 
-This is the shape for one object per customer, such as a store with its own database. `static models` works today with `get()` and `named()`; the registry methods below are planned.
+This is the shape for one object per customer, such as a store with its own database. `static models` works today with `get()` and `named()`; the registry methods below are planned. `create` will give each object a generated ID, so data that you store under a name such as `Store.named('acme.example')` cannot move into the registry later.
 
 ```ts title="app/objects/store.ts"
 export class Store extends ApplicationObject {

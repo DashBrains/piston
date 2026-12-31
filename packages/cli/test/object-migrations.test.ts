@@ -310,7 +310,7 @@ test('refuses belongsTo from an object model to a D1 model and from a D1 model t
   expect(sqlFiles('db/objects/store')).toEqual(beforeStore)
 })
 
-test('stops when db/objects/ has a folder without a class that has models', async () => {
+test('stops when db/objects/ has a folder without a class', async () => {
   // Rename Store to Shop without renaming db/objects/store.
   rmSync(path.join(root, 'app/objects/store.ts'))
 
@@ -332,6 +332,10 @@ test('stops when db/objects/ has a folder without a class that has models', asyn
 `,
   )
 
+  const types = await runPiston(root, ['types'])
+  expect(types.status).toBe(1)
+  expect(types.stderr).toContain('db/objects/store: No Durable Object class')
+
   const result = await generate()
   expect(result.status).toBe(1)
   expect(result.stdout).toBe('')
@@ -340,6 +344,34 @@ test('stops when db/objects/ has a folder without a class that has models', asyn
   expect(result.stderr).toMatch(/delete.*folder/i)
   expect(sqlFiles('db/migrate')).toHaveLength(1)
   expect(existsSync(path.join(root, 'db/objects/shop'))).toBe(false)
+})
+
+test('removes the tables of a class that no longer lists models, and creates them when it does again', async () => {
+  const store = read('app/objects/store.ts')
+  const models = 'static models = [Category, Product]'
+  write('app/objects/store.ts', store.replace(models, ''))
+
+  const removed = await generate()
+  expect(removed.status, removed.stderr).toBe(0)
+
+  expect(removed.stdout).toMatch(
+    /Wrote db\/objects\/store\/\d{14}_\w+\.sql\nIt deletes the table \w+ with its data\.\nIt deletes the table \w+ with its data\.$/,
+  )
+
+  const dropped = read(
+    `db/objects/store/${sqlFiles('db/objects/store').at(-1)}`,
+  )
+
+  expect(dropped).toContain('DROP TABLE `categories`;')
+  expect(dropped).toContain('DROP TABLE `products`;')
+  expect(await generate()).toMatchObject({ stdout: 'No schema changes.' })
+
+  write('app/objects/store.ts', store)
+  expect((await generate()).status).toBe(0)
+
+  expect(
+    read(`db/objects/store/${sqlFiles('db/objects/store').at(-1)}`),
+  ).toContain('CREATE TABLE `products`')
 })
 
 test('writes no files at all when one target fails', async () => {

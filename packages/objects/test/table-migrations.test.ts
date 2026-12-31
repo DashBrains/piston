@@ -1,5 +1,9 @@
 import { MigrationFailed } from '@pistonjs/database'
-import { evictDurableObject, runInDurableObject } from 'cloudflare:test'
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { expect, test, vi } from 'vitest'
 import { WakeStore, older, wakeWith } from './wake-store.js'
@@ -125,6 +129,48 @@ test('carries the SQLite error for a failed statement', async () => {
   ).rejects.toMatchObject({
     name: 'MigrationFailed',
     cause: { message: expect.stringContaining('no such table: missing') },
+  })
+})
+
+test('checks foreign keys when a migration turns their deferral off again', async () => {
+  wakeWith('deferralTurnedOff')
+
+  await expect(WakeStore.named('deferral').bodyAtWake()).rejects.toMatchObject({
+    name: 'MigrationFailed',
+    cause: { message: expect.stringContaining('missing row in posts') },
+  })
+})
+
+test('runs statements that return rows', async () => {
+  wakeWith('results')
+  expect(await WakeStore.named('results').bodyAtWake()).toBe('Changed')
+})
+
+test('keeps the alarm of an object whose migration fails', async () => {
+  const native = durableObjectStub(WakeStore, 'alarm')
+  wakeWith('brokenSql')
+
+  await runInDurableObject(native, (_entrypoint, { storage }) =>
+    storage.setAlarm(Date.now() + 60_000),
+  )
+
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  try {
+    expect(await runDurableObjectAlarm(native)).toBe(true)
+    expect(log).toHaveBeenCalledWith(expect.any(MigrationFailed))
+  } finally {
+    log.mockRestore()
+  }
+
+  await evictDurableObject(native)
+  wakeWith('fixed')
+  expect(await runDurableObjectAlarm(native)).toBe(true)
+
+  await runInDurableObject(native, (_entrypoint, { storage }) => {
+    expect(
+      storage.sql.exec('SELECT body FROM posts ORDER BY id DESC LIMIT 1').one(),
+    ).toEqual({ body: 'From the alarm' })
   })
 })
 

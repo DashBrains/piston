@@ -26,7 +26,7 @@ The same command runs in CI. There it cannot ask, so it fails unless you pass `-
 
 The old code keeps running between steps 3 and 4. If a migration drops a column that this code uses, visitors see errors.
 
-Each deploy records the columns that its code uses. The next deploy stops when a migration drops or renames one of them, and it names the column. Pass `--allow-destructive` to continue anyway.
+Each deploy records the columns that its code uses. The next deploy stops when a migration drops or renames one of them, and it names the column. Pass `--allow-destructive` to continue anyway. The check covers `db/objects/` too, because objects apply their migrations when they wake and cannot undo them.
 
 Dropping a column safely takes two deploys.
 

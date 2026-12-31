@@ -43,4 +43,7 @@ test('runInObject lets a test use the models of an object', async () => {
   expect(await Store.named('gamma').products()).toMatchObject([
     { id: saved.id, name: 'Chess' },
   ])
+
+  const products = await runInObject(Store, 'gamma', () => Product.order('id'))
+  expect(products.map(({ name }) => name)).toEqual(['Chess'])
 })

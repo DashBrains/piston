@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { type StagedClass } from '../autoload/index.js'
@@ -6,7 +7,6 @@ import {
   type MigrationTarget,
   databaseTarget,
   objectTarget,
-  objectsMigrationsDirectory,
 } from './directory.js'
 import { type AskRename } from './renames.js'
 
@@ -58,16 +58,16 @@ export async function writeChanges(
   const schemas = await loadSchemas(root)
 
   const objects = [...readObjectClasses(root)]
-    .filter(([name]) => Object.hasOwn(schemas.objects, name))
     .map(([name, file]) => ({
       target: objectTarget(name, file),
       tables: schemas.objects[name] ?? {},
     }))
-
-  await requireKnownObjectFolders(
-    root,
-    objects.map(({ target }) => target.directory),
-  )
+    // Without its last model, a class still has tables to remove.
+    .filter(
+      ({ target }) =>
+        Object.hasOwn(schemas.objects, target.object) ||
+        existsSync(path.join(root, target.schemaFile)),
+    )
 
   const targets: {
     readonly target: MigrationTarget
@@ -173,38 +173,6 @@ async function resolveObjectTarget(
   }
 
   return objectTarget(object, file)
-}
-
-async function requireKnownObjectFolders(
-  root: string,
-  directories: readonly string[],
-): Promise<void> {
-  let entries
-
-  try {
-    entries = await readdir(path.join(root, objectsMigrationsDirectory), {
-      withFileTypes: true,
-    })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
-
-    throw error
-  }
-
-  const expected = new Set(
-    directories.map((directory) => path.posix.basename(directory)),
-  )
-
-  const folder = entries
-    .filter((entry) => entry.isDirectory() && !expected.has(entry.name))
-    .map((entry) => entry.name)
-    .sort()[0]
-
-  if (folder === undefined) return
-
-  throw new Error(
-    `${objectsMigrationsDirectory}/${folder}: No Durable Object class with static models uses this folder. If you renamed the class, rename this folder to match it. If you removed the class or its models, delete this folder.`,
-  )
 }
 
 function requireSeparateRename(): never {

@@ -10,6 +10,7 @@ export { registerObjectErrors } from '../rpc/errors.js'
 
 const applicationObject = Symbol('applicationObject')
 const objectScope = Symbol('objectScope')
+const postponeAlarm = Symbol('postponeAlarm')
 
 interface ObjectTables {
   open(storage: DurableObjectStorage): void
@@ -62,6 +63,17 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
       return application.instance
     }
 
+    /** Cloudflare deletes an alarm that keeps failing, so ask for a new one. */
+    async [postponeAlarm](): Promise<boolean> {
+      if (!('error' in this.#application)) return false
+
+      // eslint-disable-next-line no-console -- No caller receives an alarm's error.
+      console.error(this.#application.error)
+      await this.ctx.storage.setAlarm(Date.now() + 60_000)
+
+      return true
+    }
+
     [objectScope]<Result>(callback: () => Result): Result {
       return tables === undefined
         ? callback()
@@ -78,6 +90,8 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
     Object.defineProperty(ObjectExport.prototype, name, {
       async value(this: ObjectExport, ...args: unknown[]): Promise<unknown> {
         try {
+          if (name === 'alarm' && (await this[postponeAlarm]())) return
+
           const instance = this[applicationObject]()
 
           return await this[objectScope](async () => {
@@ -131,11 +145,14 @@ export function objectInstance<T extends DurableObject<unknown>>(
 }
 
 /** Runs a test callback with the same storage context as an object method. */
-export function runWithObjectInstance<T extends DurableObject<unknown>, Result>(
+export async function runWithObjectInstance<
+  T extends DurableObject<unknown>,
+  Result,
+>(
   object: ObjectClass<T>,
   entrypoint: object,
-  callback: (instance: T) => Result,
-): Result {
+  callback: (instance: T) => Result | PromiseLike<Result>,
+): Promise<Result> {
   const instance = objectInstance(object, entrypoint)
 
   // Only Piston's wrapper has an application instance under that symbol.
@@ -143,5 +160,6 @@ export function runWithObjectInstance<T extends DurableObject<unknown>, Result>(
     [objectScope]<Value>(run: () => Value): Value
   }
 
-  return wrapper[objectScope](() => callback(instance))
+  // A returned query runs when it is awaited, which must happen in the scope.
+  return wrapper[objectScope](async () => await callback(instance))
 }

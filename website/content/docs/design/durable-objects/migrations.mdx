@@ -33,7 +33,7 @@ export class Store extends ApplicationObject {
 }
 ```
 
-A model listed in `static models` has no table in D1. The methods, field initializers and constructor of that object can use the model, and so can a test through `runInObject`. Calling the model anywhere else throws an error naming the classes that hold it. Two object classes can list the same model, and each object keeps its own rows. A subclass inherits `static models` like any static field.
+A model listed in `static models` has no table in D1. The methods, field initializers and constructor of that object can use the model, and so can a test through `runInObject`. Calling the model anywhere else throws an error naming the classes that hold it. Two object classes can list the same model, and each object keeps its own rows. A subclass inherits `static models` like any static field. A method can return a query, but a function or a byte stream that it returns runs outside the object and cannot use the model.
 
 `belongsTo()` inside an object requires its parent model in the same `static models`. A D1 model cannot belong to a model stored in objects, and an object model cannot belong to a D1 model. `piston generate migration` refuses both and names the two models.
 
@@ -58,17 +58,17 @@ piston generate migration backfill_prices --empty --object Store
 
 Moving an existing model from D1 into `static models` generates a D1 migration that drops its table with its data and an object migration that creates it.
 
-If you rename an object class that has tables, rename its folder under `db/objects/` to match. If you delete the class or remove its `static models`, delete its folder under `db/objects/`. Otherwise `piston generate migration` stops so it does not write a new create migration against existing tables.
+If you rename an object class that has tables, rename its folder under `db/objects/` to match its file. If you delete the class, delete its folder too. Until you do, `piston dev`, the build, the tests and `piston generate migration` stop and name the folder, because the new class would run without its migrations. When you remove the last model from `static models`, keep the folder. `piston generate migration` writes the SQL that drops the tables.
 
 ### How objects apply migrations
 
-Each object has its own database, so no single command migrates them all at once. The build bundles every class's SQL into the Worker. Each object applies its pending migrations synchronously when it wakes, before any other application code runs in it. `piston dev` watches `db/objects/` and restarts the objects when a migration file is added, changed or removed, without printing a pending-migration notice.
+Each object has its own database, so no single command migrates them all at once. The build bundles every class's SQL into the Worker. Each object applies its pending migrations synchronously when it wakes, before any other application code runs in it. `piston dev` watches `db/objects/` and restarts the objects when a migration file is added, changed or removed, without printing a pending-migration notice. Read a generated file before you send the next request, because that request applies it, including a `DROP TABLE`. `piston db reset` leaves objects alone. To start again with empty objects, stop `piston dev` and delete `.cloudflare/state/v3`, which also deletes the local database.
 
 Each migration runs in one `transactionSync` together with its record under `~piston:migrations` in the object's synchronous KV storage. Because existing objects wake at different times and hold different data, every migration must be able to run on every existing object.
 
-If a migration fails, the object stays at its last good version and throws `MigrationFailed`. Every call to that object stops with `MigrationFailed` until a deploy fixes the SQL, and HTTP requests in production answer 500 without details. The development error page names the file and shows SQLite's error.
+If a migration fails, the object stays at its last good version and throws `MigrationFailed`. Every call to that object stops with `MigrationFailed` until a deploy fixes the SQL, and HTTP requests in production answer 500 without details. The development error page names the file and shows SQLite's error. An alarm that comes due in the meantime logs the error and tries again every minute, because Cloudflare [gives up on a failing alarm after six retries](https://developers.cloudflare.com/durable-objects/api/alarms/).
 
-Calling `this.ctx.storage.deleteAll()` also removes the object's tables and its migration record. The object creates its tables again when it next wakes.
+Calling `this.ctx.storage.deleteAll()` also removes the object's tables and its migration record. The object creates its tables again when it next wakes, and its model calls fail until then. Call `await this.ctx.storage.sync()` and `this.ctx.abort()` afterwards to end the running object at once. The caller of that method gets an error.
 
 ### Migrating every object ahead of time
 

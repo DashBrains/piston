@@ -41,8 +41,13 @@ export function objectTables(
 
         try {
           storage.transactionSync(() => {
-            for (const query of queries) storage.sql.exec(query)
-            checkDeferredForeignKeys(storage.sql)
+            // An open cursor locks its table, so read each one to its end.
+            for (const query of queries) storage.sql.exec(query).toArray()
+
+            if (queries.some((query) => /defer_foreign_keys/i.test(query))) {
+              checkDeferredForeignKeys(storage.sql)
+            }
+
             storage.kv.put(migrationsKey, [...applied, name])
           })
         } catch (cause) {
@@ -60,14 +65,11 @@ export function objectTables(
   }
 }
 
-/** workerd checks deferred constraints at the implicit commit, after this migration returns. */
+/**
+ * workerd checks deferred constraints at the implicit commit, after this
+ * migration returns. It checks nothing when the file turned the deferral off.
+ */
 function checkDeferredForeignKeys(sql: SqlStorage): void {
-  const { defer_foreign_keys } = sql
-    .exec<{ defer_foreign_keys: number }>('PRAGMA defer_foreign_keys')
-    .one()
-
-  if (defer_foreign_keys === 0) return
-
   const violations = sql.exec<{ table: string; parent: string }>(
     'PRAGMA foreign_key_check',
   )

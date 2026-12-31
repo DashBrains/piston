@@ -3,6 +3,7 @@ import {
   RecordInvalid,
   RecordNotFound,
 } from '@pistonjs/database'
+import { objectTables } from '@pistonjs/database/objects'
 import {
   evictDurableObject,
   runDurableObjectAlarm,
@@ -41,6 +42,9 @@ test('uses the storage of the current object class and instance', async () => {
 
   expect(await right.products()).toMatchObject([{ title: 'Right' }])
   expect(await outlet.products()).toMatchObject([{ title: 'Outlet' }])
+
+  // A development server registers a changed class again under the same name.
+  objectTables({ name: 'Store', models: [Product] }, [])
 
   const message =
     'Product is stored in Outlet and Store objects. Use it in a method on one of those objects.'

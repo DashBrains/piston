@@ -4,7 +4,10 @@ import {
   jobsPackage,
   objectsPackage,
 } from '../application-packages.js'
-import { objectTarget } from '../migrations/directory.js'
+import {
+  objectTarget,
+  requireKnownObjectFolders,
+} from '../migrations/directory.js'
 import { type Migration, readObjectMigrations } from '../migrations/read.js'
 import { scheduleFile } from '../schedules/read.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
@@ -103,6 +106,8 @@ async function migrationsOf(
   root: string,
   objects: AppClasses,
 ): Promise<Map<string, readonly Migration[]>> {
+  requireKnownObjectFolders(root, objects.values())
+
   const entries = await Promise.all(
     [...objects].map(
       async ([name, file]) =>

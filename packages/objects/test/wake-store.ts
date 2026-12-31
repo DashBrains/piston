@@ -24,6 +24,10 @@ export class WakeStore extends DurableObject {
 
   readonly #bodyAtWake = WakePost.find(1).then(({ body }) => body)
 
+  override async alarm(): Promise<void> {
+    await WakePost.create({ body: 'From the alarm' })
+  }
+
   bodyAtWake(): Promise<string | null> {
     return this.#bodyAtWake
   }
@@ -81,6 +85,28 @@ const versions = {
   brokenSql: objectTables(WakeStore, [
     initial,
     { name: second.name, queries: ['INSERT INTO missing VALUES (1)'] },
+  ]),
+  deferralTurnedOff: objectTables(WakeStore, [
+    initial,
+    {
+      name: second.name,
+      queries: [
+        'PRAGMA defer_foreign_keys = true',
+        'INSERT INTO comments (post_id) VALUES (99)',
+        'PRAGMA defer_foreign_keys = false',
+      ],
+    },
+  ]),
+  results: objectTables(WakeStore, [
+    initial,
+    {
+      name: second.name,
+      queries: [
+        "UPDATE posts SET body = 'Changed' RETURNING id",
+        'SELECT * FROM likes',
+        'DROP TABLE likes',
+      ],
+    },
   ]),
   fixed: objectTables(WakeStore, [
     // An already applied migration must not run again, even across eviction.
