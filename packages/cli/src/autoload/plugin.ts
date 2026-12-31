@@ -39,6 +39,7 @@ export function autoload(): Plugin {
       const rescan = (path: string): void => {
         const file = normalizePath(path)
         const isRoutes = file === `${root}/config/routes.ts`
+
         if (!isRoutes && !file.startsWith(`${root}/app/`)) return
 
         try {
