@@ -78,6 +78,7 @@ const answers = [
   ['route', RouteNotFound, 404],
   ['application', ApplicationError, 422],
   ['limit', LimitReached, 429],
+  ['getter', LimitReached, 429],
   ['import', ImportFailed, 409],
   ['plain', PlainFailure, 500],
   ['type', TypeError, 500],
@@ -131,8 +132,15 @@ test.each(answers)(
   },
 )
 
-test('does not trust the name of an error', async () => {
-  const error = await rejected(() => Library.get().fail('borrowed name'))
+test('keeps the class of an error with a property named constructor', async () => {
+  const error = await rejected(() => Library.get().fail('metadata'))
+  expect(error).toBeInstanceOf(LimitReached)
+  expect(Object.hasOwn(error as Error, 'constructor')).toBe(false)
+})
+
+test.each(['name', 'class'])('does not trust a borrowed %s', async (part) => {
+  const kind = `borrowed ${part}`
+  const error = await rejected(() => Library.get().fail(kind))
   expect(error).toBeInstanceOf(Error)
   expect(error).not.toBeInstanceOf(LimitReached)
 
@@ -140,7 +148,7 @@ test('does not trust the name of an error', async () => {
 
   try {
     const answer = await exports.default.fetch(
-      'https://worker.test/remote/borrowed%20name',
+      `https://worker.test/remote/${encodeURIComponent(kind)}`,
       { headers: { accept: 'application/json' } },
     )
 

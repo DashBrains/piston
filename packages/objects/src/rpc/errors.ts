@@ -1,13 +1,16 @@
 import { objectResult } from './result.js'
 
-type ErrorClass = new (...args: never[]) => Error
+interface ErrorClass {
+  new (...args: never[]): Error
+  readonly prototype: Error
+}
 
 // Only an error that Piston sent has this property. The name of an error is not
 // proof of its class, because any code can set it.
 const classKey = '~class'
 
 let classes = new Map<string, ErrorClass>()
-let names = new Map<unknown, string>()
+let names = new Map<object | null, string>()
 
 /** Takes modules and finds the error classes that they export. */
 export function registerObjectErrors(...modules: readonly object[]): void {
@@ -28,7 +31,7 @@ export function registerObjectErrors(...modules: readonly object[]): void {
   }
 
   classes = found
-  names = new Map([...found].map(([name, value]) => [value, name]))
+  names = new Map([...found].map(([name, value]) => [value.prototype, name]))
 }
 
 function isErrorClass(value: unknown): value is ErrorClass {
@@ -60,16 +63,19 @@ export function outgoingObjectError(
   const copy = new Error(error.message)
   const { cause, name, stack } = error
 
-  for (const [key, value] of Object.entries(error)) {
+  for (const key of Object.keys(error)) {
+    // An own property with this name would hide the class from the caller.
+    if (key === 'constructor') continue
+
     // Cloudflare drops every detail of an error when it cannot copy one of them.
-    const data = copyData(value)
+    const data = copyData(() => Reflect.get(error, key))
 
     if (data !== undefined) Reflect.set(copy, key, data)
   }
 
   hide(copy, 'name', name)
   hide(copy, 'stack', stack)
-  hide(copy, classKey, names.get(error.constructor) ?? '')
+  hide(copy, classKey, names.get(Object.getPrototypeOf(error)) ?? '')
 
   const chain = [...causedBy, error]
 
@@ -77,7 +83,7 @@ export function outgoingObjectError(
     const sent =
       cause instanceof Error
         ? outgoingObjectError(cause, chain)
-        : copyData(cause)
+        : copyData(() => cause)
 
     hide(copy, 'cause', sent)
   }
@@ -94,9 +100,9 @@ function hide(error: Error, key: string, value: unknown): void {
   })
 }
 
-function copyData(value: unknown): unknown {
+function copyData(read: () => unknown): unknown {
   try {
-    return structuredClone(objectResult(value))
+    return structuredClone(objectResult(read()))
   } catch {
     return undefined
   }

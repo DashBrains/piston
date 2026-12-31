@@ -19,6 +19,7 @@ import {
 } from 'vite'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { type Vitest, startVitest } from 'vitest/node'
+import { writeTypes } from '../src/autoload/index.js'
 import { piston } from '../src/vite/index.js'
 import { bin, fixtures, runPiston } from './support/models-fixture.js'
 
@@ -299,6 +300,26 @@ test('fails with a clear message when app/objects/ has files without @pistonjs/o
   } finally {
     rmSync(appRoot, { recursive: true, force: true })
   }
+})
+
+test('removing the package leaves no import of an object that is gone', () => {
+  writeTypes(root)
+  const file = path.join(root, '.piston/objects.ts')
+  expect(readFileSync(file, 'utf8')).toContain('rooms/counter.js')
+
+  rmSync(path.join(root, 'app/objects'), { recursive: true })
+  const manifest = path.join(root, 'package.json')
+
+  writeFileSync(
+    manifest,
+    readFileSync(manifest, 'utf8').replace(
+      '"@pistonjs/objects"',
+      '"@pistonjs/other"',
+    ),
+  )
+
+  writeTypes(root)
+  expect(readFileSync(file, 'utf8')).not.toContain('import')
 })
 
 test(

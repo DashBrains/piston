@@ -44,7 +44,8 @@ export function writeGeneratedFiles(
       scheduled: jobs && existsSync(`${root}/${scheduleFile}`),
       objects,
     }),
-    ...(objects && {
+    // An old file would import a class that is gone.
+    ...((objects || existsSync(`${root}/${objectsFile}`)) && {
       [objectsFile]: renderObjects(
         objectClasses,
         packages.has(databasePackage),

@@ -84,6 +84,19 @@ export function fail(kind: string): never {
       throw new TypeError('wrong type')
     case 'borrowed name':
       throw Object.assign(new Error('private token'), { name: 'LimitReached' })
+    case 'borrowed class':
+      throw Object.assign(new Error('private token'), {
+        constructor: LimitReached,
+      })
+    case 'getter':
+      throw Object.defineProperty(new LimitReached(3), 'broken', {
+        enumerable: true,
+        get() {
+          throw new Error('The getter failed.')
+        },
+      })
+    case 'metadata':
+      throw Object.assign(new LimitReached(3), { constructor: 'data' })
     default:
       throw new UnexpectedError('private failure details')
   }
