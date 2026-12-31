@@ -36,5 +36,8 @@ export async function formTypes(
   // @ts-expect-error A form's constructor checks the field types.
   new LoginForm({ ...login, email: 123 })
 
+  // @ts-expect-error A second call would drop the fields of the first.
+  void LoginForm.fields
+
   void [email, domain]
 }

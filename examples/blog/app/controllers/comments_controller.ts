@@ -9,7 +9,9 @@ export class CommentsController extends ApplicationController {
 
   /** The form is on the page of the post, so an invalid comment shows that page. */
   override async rescue(error: unknown) {
-    if (!(error instanceof InvalidInput)) return super.rescue(error)
+    if (!this.wantsHtml || !(error instanceof InvalidInput)) {
+      return super.rescue(error)
+    }
 
     const post = await Post.include('comments').find(this.params.postId)
 

@@ -1,11 +1,4 @@
-import {
-  type Input,
-  InvalidInput,
-  type ModelConstructor,
-  type ModelInput,
-  isFailedSave,
-} from '../params/index.js'
-import { type FormConstructor } from './application-form.js'
+import { type Input, InvalidInput, isFailedSave } from '../params/index.js'
 import {
   type FormSubject,
   type SubjectKey,
@@ -15,21 +8,17 @@ import {
 
 type Failure = Pick<InvalidInput, 'errors'>
 
-/** What one `permit()` or `parse()` read from the request. */
+/** What `permit()` or `parse()` read from the request for one subject. */
 export class Submission {
   readonly key: SubjectKey
   input: Input = new Map()
   /** Whether a view asked for this form. */
   shown = false
-  readonly #fields: ReadonlySet<string>
+  readonly #fields = new Set<string>()
   #failure: Failure | undefined
 
-  constructor(
-    subject: FormConstructor | ModelConstructor | ModelInput,
-    fields: readonly string[],
-  ) {
-    this.key = subjectKey(subject)
-    this.#fields = new Set(fields)
+  constructor(key: SubjectKey) {
+    this.key = key
   }
 
   get errors(): Failure['errors'] {
@@ -41,6 +30,10 @@ export class Submission {
     return Object.keys(this.errors).some(
       (name) => name === 'base' || this.has(name.split('.')[0] ?? name),
     )
+  }
+
+  addFields(fields: readonly string[]): void {
+    for (const field of fields) this.#fields.add(field)
   }
 
   /** Whether the action asked for this field. */
@@ -61,12 +54,16 @@ export class Submission {
 export class Submissions {
   readonly #list: Submission[] = []
 
-  start(
-    subject: FormConstructor | ModelConstructor | ModelInput,
-    fields: readonly string[],
-  ): Submission {
-    const submission = new Submission(subject, fields)
-    this.#list.push(submission)
+  /** An action may ask for the fields of one subject in several calls. */
+  start(subject: FormSubject, fields: readonly string[]): Submission {
+    let submission = this.forSubject(subject)
+
+    if (submission === undefined) {
+      submission = new Submission(subjectKey(subject))
+      this.#list.push(submission)
+    }
+
+    submission.addFields(fields)
 
     return submission
   }
@@ -74,7 +71,7 @@ export class Submissions {
   forSubject(subject: FormSubject): Submission | undefined {
     const key = subjectKey(subject)
 
-    return this.#list.findLast((submission) => sameSubject(submission.key, key))
+    return this.#list.find((submission) => sameSubject(submission.key, key))
   }
 
   /** Gives the error of a save to the submission of the same record. */
@@ -82,9 +79,16 @@ export class Submissions {
     if (isFailedSave(error)) this.forSubject(error['~record'])?.add(error)
   }
 
+  /** Gives an error to the form that an action names, whatever it is about. */
+  attachError(subject: FormSubject, error: unknown): void {
+    if (!(error instanceof InvalidInput) && !isFailedSave(error)) throw error
+
+    this.start(subject, []).add(error)
+  }
+
   forError(error: unknown): Submission | undefined {
     if (!(error instanceof InvalidInput) && !isFailedSave(error)) return
 
-    return this.#list.findLast((submission) => submission.holds(error))
+    return this.#list.find((submission) => submission.holds(error))
   }
 }

@@ -6,6 +6,19 @@ export class SessionsController extends Controller {
   async create(): Promise<Response> {
     const login = await this.params.parse(LoginForm)
 
+    if (login.domain === 'unknown.test' || login.domain === 'crash.test') {
+      const error =
+        login.domain === 'crash.test'
+          ? new TypeError('The lookup failed.')
+          : new InvalidInput({ base: ['Wrong email or password.'] })
+
+      return this.render(
+        LoginFields,
+        { form: this.form(LoginForm, error) },
+        { status: 422 },
+      )
+    }
+
     return this.json({ domain: login.domain, remember: login.remember })
   }
 }

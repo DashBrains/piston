@@ -157,7 +157,7 @@ Type a view's prop with the autoloaded `Form` type, such as `Form<Post>` or `For
 - **IDs**: Every field ID starts with the model or form class name in snake case, such as `post_title` or `comment_body`, so two forms on one page do not collide. A second form for the same class starts with `post_2`.
 - **Input types**: `type` follows the Zod type of the field: `email`, `url`, `number` (with `step="any"` for numbers that allow decimals), `datetime-local` for dates (UTC, `step="any"`, value formatted without the trailing `Z`), `checkbox` for booleans, `file` for files and `text` for everything else.
 - **Required fields**: `required` follows the rules of a new record or the form's schema, including when editing an existing record. Checkboxes never set `required`.
-- **Checkboxes**: A checkbox gets `value="true"` and `checked`. Browsers send nothing for an unticked checkbox, so place a hidden input with value `"0"` before it when editing a record so unticking it clears the value (single-value fields keep the last value; see [Text from HTML forms](/docs/design/controllers/parameters#text-from-html-forms)). When a submitted form leaves a checkbox out, `this.form()` shows it unticked.
+- **Checkboxes**: A checkbox gets `value="true"` and `checked`. Browsers send nothing for an unticked checkbox, so place a hidden input with value `"0"` before it. Without it, unticking changes nothing in an edit form, and a new record gets the field's default (single-value fields keep the last value; see [Text from HTML forms](/docs/design/controllers/parameters#text-from-html-forms)). When a submitted form leaves a checkbox out, `this.form()` shows it unticked.
 
 ```tsx
 <input type="hidden" name="published" value="0" />
@@ -165,7 +165,7 @@ Type a view's prop with the autoloaded `Form` type, such as `Form<Post>` or `For
 <label {...form.label('published')}>Published</label>
 ```
 
-- **Passwords and hidden fields**: A password never returns to the page. Any field with `password` in its name (in any case) gets `type="password"` and no value from `input()`, `value()` or `textarea()`. A model field marked `.hidden()` also returns no value from these helpers.
+- **Passwords and hidden fields**: A password never returns to the page. Any field with `password` in its name (in any case) gets `type="password"` and no value from `input()`, `value()` or `textarea()`. A model field marked `.hidden()` also returns no value from these helpers. Its input is therefore blank in an edit form, and a blank input saved as sent clears a field that may be empty. Leave such a field out of the edit form, or give it a form of its own.
 - **Textareas**: `textarea()` keeps a leading empty line, which HTML drops after the opening tag.
 - **Values and errors**: Without a submission in the current request, `this.form()` shows the record's values or the defaults of a new record or form. After a failed `params.permit()` or `params.parse(FormClass)` for the same subject (the same class for a new record or form class, or the same class and `id` for a record), `this.form()` shows the submitted values and the validation errors. A field left out of the submission falls back to the record's value.
 

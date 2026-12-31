@@ -3,9 +3,10 @@ import { type ZodObject, type ZodRawShape, type output, object } from 'zod'
 type FormClass = (abstract new (values: never) => ApplicationForm) &
   typeof ApplicationForm
 
+/** Leaves out `fields`, because a second call would drop the first schema. */
 type WithFields<Base extends FormClass, Schema extends ZodObject> = Omit<
   Base,
-  'prototype' | '~schema'
+  'prototype' | 'fields' | '~schema'
 > & {
   readonly '~schema': Schema
   new (values: output<Schema>): InstanceType<Base> &
@@ -51,14 +52,14 @@ export abstract class ApplicationForm {
   static fields<Base extends FormClass>(
     this: Base,
     fields: ZodObject | ZodRawShape,
-  ): WithFields<Base, ZodObject> {
+  ): object {
     const schema = isSchema(fields) ? fields : object(fields)
 
     class WithSchema extends (this as typeof ApplicationForm) {
       static override readonly '~schema' = schema
     }
 
-    return WithSchema as WithFields<Base, ZodObject>
+    return WithSchema
   }
 }
 
