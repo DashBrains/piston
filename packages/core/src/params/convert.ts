@@ -52,7 +52,7 @@ async function convert(
     case 'object':
       return isObject(value) ? convertObject(def.shape, value, source) : value
     case 'union':
-      return convertUnion(inner, def, value, source)
+      return convertUnion(def, value, source)
     case 'boolean':
       return source === 'text' ? toBoolean(value) : value
     case 'number':
@@ -82,7 +82,6 @@ async function convertObject(
 
 /** Takes the first member that accepts the value it converts, as Zod does. */
 async function convertUnion(
-  type: Type,
   def: core.$ZodUnionDef | core.$ZodDiscriminatedUnionDef,
   value: unknown,
   source: Source,
@@ -94,8 +93,8 @@ async function convertUnion(
     return convert(only, value, source)
   }
 
-  // Without this, each level of a recursive type would check all those below.
-  if (source === 'json' && (await accepts(type, value))) return value
+  // Trying each member on nested JSON would check every level again and again.
+  if (source === 'json' && typeof value !== 'string') return value
 
   for (const member of members) {
     const converted = await convert(member, value, source)
