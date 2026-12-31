@@ -16,7 +16,7 @@ features:
   not designed yet.
 </Callout>
 
-A rule on a model applies to every write, from a controller, a job or the console.
+A rule on a model applies to every save of a record, from a controller, a job or the console. A query of your own through `db()` skips it.
 
 ```ts title="app/models/user.ts"
 import * as z from 'zod'
@@ -30,7 +30,7 @@ export class User extends ApplicationModel.fields({
 }) {}
 ```
 
-Applications install `zod` in their own `package.json`. Write `import * as z from 'zod'` rather than `import { z } from 'zod'`, because the named import makes the Worker's bundle about four times larger for that library.
+Applications install `zod` in their own `package.json`.
 
 ## Field rules
 

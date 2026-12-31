@@ -15,7 +15,7 @@ features:
   batches are not designed yet.
 </Callout>
 
-Common queries chain directly on a model class, and complex SQL drops down to Drizzle.
+Common queries chain directly on a model class, and complex SQL drops down to Drizzle. The samples use a `Post` with the fields `title`, `views` and `publishedAt`.
 
 ```ts
 const recent = await Post.where({
@@ -43,7 +43,7 @@ Each chaining method (`where`, `order`, `limit`, `include`) returns a new `Query
 
 `not` accepts a value, `null` or a list. `{ views: { not: null } }` matches non-empty columns (`IS NOT NULL`), while `{ views: { not: 5 } }` and `{ views: { not: [5] } }` include empty (`null`) fields so `not` matches JavaScript `!==` instead of SQL `!=`.
 
-Lists pass one JSON parameter read through `json_each`, so D1's limit of 100 SQL parameters does not apply. A list cannot hold `null` or `undefined`.
+A list takes one parameter, however long it is, so it does not run into D1's limit of 100 parameters in a query. A list cannot hold `null` or `undefined`.
 
 `where()` throws an error for an `undefined` filter (such as an empty Drizzle `or()`), an `undefined` field or operator value, `NaN`, an infinite number, an invalid date, an empty operator object `{}`, an unknown operator, `null` inside a list or an unknown field name. TypeScript also rejects `null` on a required field and rejects mismatched value types.
 
@@ -65,6 +65,7 @@ Put reusable filters as static methods on the model or on `ApplicationModel`.
 ```ts title="app/models/post.ts"
 export class Post extends ApplicationModel.fields({
   title: string().required(),
+  views: integer(),
   publishedAt: datetime(),
 }) {
   static published() {

@@ -83,7 +83,7 @@ await post.destroy()
 
 - `Post.create` builds a record, validates it and inserts it into the table.
 - `Post.find` loads a record by its whole-number ID or the text form of that ID (such as from a URL) and throws `RecordNotFound` for a missing ID or any non-numeric text. See [Errors](/docs/design/foundations/errors) for planned HTTP status mapping.
-- `post.save` validates the whole record, then inserts a new record or updates only the fields that changed since the last save, skipping the query when nothing changed. A second `save` on the same record waits for the first.
+- `post.save` validates the whole record, then inserts a new record or updates only the fields that changed since the last save, skipping the query when nothing changed. On one record, `save`, `update`, `reload` and `destroy` each wait for the one before.
 - `post.update` assigns the given fields and calls `save`.
 - `post.reload` reads the record and any included associations from the database again and drops unsaved changes.
 - `post.destroy` deletes the record by ID, with any `hasMany()` children that set `{ onDelete: 'delete' }`, or throws `RecordHasChildren`.
@@ -98,7 +98,7 @@ Use [Queries and scopes](/docs/design/models/queries) for `where`, `order`, `lim
 
 For a query that these methods do not cover, drop down to Drizzle with `db()` and `Post.table`. `db()` returns the Drizzle D1 client without `transaction()`, because D1 rejects `BEGIN`. Use `db().batch()` to commit several writes together (see [Transactions](/docs/design/models/transactions)).
 
-When D1 rejects a query that a model runs, the error holds D1's message without the values of the query, so a token or an address does not end up in a log. An error from your own `db()` query comes from Drizzle and holds them.
+When D1 rejects a query that a model runs, the error holds only D1's own message. An error from your own `db()` query comes from Drizzle and lists every value of the query, so do not log it when a value is a secret.
 
 ```ts
 const rows = await db().select().from(Post.table)

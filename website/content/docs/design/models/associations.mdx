@@ -53,27 +53,31 @@ If the child model has no `belongsTo()` pointing at the parent, or has more than
 
 ```ts
 const posts = await Post.order('id').include('comments')
-const firstPostComments = posts[0]?.comments // readonly Comment[]
+const firstPostComments = posts[0]?.comments // readonly Comment[] | undefined
 
 const comment = await Comment.include('post', 'parent').find(1)
 const title = comment.post.title // string
 ```
 
-Without `include()`, `await post.comments` or `await comment.post` runs a query each time you await it. Using `post.comments` as a list (for example `post.comments.map(...)`) or reading `comment.post.title` without `include()` fails to compile, because TypeScript keeps unloaded associations as a union with a thenable.
+Without `include()`, `await post.comments` or `await comment.post` runs a query each time you await it, unless the record has no parent or was never saved. Using `post.comments` as a list (for example `post.comments.map(...)`) or reading `comment.post.title` without `include()` fails to compile, because TypeScript keeps unloaded associations as a union with a thenable.
 
 `include('comments')` loads the association for every returned record with one more query. It skips that query when no records match or when every foreign key is `null`. Because `include()` passes parent IDs as one JSON parameter, it works past D1's limit of 100 SQL parameters. You can pass several names or chain `.include()`, and combine it with `find`, `first`, `where`, `order` and `limit`.
 
-`reload()` re-reads the record together with the associations already included on it. `toJSON()` writes included associations and leaves unloaded ones out. Putting an unloaded association such as `post.comments` into JSON yourself throws, because it needs `await` or `include()`. Changing `comment.postId` after `include('post')` causes `await comment.post` to load the new parent.
+`reload()` re-reads the record together with the associations already included on it. `toJSON()` writes included associations and leaves unloaded ones out. Putting an unloaded association such as `post.comments` into JSON yourself throws, because it needs `await` or `include()`.
 
-`include()` takes no nested names such as `'comments.author'`, and rejects unknown association names at compile time and at runtime.
+After you change `comment.postId`, an included `comment.post` is no longer loaded, although its type does not show that. Await it to load the new parent, or save the record and call `reload()`.
+
+`include()` takes no nested names such as `'comments.author'`, and TypeScript rejects a name that is not an association.
 
 ## Deleting child records
 
-Calling `destroy()` on a record that still has children throws `RecordHasChildren` (with `model` and `id`) and leaves the database unchanged.
+Calling `destroy()` on a record that still has children, without `onDelete`, throws `RecordHasChildren` (with `model` and `id`) and leaves the database unchanged.
 
 Adding `{ onDelete: 'delete' }` to `hasMany()` deletes those children and their parent in one `db().batch()` call. Deletes continue through child models that also set `{ onDelete: 'delete' }`, including self-referential trees such as `replies` through a recursive SQL query. If any grandchild without `{ onDelete: 'delete' }` still points to a row being deleted, D1 rolls back the batch and throws `RecordHasChildren`.
 
-A cycle of `{ onDelete: 'delete' }` across two or more models throws an error naming the circle.
+A cycle of `{ onDelete: 'delete' }` across two or more models throws an error naming the circle, once each of them has a record.
+
+Two children can also refer to each other, such as a channel with its last message and a message with its channel. SQLite then has no order in which it can delete both, so `destroy()` of their parent can throw `RecordHasChildren`. Set one of the two references to `null` first.
 
 ## To settle
 

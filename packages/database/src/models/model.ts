@@ -7,6 +7,7 @@ import {
   attachChildren,
   defineParents,
   deleteRecord,
+  includedNames,
   loadAssociations,
   loadedNames,
   readDefinitions,
@@ -59,7 +60,7 @@ export abstract class Model extends Queryable {
   declare readonly [updates]: unknown
 
   #state: RecordState = { kind: 'new' }
-  #saving: Promise<unknown> | undefined
+  #running: Promise<unknown> | undefined
 
   constructor(values: object = {}) {
     super()
@@ -126,6 +127,8 @@ export abstract class Model extends Queryable {
    * types of each model's fields.
    */
   async update(values: Updates<this>): Promise<void> {
+    // A reload that is still running would discard the values.
+    while (this.#running !== undefined) await this.#running
     this.#assign(values as object)
     await this.save()
   }
@@ -134,17 +137,8 @@ export abstract class Model extends Queryable {
    * Writes a new record, or the fields that changed since the last save. A
    * second call waits for the first, so a new record is inserted once.
    */
-  async save(): Promise<void> {
-    while (this.#saving !== undefined) await this.#saving
-
-    const write = this.#write()
-    this.#saving = Promise.allSettled([write])
-
-    try {
-      await write
-    } finally {
-      this.#saving = undefined
-    }
+  save(): Promise<void> {
+    return this.#inTurn(() => this.#save())
   }
 
   /**
@@ -152,20 +146,7 @@ export abstract class Model extends Queryable {
    * changes.
    */
   async reload(): Promise<this> {
-    const model = this.constructor as AnyModel
-    const id = this.#savedId(model)
-    const { table } = model
-    // Loading the row can detach a parent, and with it the name.
-    const names = loadedNames(model, this)
-
-    const [row] = await runQuery((database) =>
-      database.select().from(table).where(eq(table.id, id)),
-    )
-
-    if (row === undefined) throw new RecordNotFound(model.name, id)
-
-    this.#load(row as SavedRow)
-    await loadAssociations(model, [this], names)
+    await this.#inTurn(() => this.#reload())
 
     return this
   }
@@ -174,12 +155,8 @@ export abstract class Model extends Queryable {
    * Deletes the record, with the children whose `hasMany()` says so. Throws
    * `RecordHasChildren` when others remain.
    */
-  async destroy(): Promise<void> {
-    const model = this.constructor as AnyModel
-    const id = this.#savedId(model)
-    await deleteRecord(model, id)
-
-    this.#state = { kind: 'destroyed', id }
+  destroy(): Promise<void> {
+    return this.#inTurn(() => this.#destroy())
   }
 
   /**
@@ -201,22 +178,64 @@ export abstract class Model extends Queryable {
     return Object.fromEntries(names.map((name) => [name, record[name]]))
   }
 
-  async #write(): Promise<void> {
+  /**
+   * Finishes one save, reload or destroy before the next one starts. An answer
+   * that arrives late would otherwise undo what a later call did. Without one
+   * to wait for, it starts at once, before the caller can edit the record.
+   */
+  async #inTurn(run: () => Promise<void>): Promise<void> {
+    while (this.#running !== undefined) await this.#running
+
+    const running = run()
+    this.#running = Promise.allSettled([running])
+
+    try {
+      await running
+    } finally {
+      this.#running = undefined
+    }
+  }
+
+  async #save(): Promise<void> {
     this.#requireExisting()
 
     const model = this.constructor as AnyModel
     const values = structuredClone(this.#values())
     const saved = this.#state.kind === 'saved' ? this.#state.row : undefined
     const isNew = saved === undefined
-    const valid = await validate(model, values, { isNew })
 
-    this.#requireExisting()
+    // A check can change a date in place, and that is not an edit.
+    const valid = await validate(model, structuredClone(values), { isNew })
 
     const row = isNew
       ? await insertRow(model, valid)
       : await updateRow(model, saved, editsToSave(saved, values, valid))
 
     this.#loadSaved(row, values)
+  }
+
+  async #reload(): Promise<void> {
+    const model = this.constructor as AnyModel
+    const id = this.#savedId(model)
+    const { table } = model
+    const names = includedNames(model, this)
+
+    const [row] = await runQuery((database) =>
+      database.select().from(table).where(eq(table.id, id)),
+    )
+
+    if (row === undefined) throw new RecordNotFound(model.name, id)
+
+    this.#load(row as SavedRow)
+    await loadAssociations(model, [this], names)
+  }
+
+  async #destroy(): Promise<void> {
+    const model = this.constructor as AnyModel
+    const id = this.#savedId(model)
+    await deleteRecord(model, id)
+
+    this.#state = { kind: 'destroyed', id }
   }
 
   #assign(values: object): void {
@@ -248,9 +267,7 @@ export abstract class Model extends Queryable {
     }
   }
 
-  /** Loads a row, unless the record was destroyed while the query ran. */
   #load(row: SavedRow): void {
-    this.#requireExisting()
     // A mutable Date on the record must not change the saved snapshot.
     Object.assign(this, structuredClone(row))
     this.#state = { kind: 'saved', row }

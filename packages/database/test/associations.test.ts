@@ -203,6 +203,11 @@ test('keeps an included association when its foreign key changes', async () => {
 
   await comment.reload()
   expect(comment.post.title).toBe('Second')
+
+  await comment.update({ postId: 1 })
+  expect(comment.toJSON()).not.toHaveProperty('post')
+  await comment.reload()
+  expect(comment.post.title).toBe('First')
 })
 
 test('an included parent is null once its foreign key is empty', async () => {
