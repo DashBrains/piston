@@ -11,16 +11,24 @@ import { addImports } from './add-imports.js'
 import {
   type AppClasses,
   appNameOf,
+  factoriesDirectory,
   findAppClasses,
+  findFactories,
+  isFactoryFile,
   isViewFile,
 } from './app-classes.js'
 import { writeGeneratedFiles } from './generated-files.js'
+import { namesForTests, writeTestNames } from './test-names.js'
 
 /** Lets application code use its classes and Piston's without importing them. */
-export function autoload({ routes = true }: { routes?: boolean } = {}): Plugin {
+export function autoload({
+  routes = true,
+  tests = false,
+}: { routes?: boolean; tests?: boolean } = {}): Plugin {
   let root = ''
   let classes: AppClasses = new Map()
   let pistonNames: ReadonlyMap<string, string> = new Map()
+  let testNames: ReadonlyMap<string, string> = new Map()
   let problem: Error | undefined
 
   function scan(): void {
@@ -30,6 +38,17 @@ export function autoload({ routes = true }: { routes?: boolean } = {}): Plugin {
     pistonNames = namesFor(packages)
     classes = findAppClasses(root)
     writeGeneratedFiles(root, classes, packages, pistonNames)
+
+    if (tests) {
+      const factories = findFactories(root, classes)
+
+      testNames = new Map([
+        ...pistonNames,
+        ...namesForTests(factories, (file) => `${root}/${file}`),
+      ])
+
+      writeTestNames(root, factories)
+    }
   }
 
   return {
@@ -51,7 +70,10 @@ export function autoload({ routes = true }: { routes?: boolean } = {}): Plugin {
         const file = normalizePath(path)
         const isRoutes = file === `${root}/config/routes.ts`
 
-        if (!isRoutes && !file.startsWith(`${root}/app/`)) return
+        const isFactory =
+          tests && file.startsWith(`${root}/${factoriesDirectory}/`)
+
+        if (!isRoutes && !isFactory && !file.startsWith(`${root}/app/`)) return
 
         try {
           problem = undefined
@@ -75,9 +97,12 @@ export function autoload({ routes = true }: { routes?: boolean } = {}): Plugin {
 
       const program = this.parse(code)
       const path = file.slice(root.length + 1)
-      requireAppExport(program, path)
+      const inTests = tests && path.startsWith('test/')
+      requireAppExport(program, path, inTests && isFactoryFile(path))
 
-      return addImports({ path, code, program }, root, classes, pistonNames)
+      const names = inTests ? testNames : pistonNames
+
+      return addImports({ path, code, program }, root, classes, names)
     },
   }
 }
@@ -107,14 +132,28 @@ function reload(server: ViteDevServer): void {
   }
 }
 
-function requireAppExport(program: ESTree.Program, file: string): void {
+function requireAppExport(
+  program: ESTree.Program,
+  file: string,
+  factory: boolean,
+): void {
   const view = isViewFile(file)
 
-  if (!file.startsWith('app/') || (!view && !file.endsWith('.ts'))) return
+  if (
+    !factory &&
+    (!file.startsWith('app/') || (!view && !file.endsWith('.ts')))
+  )
+    return
 
   const name = appNameOf(file)
 
   if (exportedNames(program, view).includes(name)) return
+
+  if (factory) {
+    throw new Error(
+      `${file} must export a factory named ${name}, as in "export const ${name} = factory(...)".`,
+    )
+  }
 
   if (view) {
     throw new Error(

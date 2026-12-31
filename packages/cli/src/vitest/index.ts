@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { cloudflareTest } from '@cloudflare/vitest-plugin'
 import { type PluginOption, normalizePath } from 'vite'
@@ -10,10 +11,8 @@ import {
 import { autoload, workerEntry } from '../autoload/index.js'
 import { databaseBinding } from '../database/binding.js'
 import { migrationsDirectory } from '../migrations/directory.js'
-import { readMigrations } from '../migrations/read.js'
 import { workerSettings } from '../worker-settings.js'
-
-const setup = '.piston/migrate.js'
+import { storageSetup, writeStorageSetup } from './storage-setup.js'
 
 /** Runs a Piston application's tests inside the Workers runtime. */
 export function pistonTest(): PluginOption[] {
@@ -23,46 +22,61 @@ export function pistonTest(): PluginOption[] {
   return [
     {
       name: 'piston:test',
-      config(config) {
-        root = path.resolve(config.root ?? process.cwd())
+      async config(config) {
+        root = normalizePath(realpathSync(config.root ?? process.cwd()))
         database = applicationPackages(root).has(databasePackage)
+        await writeStorageSetup(root, database)
 
         return {
           test: {
             include: ['test/**/*_test.{ts,tsx}'],
             // Loads the application's classes, which tests use by name.
-            setupFiles: database ? [workerEntry, setup] : [workerEntry],
+            setupFiles: [workerEntry, storageSetup],
+            coverage: { provider: 'istanbul' },
             // With this cache, Cloudflare's plugin reports errors on the wrong
             // line. It would also keep old imports after a class is added.
             fsModuleCache: false,
           },
         }
       },
+      configureVitest({ project }) {
+        // Concurrent tests in one file share the same storage.
+        project.config.maxConcurrency = 1
+
+        // Register the storage hook before hooks in the application's setup files.
+        const setup = path.posix.join(root, storageSetup)
+        project.config.sequence.setupFiles = 'list'
+
+        project.config.setupFiles = [
+          setup,
+          ...project.config.setupFiles.filter((file) => file !== setup),
+        ]
+      },
       configureServer(server) {
-        const migrations = normalizePath(path.join(root, migrationsDirectory))
+        if (!database) return
 
-        // Watch mode would otherwise keep the tables from its first run.
-        server.watcher.on('all', (_event, file) => {
-          if (!normalizePath(file).startsWith(`${migrations}/`)) return
+        const migrations = path.posix.join(root, migrationsDirectory)
+        let pending = Promise.resolve()
 
-          for (const environment of Object.values(server.environments)) {
-            environment.moduleGraph.invalidateAll()
-          }
+        // Vitest reruns the project's tests when a setup file changes.
+        server.watcher.on('all', (event, file) => {
+          if (event !== 'add' && event !== 'change' && event !== 'unlink')
+            return
+
+          const sql = normalizePath(file)
+
+          if (path.posix.dirname(sql) !== migrations || !sql.endsWith('.sql'))
+            return
+
+          pending = pending
+            .then(() => writeStorageSetup(root, database))
+            .catch((error: unknown) => {
+              server.config.logger.error(String(error))
+            })
         })
       },
-      resolveId(id) {
-        if (id === normalizePath(path.join(root, setup))) return `\0${setup}`
-      },
-      async load(id) {
-        if (id !== `\0${setup}`) return
-
-        const migrations = await readMigrations(root)
-
-        return `import { applyD1Migrations, env } from 'cloudflare:test'
-await applyD1Migrations(env.DB, ${JSON.stringify(migrations)})`
-      },
     },
-    autoload(),
+    autoload({ tests: true }),
     // A function, because `database` is known only after the config hook.
     cloudflareTest(() => ({
       main: workerEntry,

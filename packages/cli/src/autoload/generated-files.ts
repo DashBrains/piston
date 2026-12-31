@@ -5,7 +5,8 @@ import { typeDeclarationsFor } from './piston-names.js'
 import { renderRuntimeTypes } from './runtime-types.js'
 
 const folder = '.piston'
-const notice = '// Written by Piston. Do not edit or commit this file.'
+export const generatedNotice =
+  '// Written by Piston. Do not edit or commit this file.'
 
 /** The Worker's entry, relative to the application's root. */
 export const workerEntry = `${folder}/worker.ts`
@@ -41,7 +42,7 @@ export function writeGeneratedFiles(
 
 function renderWorker(): string {
   return [
-    notice,
+    generatedNotice,
     `import './classes.js'`,
     `export { default } from '../config/routes.js'`,
     '',
@@ -50,7 +51,7 @@ function renderWorker(): string {
 
 function renderClasses(classes: AppClasses): string {
   return [
-    notice,
+    generatedNotice,
     `import { setClasses } from './loaded-classes.js'`,
     ...[...classes].map(
       ([name, file]) => `import { ${name} } from '${importPath(file)}'`,
@@ -70,7 +71,7 @@ function renderLoadedClasses(classes: AppClasses): string {
   const names = [...classes.keys()]
 
   return [
-    notice,
+    generatedNotice,
     ...names.map((name) => `export let ${name}`),
     '',
     'export function setClasses(classes) {',
@@ -93,23 +94,12 @@ function renderNames(
   const sources = new Map(pistonNames)
   for (const [name, file] of classes) sources.set(name, importPath(file))
 
-  const modules = [...new Set(sources.values())]
-
   const databaseType = classes.has('D1Database')
     ? 'CloudflareD1Database'
     : 'D1Database'
 
   return [
-    notice,
-    ...modules.map(
-      (from, index) => `import * as module${index} from '${from}'`,
-    ),
-    '',
-    'declare global {',
-    ...[...sources].map(
-      ([name, from]) =>
-        `  export import ${name} = module${modules.indexOf(from)}.${name}`,
-    ),
+    ...globalNames(sources),
     ...typeDeclarationsFor(packages),
     '  namespace Cloudflare {',
     ...(packages.has(databasePackage)
@@ -124,12 +114,29 @@ function renderNames(
   ].join('\n')
 }
 
+export function globalNames(sources: ReadonlyMap<string, string>): string[] {
+  const modules = [...new Set(sources.values())]
+
+  return [
+    generatedNotice,
+    ...modules.map(
+      (from, index) => `import * as module${index} from '${from}'`,
+    ),
+    '',
+    'declare global {',
+    ...[...sources].map(
+      ([name, from]) =>
+        `  export import ${name} = module${modules.indexOf(from)}.${name}`,
+    ),
+  ]
+}
+
 /** TypeScript and Vite resolve the output extension to the source file. */
 function importPath(file: string): string {
   return `../${file.replace(/\.tsx?$/, '.js')}`
 }
 
-function writeIfChanged(file: string, content: string): void {
+export function writeIfChanged(file: string, content: string): void {
   if (readIfPresent(file) !== content) writeFileSync(file, content)
 }
 

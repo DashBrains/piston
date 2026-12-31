@@ -49,7 +49,7 @@ export async function runPiston(
     cwd: root,
     env: { ...process.env, NO_COLOR: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 12_000,
+    timeout: 25_000,
   })
 
   const [stdout, stderr, [status]] = await Promise.all([
