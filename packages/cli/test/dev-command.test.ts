@@ -283,6 +283,25 @@ test('piston dev runs scheduled jobs and restarts when their cron changes', asyn
     { timeout: 15_000, interval: 150 },
   )
 
+  // A wrong file name is an error on the page, not the end of the server.
+  const wrong = path.join(root, 'app/jobs/WrongName.ts')
+  writeFileSync(wrong, 'export class WrongName {}')
+
+  await vi.waitFor(
+    async () =>
+      expect((await fetch(new URL('/jobs', server.url))).status).toBe(500),
+    { timeout: 10_000, interval: 150 },
+  )
+
+  rmSync(wrong)
+
+  await vi.waitFor(
+    async () =>
+      expect((await fetch(new URL('/jobs', server.url))).status).toBe(200),
+    { timeout: 10_000, interval: 150 },
+  )
+
+  expect(server.stdout().split('server restarted.')).toHaveLength(3)
   expect(await server.stop()).toBe(130)
 })
 

@@ -98,12 +98,15 @@ export function autoload({
     configureServer(server) {
       const rescan = (path: string): void => {
         const file = normalizePath(path)
-        const isRoutes = file === `${root}/config/routes.ts`
+
+        const isConfig = ['routes', 'schedule'].some(
+          (name) => file === `${root}/config/${name}.ts`,
+        )
 
         const isFactory =
           tests && file.startsWith(`${root}/${factoriesDirectory}/`)
 
-        if (!isRoutes && !isFactory && !file.startsWith(`${root}/app/`)) return
+        if (!isConfig && !isFactory && !file.startsWith(`${root}/app/`)) return
 
         try {
           problem = undefined

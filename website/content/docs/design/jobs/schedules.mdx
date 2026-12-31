@@ -23,7 +23,11 @@ export default schedule((every) => {
 
 Pass the same arguments as you would to `later()`. They must round-trip through JSON.
 
-Piston runs this file in Node.js at build time to find the cron triggers, and the Worker runs it again when it starts. The file can use constants, loops, `import.meta.env` and helper files. At build time, each class from `app/` is an empty class with the same name, and nothing from `cloudflare:workers` is available. Read bindings and call the static methods of your classes in `perform()` instead.
+Piston runs this file in Node.js at build time to find the cron triggers, and the Worker runs it again when it starts. The file can use constants, loops, `import.meta.env` and helper files.
+
+Both runs must give the same times. Do not read `process.env` or the current date here, because the Worker has other values than the build. At build time, each class from `app/` is an empty class with the same name. Keep constants that the schedule needs outside `app/`, such as in `lib/`, and read bindings in `perform()`. A job class must come from the application, not from a package.
+
+The build checks the times and that arguments survive JSON. TypeScript checks the arguments against the job. The rules in `args()`, such as a maximum length, run when the cron enqueues the job.
 
 ## Times
 

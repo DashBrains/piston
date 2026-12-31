@@ -1,8 +1,8 @@
-import { type JobClass, sendJob } from '../job.js'
+import { sendJob } from '../job.js'
 import { type ScheduleGroup, cronKey } from '../schedule/index.js'
 
 export function createScheduleHandler(
-  schedule: readonly ScheduleGroup<JobClass>[],
+  schedule: readonly ScheduleGroup[],
 ): (controller: Pick<ScheduledController, 'cron'>) => Promise<void> {
   const byCron = new Map(
     schedule.map((group) => [cronKey(group.cron), group.jobs]),

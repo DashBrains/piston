@@ -13,6 +13,7 @@ import { autoload, workerEntry } from '../autoload/index.js'
 import { databaseBinding } from '../database/binding.js'
 import { migrationsDirectory } from '../migrations/directory.js'
 import { workerSettings } from '../worker-settings.js'
+import { scheduleFile } from '../schedules/read.js'
 import { storageSetup, writeStorageSetup } from './storage-setup.js'
 
 /** Runs a Piston application's tests inside the Workers runtime. */
@@ -57,8 +58,6 @@ export function pistonTest(): PluginOption[] {
         ]
       },
       configureServer(server) {
-        if (!database) return
-
         const migrations = path.posix.join(root, migrationsDirectory)
         let pending = Promise.resolve()
 
@@ -67,10 +66,19 @@ export function pistonTest(): PluginOption[] {
           if (event !== 'add' && event !== 'change' && event !== 'unlink')
             return
 
-          const sql = normalizePath(file)
+          const changed = normalizePath(file)
 
-          if (path.posix.dirname(sql) !== migrations || !sql.endsWith('.sql'))
-            return
+          const isMigration =
+            database &&
+            path.posix.dirname(changed) === migrations &&
+            changed.endsWith('.sql')
+
+          const isSchedule =
+            jobs &&
+            event !== 'change' &&
+            changed === path.posix.join(root, scheduleFile)
+
+          if (!isMigration && !isSchedule) return
 
           pending = pending
             .then(() => writeStorageSetup(root, { database, jobs }))

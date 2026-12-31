@@ -101,7 +101,7 @@ Application code uses its own classes, its views in `app/views/` and Piston's na
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                   | `Before`, `Form`   |
 | `@pistonjs/database` | `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates` |
-| `@pistonjs/jobs`     | `Job`, `schedule`                                                                                                                                          |                    |
+| `@pistonjs/jobs`     | `Job`, `enqueueJob`, `schedule`                                                                                                                            | `JobFailure`       |
 
 Piston also writes `.piston/names.ts`, which lists the names for the editor and `tsc`. Git ignores the `.piston` folder, and running, building or testing the application writes it again. `piston types` writes it without starting anything, and also writes `test/.piston/names.ts` for the tests. The list holds no column or argument types, because TypeScript works those out from the classes and views.
 

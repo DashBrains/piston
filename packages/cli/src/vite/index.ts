@@ -15,6 +15,7 @@ import {
   scheduleFile,
 } from '../schedules/read.js'
 import { workerSettings } from '../worker-settings.js'
+import { restartOnChange } from './restart.js'
 
 const maxQueueName = 63
 
@@ -34,9 +35,7 @@ export function piston(): PluginOption[] {
       jobs = dependencies.has(jobsPackage)
       failedJobs = jobs && findAppClasses(root).has('FailedJob')
 
-      schedule = isPreview
-        ? undefined
-        : await readSchedule(root, { mode, resolve: config.resolve })
+      schedule = isPreview ? undefined : await readSchedule(root, mode, config)
 
       return {
         define: {
@@ -48,26 +47,22 @@ export function piston(): PluginOption[] {
       }
     },
     configureServer(server) {
-      const { root, logger } = server.config
+      const app = `${server.config.root}/app/`
 
       const files = new Set([
-        `${root}/${scheduleFile}`,
+        `${server.config.root}/${scheduleFile}`,
         ...(schedule?.files ?? []),
       ])
 
-      // The Worker's queues and cron triggers only change with a new server.
-      server.watcher.on('all', (_event, changed) => {
-        if (
-          !files.has(normalizePath(changed)) &&
-          failedJobs === (jobs && findAppClasses(root).has('FailedJob'))
-        ) {
-          return
-        }
-
-        void server.restart().catch((error: unknown) => {
-          logger.error(String(error))
-        })
-      })
+      restartOnChange(
+        server,
+        (event, file) =>
+          files.has(file) ||
+          (jobs &&
+            event !== 'change' &&
+            file.startsWith(app) &&
+            file.endsWith('/failed_job.ts')),
+      )
     },
   }
 
