@@ -171,7 +171,11 @@ export class DurableObject<Env = Cloudflare.Env> extends CloudflareObject<Env> {
     Name extends keyof This & string,
     const Args extends readonly unknown[],
   >(
-    this: This & Record<Name, (...args: TimerArgs<Args>) => unknown>,
+    this: This &
+      Record<
+        Name,
+        ((...args: TimerArgs<Args>) => unknown) | ((...args: Args) => unknown)
+      >,
     delay: TimerDelay,
     method: TimerMethod<Name>,
     ...args: Args

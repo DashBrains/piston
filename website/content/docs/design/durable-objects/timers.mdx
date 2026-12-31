@@ -32,12 +32,13 @@ export class Cart extends ApplicationObject {
 
 ## Scheduling a timer
 
-`this.laterIn(delay, method, ...args)` returns a promise that resolves once the timer is stored and the alarm is updated. Setting a later timer does not move an earlier alarm. Adding an earlier timer moves the alarm forward.
+`this.laterIn(delay, method, ...args)` returns a promise that resolves once the timer and the alarm are on disk, so a reset right after it loses neither. Setting a later timer does not move an earlier alarm. Adding an earlier timer moves the alarm forward.
 
-- Delays use whole numbers of seconds, minutes, hours or days, such as `'30 seconds'`, `'1 hour'` or `'2 days'`. Timers have no 24-hour limit.
+- Delays use whole numbers of seconds, minutes, hours or days, such as `'30 seconds'`, `'1 hour'` or `'2 days'`. Timers have no 24-hour limit. A Cloudflare alarm cannot be set past the year 2262, so `laterIn` refuses a longer delay. `'0 seconds'` runs the timer in the object's next alarm, not at once.
 - `method` names a public method of the same object class, including inherited methods. TypeScript checks the method name and its arguments, including in subclasses. Piston also checks at run time that the method exists. Cloudflare handlers such as `alarm` and `fetch`, and reserved names such as `laterIn` and `cached`, are refused.
 - Arguments use Durable Object storage's structured clone, so values such as `Date`, `Map`, `Set`, `BigInt` and typed arrays survive storage. Passing a value that cannot be cloned throws an error naming the method. Passing a model record throws an error telling you to pass its ID instead.
 - A class that defines its own `alarm()` cannot call `this.laterIn()`, because Cloudflare gives each object one alarm. Replace `alarm()` with `this.laterIn()`. Classes with their own `alarm()` and no timers keep working as before.
+- An object keeps its stored alarm when a deploy changes which code handles it. Before you replace `alarm()` with `laterIn()`, or the reverse, let the pending work finish. Your old `alarm()` data is not a Piston timer, and your new `alarm()` does not run Piston's timers.
 
 ## Running and repeated runs
 

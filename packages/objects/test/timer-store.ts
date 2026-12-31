@@ -20,6 +20,10 @@ class TimerItem extends TimerItemModel {
   static override tableName = 'timer_items'
 }
 
+class Parcel {
+  constructor(readonly contents: unknown) {}
+}
+
 export class TimerStore extends DurableObject {
   static override models = [TimerItem]
 
@@ -63,6 +67,19 @@ export class TimerStore extends DurableObject {
     return this.laterIn(delay, 'abortRun', label, succeedAfter)
   }
 
+  async scheduleThenAbort(delay: TimerDelay, label: string): Promise<void> {
+    await this.laterIn(delay, 'record', label)
+    this.ctx.abort('Crash after scheduling')
+  }
+
+  scheduleCrash(delay: TimerDelay): Promise<void> {
+    return this.laterIn(delay, 'crash')
+  }
+
+  scheduleRestart(delay: TimerDelay, next: TimerDelay): Promise<void> {
+    return this.laterIn(delay, 'restart', next)
+  }
+
   scheduleChain(delay: TimerDelay, remaining: number): Promise<void> {
     return this.laterIn(delay, 'chain', remaining)
   }
@@ -71,15 +88,19 @@ export class TimerStore extends DurableObject {
     return this.laterIn(delay, 'checkJobContext', label)
   }
 
-  async scheduleModelRecord(nested: boolean): Promise<void> {
+  async scheduleModelRecord(
+    place: 'argument' | 'array' | 'map' | 'instance',
+  ): Promise<void> {
     const item = await TimerItem.create({ title: 'Stored' })
 
-    await this.laterIn(
-      '1 minute',
-      'record',
-      'model',
-      nested ? { items: [item] } : item,
-    )
+    const values = {
+      argument: item,
+      array: { items: [item] },
+      map: new Map([['item', item]]),
+      instance: new Parcel(item),
+    }
+
+    await this.laterIn('1 minute', 'record', 'model', values[place])
   }
 
   async scheduleBadArg(
@@ -150,6 +171,16 @@ export class TimerStore extends DurableObject {
     if (succeedAfter === undefined || runs <= succeedAfter) {
       this.ctx.abort(`Crash on ${label} run ${runs}`)
     }
+  }
+
+  /** Resets the object without waiting for its storage first. */
+  crash(): void {
+    this.ctx.abort('Crash while running')
+  }
+
+  async restart(next: TimerDelay): Promise<void> {
+    await this.ctx.storage.deleteAll()
+    await this.laterIn(next, 'record', 'restarted')
   }
 
   async chain(remaining: number): Promise<void> {

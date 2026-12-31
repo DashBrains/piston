@@ -4,6 +4,9 @@ import { isHandler, isReservedMethod } from '../rpc/names.js'
 import { runAllTimers, runDueTimers } from './runner.js'
 import { ensureEarlierAlarm, storeTimer } from './storage.js'
 
+// Cloudflare stores an alarm as 64-bit nanoseconds, which end in the year 2262.
+const latestAlarm = 9_223_372_036_854
+
 export { runAllTimers }
 export type { TimerArgs, TimerDelay, TimerMethod } from './types.js'
 
@@ -66,8 +69,16 @@ export async function scheduleTimer(
   }
 
   const now = Date.now()
-  const milliseconds = parseDuration(delay, now)
+
+  // A timer without a delay still gets an alarm of its own.
+  const milliseconds = Math.max(1, parseDuration(delay, now))
   const dueAt = now + milliseconds
+
+  if (dueAt > latestAlarm) {
+    throw new RangeError(
+      `${className}.laterIn() cannot schedule ${method}() after the year 2262, which is the latest date a Cloudflare alarm accepts. Use a shorter delay.`,
+    )
+  }
 
   const key = storeTimer(storage.kv, className, {
     method,

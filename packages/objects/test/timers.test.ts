@@ -337,6 +337,78 @@ test('resumes after a mid-run ctx.abort() and stops after the retry limit', asyn
   expect(await currentAlarm(freshNative())).toBeNull()
 })
 
+test('keeps a timer and its alarm when the object resets right after scheduling or while running', async () => {
+  const name = 'reset-at-once'
+  const native = () => durableObjectStub(TimerStore, name)
+  const start = futureStart()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+
+  const scheduleThenAbort = async () => {
+    await TimerStore.named(name).scheduleThenAbort('10 seconds', 'kept')
+  }
+
+  await expect(scheduleThenAbort()).rejects.toThrow('Crash after scheduling')
+  expect(await storedTimers(native())).toHaveLength(1)
+  expect(await currentAlarm(native())).toBe(start + 10_000)
+
+  clock.mockReturnValue(start + 10_000)
+  expect(await runDurableObjectAlarm(native())).toBe(true)
+  expect(await TimerStore.named(name).events()).toEqual(['kept'])
+
+  await TimerStore.named(name).scheduleCrash('10 seconds')
+  clock.mockReturnValue(start + 20_000)
+
+  await expect(runDurableObjectAlarm(native())).rejects.toThrow(
+    'Crash while running',
+  )
+
+  expect((await storedTimers(native()))[0]?.timer).toMatchObject({
+    method: 'crash',
+    attempt: 2,
+  })
+
+  expect(await currentAlarm(native())).toBe(start + 23_000)
+})
+
+test('keeps a timer that a running timer schedules after it clears the storage', async () => {
+  const name = 'restart'
+  const stub = TimerStore.named(name)
+  const native = durableObjectStub(TimerStore, name)
+  const start = futureStart()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+
+  // The new timer is due at the moment the running timer would have retried.
+  await stub.scheduleRestart('10 seconds', '3 seconds')
+  clock.mockReturnValue(start + 10_000)
+  expect(await runDurableObjectAlarm(native)).toBe(true)
+
+  expect(await storedTimers(native)).toHaveLength(1)
+  expect(await currentAlarm(native)).toBe(start + 13_000)
+
+  clock.mockReturnValue(start + 13_000)
+  expect(await runDurableObjectAlarm(native)).toBe(true)
+  expect(await stub.events()).toEqual(['restarted'])
+})
+
+test('gives a timer without a delay its own alarm and refuses dates an alarm cannot hold', async () => {
+  const name = 'delay-limits'
+  const stub = TimerStore.named(name)
+  const native = durableObjectStub(TimerStore, name)
+  const start = futureStart()
+  vi.spyOn(Date, 'now').mockReturnValue(start)
+
+  await stub.scheduleRecord('0 seconds', 'now')
+  expect(await currentAlarm(native)).toBe(start + 1)
+
+  await expect(
+    stub.scheduleRecord('1000000000000 seconds', 'too-late'),
+  ).rejects.toThrow(/TimerStore\.laterIn\(\).*record\(\).*year 2262/)
+
+  expect(await storedTimers(native)).toHaveLength(1)
+})
+
 test('keeps timers across a failing migration without counting an attempt', async () => {
   const name = 'migration-timer'
   const stub = TimerWakeStore.named(name)
@@ -385,13 +457,11 @@ test('refuses model records, uncloneable arguments, bad delays and invalid metho
   const stub = TimerStore.named(name)
   const native = durableObjectStub(TimerStore, name)
 
-  await expect(stub.scheduleModelRecord(false)).rejects.toThrow(
-    /TimerItem record.*TimerStore\.record\(\).*Pass its ID/i,
-  )
-
-  await expect(stub.scheduleModelRecord(true)).rejects.toThrow(
-    /TimerItem record.*TimerStore\.record\(\).*Pass its ID/i,
-  )
+  for (const place of ['argument', 'array', 'map', 'instance'] as const) {
+    await expect(stub.scheduleModelRecord(place), place).rejects.toThrow(
+      /TimerItem record.*TimerStore\.record\(\).*Pass its ID/i,
+    )
+  }
 
   for (const kind of ['function', 'symbol', 'response'] as const) {
     await expect(stub.scheduleBadArg(kind)).rejects.toThrow(

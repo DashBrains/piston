@@ -319,6 +319,36 @@ class TimerCart extends TimerBase {
   private secret(): void {}
 }
 
+class TimerBox<T> extends DurableObject {
+  async scheduleSave(value: T): Promise<void> {
+    await this.laterIn('1 minute', 'save', value)
+    await this.laterIn('1 minute', 'count', 1)
+
+    // @ts-expect-error Not every T is a string.
+    await this.laterIn('1 minute', 'save', 'text')
+
+    // @ts-expect-error Wrong argument type beside a generic method.
+    await this.laterIn('1 minute', 'count', 'one')
+  }
+
+  save(value: T): void {
+    void value
+  }
+
+  count(by: number): void {
+    void by
+  }
+}
+
+class TimerTextBox extends TimerBox<{ lines: string[] }> {
+  async scheduleText(): Promise<void> {
+    await this.laterIn('1 minute', 'save', { lines: ['a'] })
+
+    // @ts-expect-error The base class was given another type.
+    await this.laterIn('1 minute', 'save', { lines: [1] })
+  }
+}
+
 class SpecialCart extends TimerCart {
   async scheduleBonus(): Promise<void> {
     await this.laterIn('10 minutes', 'bonus', 'VIP')
@@ -335,3 +365,4 @@ class SpecialCart extends TimerCart {
 }
 
 void SpecialCart
+void TimerTextBox

@@ -13,15 +13,24 @@ export interface TimerRecord {
   readonly timer: StoredTimer
 }
 
+/**
+ * The random part keeps a key from being used twice, so a timer that finishes
+ * never deletes one that was stored after the object cleared its storage.
+ */
 export function nextTimerKey(kv: SyncKvStorage, dueAt: number): string {
   const paddedDue = String(Math.max(0, dueAt)).padStart(dueDigits, '0')
   const duePrefix = `${timerPrefix}${paddedDue}:`
   const [last] = kv.list({ prefix: duePrefix, reverse: true, limit: 1 })
 
-  const sequence =
-    last === undefined ? 0 : Number(last[0].slice(duePrefix.length)) + 1
+  const lastSequence = last?.[0].slice(
+    duePrefix.length,
+    duePrefix.length + sequenceDigits,
+  )
 
-  return `${duePrefix}${String(sequence).padStart(sequenceDigits, '0')}`
+  const sequence = lastSequence === undefined ? 0 : Number(lastSequence) + 1
+  const paddedSequence = String(sequence).padStart(sequenceDigits, '0')
+
+  return `${duePrefix}${paddedSequence}:${crypto.randomUUID()}`
 }
 
 export function firstTimer(kv: SyncKvStorage): TimerRecord | undefined {
@@ -57,7 +66,10 @@ export function storeTimer(
   return key
 }
 
-/** Moves the alarm earlier when needed without delaying an existing one. */
+/**
+ * Moves the alarm earlier when needed without delaying an existing one, and
+ * waits until the timer and the alarm are on disk.
+ */
 export async function ensureEarlierAlarm(
   storage: DurableObjectStorage,
 ): Promise<void> {
@@ -68,12 +80,12 @@ export async function ensureEarlierAlarm(
 
   if (current === null || earliest < current) {
     await storage.setAlarm(earliest)
-  } else {
-    await storage.sync()
   }
+
+  await storage.sync()
 }
 
-/** Aligns the alarm with the earliest waiting timer and flushes KV writes. */
+/** Aligns the alarm with the earliest waiting timer and waits for the disk. */
 export async function syncAlarmToTimers(
   storage: DurableObjectStorage,
 ): Promise<void> {
@@ -82,13 +94,11 @@ export async function syncAlarmToTimers(
 
   if (earliest === undefined) {
     if (current !== null) await storage.deleteAlarm()
-    else await storage.sync()
-
-    return
+  } else if (current !== earliest) {
+    await storage.setAlarm(earliest)
   }
 
-  if (current !== earliest) await storage.setAlarm(earliest)
-  else await storage.sync()
+  await storage.sync()
 }
 
 function rejectModelRecords(
@@ -115,36 +125,16 @@ function rejectModelRecords(
     )
   }
 
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      rejectModelRecords(item, className, method, seen)
-    }
+  if (ArrayBuffer.isView(value)) return
 
-    return
-  }
+  const entries: Iterable<unknown> =
+    value instanceof Map
+      ? [...value.keys(), ...value.values()]
+      : value instanceof Set
+        ? value
+        : Object.values(value)
 
-  if (value instanceof Map) {
-    for (const [key, entry] of value) {
-      rejectModelRecords(key, className, method, seen)
-      rejectModelRecords(entry, className, method, seen)
-    }
-
-    return
-  }
-
-  if (value instanceof Set) {
-    for (const item of value) {
-      rejectModelRecords(item, className, method, seen)
-    }
-
-    return
-  }
-
-  const prototype: unknown = Object.getPrototypeOf(value)
-
-  if (prototype !== Object.prototype && prototype !== null) return
-
-  for (const entry of Object.values(value)) {
+  for (const entry of entries) {
     rejectModelRecords(entry, className, method, seen)
   }
 }
