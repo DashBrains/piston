@@ -1,0 +1,7 @@
+/atlas.json -text
+/atlas.lock.json -text
+/atlas.skills.json -text
+/atlas.skills.lock.json -text
+/.agents/skills/** -text
+/.claude/skills/** -text
+/.kiro/skills/** -text

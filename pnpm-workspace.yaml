@@ -1,0 +1,9 @@
+packages:
+  - website
+
+saveExact: true
+minimumReleaseAge: 10080
+allowBuilds:
+  '@parcel/watcher': false
+  esbuild: true
+  unrs-resolver: true

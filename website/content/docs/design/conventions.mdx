@@ -1,0 +1,46 @@
+---
+title: Conventions
+description: Planned defaults Piston derives from a class name and its folder, and how to change them.
+---
+
+In this planned design, every class works with only its name and its body. You add an option only when an application needs a different value.
+
+## Project layout
+
+```text
+app/
+  controllers/feeds.ts
+  jobs/fetch-feed.ts
+  models/feed.ts
+  objects/store.ts
+  routes.ts
+db/
+  migrations/
+  objects/store/
+  objects.json
+```
+
+You do not maintain a `wrangler.jsonc` file. Piston generates one from these files at build time. An optional `piston.config.ts` holds settings that have no default, such as a custom domain or a Hyperdrive ID. It also accepts any Wrangler setting that Piston does not cover.
+
+## Defaults
+
+| You write                     | Piston assumes                                                                     | Change it with                  |
+| ----------------------------- | ---------------------------------------------------------------------------------- | ------------------------------- |
+| `Model('feeds', …)`           | D1, plus `id`, `created_at` and `updated_at` columns                               | Import from `pistonjs/postgres` |
+| `class FetchFeed extends Job` | The `default` queue, five attempts, growing delays and a record of each failed job | `static queue`, `attempts`      |
+| `static every = '15 minutes'` | A cron trigger that enqueues the job                                               | `static cron`                   |
+| `extends DurableObject`       | SQLite storage near the first caller, a binding and a class export                 | `static location`               |
+| `static lookup = ['domain']`  | A registry entry for each object, unique by that key                               | Leave it out for no registry    |
+| `extends Controller`          | JSON responses, a 404 for missing records and a 422 for invalid input              | Return a Hono `Response`        |
+
+## No decorators
+
+Classes use static fields and a single routes file. Decorators cannot add types to the class they decorate, so `feed.title` would need a second declaration.
+
+## Bindings without passing `env`
+
+`Feed.find(1)` takes no `env` argument. Piston opens a context for each request, message, cron run and object call, and reads bindings from it. Piston stores that context in `AsyncLocalStorage`, which Workers provides through the [`nodejs_compat` or `nodejs_als` flag](https://developers.cloudflare.com/workers/runtime-apis/nodejs/asynclocalstorage/).
+
+## Dropping down
+
+Each layer exposes the one below it. `Feed.table` is a Drizzle table, `db()` is the Drizzle client, and a controller's `this.c` is the Hono context.

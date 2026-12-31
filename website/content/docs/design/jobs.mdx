@@ -1,0 +1,75 @@
+---
+title: Jobs
+description: Planned background jobs on Cloudflare Queues, with retries, delays and schedules.
+---
+
+In this planned API, a job is a class with a `perform` method. A queue is the pipe that carries it. Several jobs can share one queue, as they do in Active Job.
+
+```ts title="app/jobs/fetch-feed.ts"
+import { Job } from 'pistonjs'
+import { Feed } from '../models/feed'
+
+export class FetchFeed extends Job {
+  async perform(feedId: number) {
+    const feed = await Feed.find(feedId)
+    await feed.refresh()
+  }
+}
+```
+
+```ts
+await FetchFeed.performLater(feed.id)
+await FetchFeed.performIn('10 minutes', feed.id)
+await FetchFeed.performAll([[1], [2], [3]])
+```
+
+Each enqueue method takes the same argument types as `perform`. Arguments travel as JSON, so a job whose `perform` takes a `Date` or a model does not compile when you enqueue it. `performAll` splits its list to fit the [limit of 100 messages or 256 KB per call](https://developers.cloudflare.com/queues/platform/limits/).
+
+## Defaults
+
+- The job goes to the `default` queue. The queue's real name includes the application and environment, because a queue [has only one consumer](https://developers.cloudflare.com/queues/reference/how-queues-works/).
+- It runs up to five times. The wait before the next attempt is the attempt number to the fourth power plus two seconds, with jitter, as in Active Job. The wait never exceeds 24 hours, which is the most Queues allows.
+- After the last attempt, Piston records the job, its arguments and the error in a `failed_jobs` table. `piston jobs failed` lists them, and `piston jobs retry` enqueues them again.
+
+A dead letter queue catches a job when Piston cannot write that record or the application has no database. Cloudflare [deletes those messages](https://developers.cloudflare.com/queues/platform/limits/) after 14 days at most, or 24 hours on the free plan.
+
+```ts
+export class GenerateArticle extends Job {
+  static queue = 'articles'
+  static attempts = 8
+  static concurrency = 5
+}
+```
+
+Piston counts attempts for each job class, so jobs on one queue can set different limits. Concurrency belongs to the queue on Cloudflare. Two jobs that share a queue and set different concurrency fail the build.
+
+## Schedules
+
+```ts
+export class FetchFeeds extends Job {
+  static every = '15 minutes'
+
+  async perform() {
+    const feeds = await Feed.all()
+    await FetchFeed.performAll(feeds.map((feed) => [feed.id]))
+  }
+}
+```
+
+The cron trigger enqueues the job instead of running it. A failed run then retries like any other job. An interval must divide evenly into an hour or a day. The build rejects `'45 minutes'`, because cron would run it at minutes 0 and 45 of each hour.
+
+For a set time, use `static cron = '0 9 * * MON'`. Cloudflare reads cron expressions in UTC and [counts days from Sunday as 1](https://developers.cloudflare.com/workers/configuration/cron-triggers/), so prefer day names to numbers.
+
+## Long delays
+
+Queues accept a [delay of up to 24 hours](https://developers.cloudflare.com/queues/platform/limits/). Piston stores a job with a longer delay in the database. An hourly sweep queues the jobs that are due within the next two hours, with the remaining delay.
+
+The sweep deletes a stored job only after the queue accepts it. If the Worker stops between those two steps, the job runs twice, but it is never lost. Without a database, a delay over 24 hours throws an error that names the limit.
+
+## Delivery
+
+Queues can deliver a message more than once, so `perform` must be safe to repeat. A message holds up to 128 KB. Pass record IDs rather than records.
+
+## Open questions
+
+- Should Piston offer unique jobs that skip duplicates while an earlier job is waiting? Supporting that requires a database write for each job.

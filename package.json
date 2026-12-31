@@ -1,14 +1,26 @@
 {
   "name": "piston",
+  "version": "0.0.0",
   "private": true,
-  "devDependencies": {
-    "lerna": "^3.22.1"
+  "description": "Rails-style framework for Cloudflare Workers, built on Hono",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=24"
   },
   "scripts": {
-    "postinstall": "lerna bootstrap"
+    "dev": "pnpm --filter website dev",
+    "build": "pnpm --filter website build",
+    "typecheck": "pnpm --recursive typecheck",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
-  "workspaces": [
-    "packages/*",
-    "examples/*"
-  ]
+  "devDependencies": {
+    "@dashbrains/eslint-config": "1.1.1",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3"
+  }
 }

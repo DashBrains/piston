@@ -1,1 +1,45 @@
-# piston
+# Piston
+
+Piston is a Rails-style framework for Cloudflare Workers, built on [Hono](https://hono.dev) and [Drizzle](https://orm.drizzle.team). You write models, controllers, jobs and Durable Objects as plain classes. Piston derives the tables, queues, bindings and Worker config from them.
+
+**Piston is in design. There is no package to install yet.** The npm package `@pistonjs/core` is an older Express framework and is not related to this version.
+
+```ts
+export class Feed extends Model('feeds', (t) => ({
+  url: t.text().notNull().unique(),
+  title: t.text(),
+})) {}
+
+export class FetchFeed extends Job {
+  async perform(feedId: number) {
+    const feed = await Feed.find(feedId)
+  }
+}
+
+await FetchFeed.performLater(feed.id)
+```
+
+The planned API is in [the design docs](website/content/docs/design).
+
+## Development
+
+You need Node.js 24 or later and pnpm 12.
+
+```sh
+pnpm install
+pnpm dev
+```
+
+`pnpm dev` starts the website at `http://localhost:3000`.
+
+| Command             | What it does                |
+| ------------------- | --------------------------- |
+| `pnpm build`        | Builds the website          |
+| `pnpm typecheck`    | Checks types, after a build |
+| `pnpm lint`         | Runs ESLint                 |
+| `pnpm format`       | Formats the repository      |
+| `pnpm format:check` | Reports files to format     |
+
+## License
+
+[MIT](LICENSE)
