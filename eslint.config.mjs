@@ -5,6 +5,10 @@ export default [
     ignores: [
       '**/node_modules/**',
       '**/dist/**',
+      '**/.piston/**',
+      '**/.cloudflare/**',
+      '**/.claude/**',
+      'packages/cli/test/fixtures/copy-*/**',
       '**/.output/**',
       '**/.vercel/**',
       '**/.source/**',
@@ -22,5 +26,17 @@ export default [
         { ignore: ['\\?url$', 'routeTree\\.gen$'] },
       ],
     },
+  },
+  {
+    // The Workers runtime provides this module, so no package holds it.
+    files: ['packages/**/*.ts', 'examples/**/*.ts'],
+    rules: {
+      'import-x/no-unresolved': ['error', { ignore: ['^cloudflare:'] }],
+    },
+  },
+  {
+    // The fixtures use the packages of the one that tests them.
+    files: ['packages/*/test/fixtures/**/*.ts'],
+    rules: { 'import-x/no-extraneous-dependencies': 'off' },
   },
 ]

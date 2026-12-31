@@ -11,7 +11,9 @@
   },
   "scripts": {
     "dev": "pnpm --filter website dev",
-    "build": "pnpm --filter website build",
+    "build": "pnpm --recursive build",
+    "build:packages": "pnpm --filter \"./packages/*\" build",
+    "test": "pnpm --recursive test",
     "typecheck": "pnpm --recursive typecheck",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",

@@ -14,10 +14,15 @@ dist/
 website/src/routeTree.gen.ts
 
 # Workers
+.piston/
+.cloudflare/
 .wrangler/
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
+
+# Applications that the tests copy
+packages/cli/test/fixtures/copy-*/
 
 # Environment
 .env

@@ -1,8 +1,8 @@
 ---
 title: Generated config
-description: The Wrangler config and binding types that Piston writes.
+description: The Cloudflare configuration and binding types that Piston works out.
 features:
-  Worker settings without a config file: in progress
+  Worker settings without a config file: built
   Bindings worked out from classes: not designed
   Your own Cloudflare settings: not designed
   Resource names for each environment: not designed
@@ -12,12 +12,11 @@ features:
   This page holds a place for the feature and lists what the design must settle.
 </Callout>
 
-Piston reads the classes in `app/` and writes the bindings, triggers and types that they need.
+Piston reads the classes in `app/` and works out the bindings, triggers and types that they need. It gives them to Cloudflare's build tools directly, so there is no config file to commit.
 
 ## To settle
 
-- When Piston generates the Wrangler config, and whether a project commits it
-- How a developer overrides or adds a Wrangler setting
+- How a developer overrides or adds a Cloudflare setting
 - How Piston names real queues, buckets and databases in each environment
 - Who creates a resource that does not exist yet
 - What happens when a developer removes a class whose resource still holds data
@@ -25,4 +24,4 @@ Piston reads the classes in `app/` and writes the bindings, triggers and types t
 ## References
 
 - [Void: Resource inference](https://void.cloud/reference/resource-inference)
-- [Cloudflare: Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)
+- [Cloudflare: Programmatic configuration](https://developers.cloudflare.com/cf/projects/cloudflare-config/)
