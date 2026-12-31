@@ -9,30 +9,30 @@ import {
 import { pendingMigrations } from '../migrations/pending.js'
 
 const retryEntry = '.piston/retry-worker.js'
-const retryEndpoint = '/__piston_retry_jobs__'
+const selectEndpoint = '/__piston_retry_jobs__/select'
+const runEndpoint = '/__piston_retry_jobs__/run'
 
 export type RetryTarget =
   | { readonly all: true }
   | { readonly all: false; readonly ids: readonly number[] }
 
-type JobRetryOutcome =
-  | { readonly id: number; readonly job: string; readonly status: 'ok' }
-  | {
-      readonly id: number
-      readonly job: string
-      readonly status: 'error'
-      readonly message: string
-      readonly stack?: string | undefined
-    }
+interface Selected {
+  readonly id: number
+  readonly job: string
+}
 
-type RetryResponse =
-  | { readonly status: 'ok'; readonly results: readonly JobRetryOutcome[] }
+interface WorkerError {
+  readonly status: 'error'
+  readonly message: string
+  readonly stack?: string | undefined
+}
+
+type SelectResponse =
+  | { readonly status: 'ok'; readonly records: readonly Selected[] }
   | { readonly status: 'missing'; readonly ids: readonly number[] }
-  | {
-      readonly status: 'error'
-      readonly message: string
-      readonly stack?: string | undefined
-    }
+  | WorkerError
+
+type RunResponse = { readonly status: 'ok' } | WorkerError
 
 /** Runs local failed jobs in workerd and removes records that succeed. */
 export async function retryFailedJobs(
@@ -61,11 +61,11 @@ export async function retryFailedJobs(
     render: renderRetryWorker,
   })
 
-  try {
-    const response = await fetch(new URL(retryEndpoint, url), {
+  async function send<Body>(path: string, payload: unknown): Promise<Body> {
+    const response = await fetch(new URL(path, url), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(target),
+      body: JSON.stringify(payload),
     })
 
     if (!response.ok) {
@@ -73,24 +73,29 @@ export async function retryFailedJobs(
       throw new Error(formatWorkerError(text, undefined, resolvedRoot))
     }
 
-    const body = (await response.json()) as RetryResponse
+    return (await response.json()) as Body
+  }
 
-    if (body.status === 'missing') {
-      const list = body.ids.join(', ')
+  try {
+    const selected = await send<SelectResponse>(selectEndpoint, target)
+
+    if (selected.status === 'missing') {
+      const list = selected.ids.join(', ')
 
       const message =
-        body.ids.length === 1
+        selected.ids.length === 1
           ? `Failed job ${list} was not found.`
           : `Failed jobs ${list} were not found.`
 
       throw new Error(message)
     }
 
-    if (body.status === 'error') {
-      throw new Error(formatWorkerError(body.message, body.stack, resolvedRoot))
+    if (selected.status === 'error') {
+      const { message, stack } = selected
+      throw new Error(formatWorkerError(message, stack, resolvedRoot))
     }
 
-    if (body.results.length === 0) {
+    if (selected.records.length === 0) {
       process.stdout.write('No failed jobs.\n')
 
       return 0
@@ -98,23 +103,20 @@ export async function retryFailedJobs(
 
     let failed = false
 
-    for (const outcome of body.results) {
+    // One request for each job, because fetch waits 5 minutes for an answer.
+    for (const { id, job } of selected.records) {
+      const outcome = await send<RunResponse>(runEndpoint, { id })
+
       if (outcome.status === 'ok') {
-        process.stdout.write(`Retried #${outcome.id} (${outcome.job}).\n`)
+        process.stdout.write(`Retried #${id} (${job}).\n`)
         continue
       }
 
       failed = true
 
-      const detail = formatWorkerError(
-        outcome.message,
-        outcome.stack,
-        resolvedRoot,
-      )
-
-      process.stderr.write(
-        `Failed #${outcome.id} (${outcome.job}): ${detail}\n`,
-      )
+      const { message, stack } = outcome
+      const detail = formatWorkerError(message, stack, resolvedRoot)
+      process.stderr.write(`Failed #${id} (${job}): ${detail}\n`)
     }
 
     return failed ? 1 : 0
@@ -134,59 +136,41 @@ function renderRetryWorker(): string {
     'export default {',
     '  async fetch(request) {',
     '    const { pathname } = new URL(request.url)',
-    `    if (pathname !== ${JSON.stringify(retryEndpoint)}) {`,
-    "      return new Response('Not found.', { status: 404 })",
-    '    }',
     "    if (request.method !== 'POST') {",
-    "      return new Response('Method not allowed.', {",
-    '        status: 405,',
-    "        headers: { Allow: 'POST' },",
-    '      })',
+    "      return new Response('Method not allowed.', { status: 405, headers: { Allow: 'POST' } })",
     '    }',
-    '    let payload',
-    '    try {',
-    '      payload = await request.json()',
-    '    } catch (error) {',
-    '      const message = error instanceof Error ? error.message : String(error)',
-    "      return Response.json({ status: 'error', message })",
-    '    }',
-    '    const FailedJob = classes.FailedJob',
-    '    if (typeof FailedJob !== "function") {',
-    "      return Response.json({ status: 'error', message: 'No FailedJob class is loaded.' })",
-    '    }',
-    '    let records',
-    '    const load = await captureError(async () => {',
-    '      if (payload.all) {',
-    "        records = await FailedJob.order('id')",
-    '      } else {',
-    '        const found = []',
-    '        const missing = []',
-    '        for (const id of payload.ids) {',
+    '    const { FailedJob } = classes',
+    `    if (pathname === ${JSON.stringify(selectEndpoint)}) {`,
+    '      const target = await request.json()',
+    '      const missing = []',
+    '      let records = []',
+    '      const loaded = await captureError(async () => {',
+    '        if (target.all) {',
+    "          records = await FailedJob.order('id')",
+    '          return',
+    '        }',
+    '        for (const id of target.ids) {',
     '          const record = await FailedJob.where({ id }).first()',
     '          if (record === null) missing.push(id)',
-    '          else found.push(record)',
+    '          else records.push(record)',
     '        }',
-    '        if (missing.length > 0) {',
-    '          records = { missing }',
-    '        } else {',
-    '          records = found',
-    '        }',
-    '      }',
-    '    })',
-    "    if (load.status === 'error') return Response.json(load)",
-    "    if (!Array.isArray(records)) return Response.json({ status: 'missing', ids: records.missing })",
-    '    const results = []',
-    '    for (const record of records) {',
-    '      const outcome = await captureError(async () => {',
+    '      })',
+    "      if (loaded.status === 'error') return Response.json(loaded)",
+    "      if (missing.length > 0) return Response.json({ status: 'missing', ids: missing })",
+    "      return Response.json({ status: 'ok', records: records.map(({ id, job }) => ({ id, job })) })",
+    '    }',
+    `    if (pathname === ${JSON.stringify(runEndpoint)}) {`,
+    '      const { id } = await request.json()',
+    '      return Response.json(await captureError(async () => {',
+    '        const record = await FailedJob.find(id)',
     '        await withRecordedJobs(async () => {',
     '          await enqueueJob({ job: record.job, args: JSON.parse(record.args) })',
     '          await runJobs()',
     '        }, (message) => runQueuedJob(classes, message))',
     '        await record.destroy()',
-    '      })',
-    '      results.push({ id: record.id, job: record.job, ...outcome })',
+    '      }))',
     '    }',
-    "    return Response.json({ status: 'ok', results })",
+    "    return new Response('Not found.', { status: 404 })",
     '  },',
     '}',
     '',

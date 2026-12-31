@@ -67,6 +67,7 @@ interface StartedDev {
   readonly child: ChildProcess
   readonly url: string
   readonly stdout: () => string
+  readonly stderr: () => string
   stop(signal?: NodeJS.Signals): Promise<number | null>
 }
 
@@ -117,6 +118,7 @@ async function startDev(
     child,
     url,
     stdout: () => out,
+    stderr: () => err,
     async stop(signal: NodeJS.Signals = 'SIGINT') {
       if (child.exitCode !== null) return child.exitCode
 
@@ -301,7 +303,30 @@ test('piston dev runs scheduled jobs and restarts when their cron changes', asyn
     { timeout: 10_000, interval: 150 },
   )
 
-  expect(server.stdout().split('server restarted.')).toHaveLength(3)
+  // A mistake in a helper that the running server has not read yet.
+  const helper = path.join(root, 'config/times.ts')
+  writeFileSync(helper, 'export const minutes = 45')
+
+  writeFileSync(
+    schedule,
+    `import { minutes } from './times.js'
+    export default schedule((every) => every.minutes(minutes).run(WriteJob, { id: 44 }))`,
+  )
+
+  await vi.waitFor(
+    () => expect(server.stderr()).toContain('server restart failed'),
+    { timeout: 10_000, interval: 150 },
+  )
+
+  writeFileSync(helper, 'export const minutes = 30')
+
+  await vi.waitFor(
+    () => expect(server.stdout().split('server restarted.')).toHaveLength(4),
+    { timeout: 15_000, interval: 150 },
+  )
+
+  await runCron('*/30 * * * *')
+  await expectJobs([42, 43, 44])
   expect(await server.stop()).toBe(130)
 })
 

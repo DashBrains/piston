@@ -93,7 +93,7 @@ Cloudflare Queues delivers messages at least once. `messageId` is the id of the 
 
 The failed queue can also hold an original job message without an error record when Cloudflare moved it there after exhausting deliveries, or a message from another producer. Piston turns all of them into a `JobFailure` whose error message says so, with `attempts` set to `0`.
 
-When `FailedJob.record` throws, Piston logs the error without the arguments and retries the message with the same growing waits that jobs use.
+When `FailedJob.record` throws, Piston logs the error without the arguments and retries the message with the same growing waits that jobs use. Cloudflare deletes a message after 4 days by default, or after 24 hours on the Free plan, so a failure that `record` cannot store by then is gone. Run the migration for `failed_jobs` before you publish code that contains the model.
 
 ## Hiding private arguments
 

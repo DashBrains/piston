@@ -3,6 +3,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { openDatabase } from '../src/database/open-database.js'
 import { databaseWorkerConfig } from '../src/database/worker-config.js'
+import { formatFailedJobs } from '../src/jobs/index.js'
 import { copyModelsFixture, runPiston } from './support/models-fixture.js'
 
 let root = ''
@@ -131,6 +132,12 @@ async function setupJobsApp(): Promise<void> {
   expect((await run('generate', 'failed-jobs')).status).toBe(0)
   expect((await run('db', 'migrate')).status).toBe(0)
 }
+
+test('leaves out what the table no longer has', () => {
+  expect(formatFailedJobs([{ id: 1, job: 'CleanJob' }], { json: false })).toBe(
+    '1  CleanJob\n',
+  )
+})
 
 test('jobs failed reports missing FailedJob, empty state, one-line rows without args and full --json', async () => {
   const missing = await run('jobs', 'failed')

@@ -19,7 +19,9 @@ export function formatFailedJobs(
     ({ id, job, attempts, failedAt, errorName, errorMessage }) => [
       cell(id),
       cell(job),
-      attempts === 1 ? '1 attempt' : `${cell(attempts)} attempts`,
+      attempts === undefined
+        ? ''
+        : `${cell(attempts)} ${attempts === 1 ? 'attempt' : 'attempts'}`,
       cell(failedAt).replace(/\.\d{3}Z$/, 'Z'),
       [cell(errorName), cell(errorMessage)]
         .filter((text) => text !== '')

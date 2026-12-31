@@ -11,14 +11,25 @@ export function restartOnChange(
   matters: (event: FileEvent, file: string) => boolean,
 ): void {
   let timer: NodeJS.Timeout | undefined
+  let failed = false
+
+  // Vite logs a failed restart, keeps this server and does not reject.
+  async function restart(): Promise<void> {
+    const { config } = server
+    await server.restart()
+    failed = server.config === config
+  }
 
   function onChange(event: FileEvent, changed: string): void {
-    if (!matters(event, normalizePath(changed))) return
+    const file = normalizePath(changed)
+
+    // After a failure, the mistake can be in any file that is imported now.
+    if (!matters(event, file) && !(failed && file.endsWith('.ts'))) return
 
     clearTimeout(timer)
 
     timer = setTimeout(() => {
-      server.restart().catch((error: unknown) => {
+      restart().catch((error: unknown) => {
         server.config.logger.error(String(error))
       })
     }, settleMilliseconds)
