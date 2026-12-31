@@ -77,6 +77,7 @@ test.each([
 
 test.each([
   ['config/routes.ts', 'export default () => User', onceLoaded],
+  ['db/seeds.ts', 'await User.first()', fromItsFile],
   ['test/user_test.ts', 'class Admin extends User {}', fromItsFile],
   ['test/other_test.ts', 'const a = 1', ''],
 ])('%s loads every class first', (path, code, ownImports) => {

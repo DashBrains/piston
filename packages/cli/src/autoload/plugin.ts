@@ -182,10 +182,11 @@ function requireRoutes(root: string): void {
 
 function isAppFile(root: string, file: string): boolean {
   return (
-    /\.tsx?$/.test(file) &&
-    ['app', 'config', 'test'].some((folder) =>
-      file.startsWith(`${root}/${folder}/`),
-    )
+    file === `${root}/db/seeds.ts` ||
+    (/\.tsx?$/.test(file) &&
+      ['app', 'config', 'test'].some((folder) =>
+        file.startsWith(`${root}/${folder}/`),
+      ))
   )
 }
 

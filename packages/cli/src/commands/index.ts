@@ -4,6 +4,8 @@ import {
 } from '../application-packages.js'
 import { type Command } from './command.js'
 import { dbMigrate } from './db-migrate.js'
+import { dbReset } from './db-reset.js'
+import { dbSeed } from './db-seed.js'
 import { dev } from './dev.js'
 import { generateError } from './generate-error.js'
 import { generateForm } from './generate-form.js'
@@ -21,6 +23,8 @@ const commands: readonly Command[] = [
   generateError,
   generateMigration,
   dbMigrate,
+  dbSeed,
+  dbReset,
 ]
 
 /** Runs one command and returns the exit code. */

@@ -9,7 +9,9 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
     "preview": "vite preview",
     "routes": "piston routes",
-    "db:migrate": "piston db migrate"
+    "db:migrate": "piston db migrate",
+    "db:seed": "piston db seed",
+    "db:reset": "piston db reset"
   },
   "dependencies": {
     "@pistonjs/core": "workspace:*",

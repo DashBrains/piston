@@ -11,7 +11,7 @@ features:
   piston generate form and error: built
   Other piston generate commands: designed
   piston db migrate: built
-  piston db seed and reset: designed
+  piston db seed and reset: built
   piston add: designed
   piston secrets: designed
 ---
@@ -41,7 +41,7 @@ npm create piston@latest blog
 | `piston generate error <name>`                        | [Creates an application error and test](/docs/design/tooling/generators)                         |
 | `piston add mail`                                     | Installs an optional package                                                                     |
 | `piston db migrate`                                   | Applies pending migrations to the local database and records them in `d1_migrations`             |
-| `piston db seed`                                      | Runs the seed file                                                                               |
+| `piston db seed`                                      | Runs `db/seeds.ts`                                                                               |
 | `piston db reset`                                     | Empties the local database, then migrates and seeds it                                           |
 | `piston secrets set STRIPE_KEY`                       | Asks for a secret and stores it in Cloudflare                                                    |
 | `piston deploy`                                       | [Publishes the application](/docs/design/operations/deployment)                                  |
@@ -58,7 +58,7 @@ npm create piston@latest blog
 
 Targeting remote environments is planned and not built yet. In that design, commands work on your machine unless you name an environment, as in `piston db migrate production`. `piston secrets set` and `piston deploy` will always reach Cloudflare and use production by default.
 
-`piston db reset` will work only on your machine.
+`piston db reset` works only on your machine and never reaches a remote database.
 
 ## Open questions
 
