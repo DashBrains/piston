@@ -38,6 +38,8 @@ Every save checks the whole record before writing, across `create()`, `save()` a
 
 - `required()` rejects `null` and omitted fields with `'Required'` and adds `NOT NULL` in D1. It also rejects a text that is empty or has only spaces, as Rails and Laravel do.
 - `required({ allowEmpty: true })` accepts such a text and still rejects `null` and an omitted field. Only `string()` and `text()` take this option.
+- A field with `default()` and `required()` treats a cleared form input as an empty text, so the default does not replace it.
+- Every save checks the whole record. Before you add `required()` to a text field with blank rows, fill those rows or pass `allowEmpty: true`, or the next edit of such a record fails.
 - `min(limit)` and `max(limit)` check character count on `string()` and `text()` and numeric bounds on `integer()` and `float()`. Calling them on `boolean()` or `datetime()` fails to compile.
 - `check(type)` accepts any Zod type whose output fits the field's column type, including async refinements. It narrows the field's TypeScript type to what Zod returns, so `z.enum(['member', 'admin'])` gives `user.role` the type `'member' | 'admin'`. It also saves what Zod returns, so `z.email().toLowerCase()` stores lower case and updates `user.email` in memory. Multiple `.check()` calls run in order and stop at the first failure. `min()` and `max()` apply to what the checks return, so `string().max(5).check(z.string().trim())` accepts `'  abc  '`. A check therefore sees a long text before `max()` rejects it. Give a slow check its own limit, as in `z.string().max(100).refine(isFree)`.
 

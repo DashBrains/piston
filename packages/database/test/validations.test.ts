@@ -167,6 +167,7 @@ test('runs an async check, and stops at the first check that fails', async () =>
 
   class Code extends Model.fields({
     code: string()
+      .min(2)
       .check(z.string().refine(async (value) => value !== 'used', 'Used'))
       .check(z.string().refine(second)),
   }) {}
@@ -188,6 +189,7 @@ test('required() refuses blank text with one message', async () => {
     slug: string().check(z.string().min(3, 'Choose a longer name')).required(),
     code: string()
       .required()
+      .min(2)
       .check(z.string().transform((value) => value.slice(1))),
   }) {}
 

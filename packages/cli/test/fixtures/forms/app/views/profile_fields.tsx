@@ -3,6 +3,7 @@ export function ProfileFields({ form }: { form: Form<ProfileForm> }) {
     <form>
       <input {...form.input('name')} />
       <input {...form.input('motto')} />
+      <input {...form.input('alias')} />
       <input {...form.input('nickname')} />
       <select {...form.select('newsletter')}>
         <option {...form.option('newsletter', '')}>Choose</option>

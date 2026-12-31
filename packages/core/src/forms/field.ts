@@ -51,13 +51,18 @@ function formatsOf(schema: core.$ZodType): readonly unknown[] {
 }
 
 /**
- * Whether an empty text passes the rules, as far as they show without running
+ * Whether an empty text can pass the rules, as far as they show without running
  * them. A rule can be slow, and a page should not wait for it.
  */
 export function acceptsEmptyText(schema: core.$ZodType): boolean {
   const def = defOf(schema)
 
-  if (def.type === 'pipe') return [def.in, def.out].every(acceptsEmptyText)
+  if (def.type === 'pipe') {
+    if (!acceptsEmptyText(def.in)) return false
+
+    // A transform can turn the empty text into another value.
+    return endsInTransform(def.in) || acceptsEmptyText(def.out)
+  }
 
   const inner = innerType(schema)
 
@@ -78,6 +83,16 @@ export function acceptsEmptyText(schema: core.$ZodType): boolean {
     default:
       return false
   }
+}
+
+function endsInTransform(schema: core.$ZodType): boolean {
+  const def = defOf(schema)
+
+  if (def.type === 'pipe') return endsInTransform(def.out)
+
+  const inner = innerType(schema)
+
+  return inner === undefined ? def.type === 'transform' : endsInTransform(inner)
 }
 
 function allowsEmpty(rule: object): boolean {

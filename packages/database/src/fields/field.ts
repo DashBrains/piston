@@ -21,8 +21,8 @@ interface Rules {
   /** What `default()` sets. */
   readonly initial?: unknown
   readonly hidden?: boolean
-  /** Refuses a text that is empty or has only spaces. */
-  readonly refusesBlank?: boolean
+  /** What `required()` says about a text that is empty or has only spaces. */
+  readonly blank?: 'allowed' | 'refused'
 }
 
 /** The type of a value, which `check()` can make narrower than the column's. */
@@ -64,9 +64,11 @@ export class Field<B extends SQLiteColumnBuilderBase> {
    */
   required(...options: RequiredArguments<B>): Field<NotNull<B>>
   required({ allowEmpty = false }: RequiredOptions = {}): Field<NotNull<B>> {
+    const isText = this.#rules.type instanceof ZodString
+
     return new Field((column) => this.#build(column).notNull(), {
       ...this.#rules,
-      refusesBlank: !allowEmpty && this.#rules.type instanceof ZodString,
+      ...(isText && { blank: allowEmpty ? 'allowed' : 'refused' }),
     })
   }
 
@@ -135,6 +137,11 @@ export class Field<B extends SQLiteColumnBuilderBase> {
     return this.#rules.hidden === true
   }
 
+  /** Whether an empty text is a value, and not a field that was left out. */
+  get isRequiredText(): boolean {
+    return this.#rules.blank !== undefined
+  }
+
   /** Returns the value of a new record that leaves this field out. */
   initialValue(): unknown {
     const { initial = null } = this.#rules
@@ -150,20 +157,17 @@ export class Field<B extends SQLiteColumnBuilderBase> {
 
   /** The Zod type of a value that is not null. */
   toZod(): ZodType {
-    const { type, limited = type, checks = [], refusesBlank } = this.#rules
+    const { type, limited = type, checks = [], blank } = this.#rules
 
     // The limits hold for what is saved, such as a text without its spaces.
-    const rules = [...checks, limited]
-
-    if (!refusesBlank) {
-      return checks.length === 0 ? limited : pipeAll([type, ...rules])
+    if (blank !== 'refused') {
+      return checks.length === 0 ? limited : pipeAll([type, ...checks, limited])
     }
 
     const present = (type as ZodString).regex(/\S/, required)
 
-    // First, so that a blank text has one error, and last, because a check can
-    // empty the text.
-    return pipeAll([present, ...rules, present])
+    // Again after the checks, because one of them can empty the text.
+    return pipeAll([present, ...checks, present, limited])
   }
 
   #withLimit(
