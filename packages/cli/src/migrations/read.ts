@@ -3,9 +3,9 @@ import path from 'node:path'
 import { readD1Migrations } from '@cloudflare/vitest-plugin'
 import { migrationsDirectory } from './directory.js'
 
-export async function readMigrations(
-  root: string,
-): ReturnType<typeof readD1Migrations> {
+export type Migration = Awaited<ReturnType<typeof readD1Migrations>>[number]
+
+export async function readMigrations(root: string): Promise<Migration[]> {
   const directory = path.join(root, migrationsDirectory)
 
   if (statSync(directory, { throwIfNoEntry: false }) === undefined) return []

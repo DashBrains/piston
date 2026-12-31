@@ -118,3 +118,9 @@ describe('shared tables', () => {
     })
   })
 })
+
+it('explains that a model needs a class of its own', () => {
+  const Unnamed = Model.fields({ title: string() })
+
+  expect(() => Unnamed.table).toThrow('A model needs a class of its own.')
+})

@@ -1,4 +1,4 @@
-import { type HasDefault, type NotNull } from 'drizzle-orm'
+import { type HasDefault, type NotNull, sql } from 'drizzle-orm'
 import {
   type SQLiteColumnBuilder,
   type SQLiteColumnBuilderBase,
@@ -40,9 +40,14 @@ export class Field<B extends SQLiteColumnBuilderBase> {
     return new Field((column) => {
       const builder = this.#build(column).notNull()
 
-      return typeof value === 'function'
-        ? builder.$defaultFn(value as () => unknown)
-        : builder.default(value)
+      if (typeof value === 'function') {
+        return builder.$defaultFn(value as () => unknown)
+      }
+
+      // Drizzle Kit would write a date into the migration as text.
+      return builder.default(
+        value instanceof Date ? sql.raw(String(value.getTime())) : value,
+      )
     })
   }
 

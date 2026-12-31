@@ -26,7 +26,8 @@ export async function generateMigration(
   }
 
   const { loadTables } = await import('../database/load-tables.js')
-  const { schemaChanges, schemaFile } = await import('../migrations/schema.js')
+  const { schemaChanges } = await import('../migrations/schema.js')
+  const { schemaFile } = await import('../migrations/snapshot.js')
   const changes = await schemaChanges(root, await loadTables(root))
 
   if (changes.sql.length === 0) {
@@ -35,12 +36,10 @@ export async function generateMigration(
     return
   }
 
-  const statements = changes.sql.map((statement) => statement.trim())
-
   await writeMigration(
     root,
     name ?? changes.name,
-    `${statements.join('\n--> statement-breakpoint\n')}\n`,
+    `${changes.sql.join('\n--> statement-breakpoint\n')}\n`,
   )
 
   await writeFile(

@@ -27,7 +27,14 @@ piston db migrate                          # applies every pending migration loc
 
 When one change removes a field and adds another, Drizzle Kit asks in the terminal whether you renamed it. Outside a terminal, such as in CI, the command fails and says so.
 
-SQLite cannot change some columns in place, so Drizzle Kit builds a new table and copies the rows. Piston keeps those rows and rejects a rebuild that also renames or removes a field. Generate two migrations for that.
+SQLite cannot change some columns in place, so Drizzle Kit builds a new table and copies the rows. Before it writes such a migration, Piston runs it on a blank database. It keeps the rows, the records that belong to them and the IDs of deleted records.
+
+The command refuses a rebuild that would lose something, and says what to do instead:
+
+- It would remove an index or a trigger that you wrote by hand.
+- Another table refers to it with a rule such as `ON DELETE CASCADE`, which would delete that table's rows.
+- It adds one field and removes another. Generate a migration for each.
+- It changes the type of a column, such as text to integer, which would turn `007` into `7`.
 
 `piston generate migration` refuses a new required field without a default on an existing table, because SQLite cannot add a `NOT NULL` column without a default to a table that already exists. Either give the field a default that is not a function, or add the field as optional, fill the existing rows and then require it.
 

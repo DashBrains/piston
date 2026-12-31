@@ -1,5 +1,6 @@
 import { registerHooks } from 'node:module'
 import { createServer } from 'vite'
+import { databasePackage } from '../application-packages.js'
 import { autoload } from '../autoload/index.js'
 import { classesFile, loadedClassesFile } from '../autoload/generated-files.js'
 
@@ -36,7 +37,15 @@ export async function loadTables(
       configFile: false,
       logLevel: 'silent',
       server: { middlewareMode: true, watch: null, ws: false },
-      environments: { ssr: { resolve: { builtins: [/^cloudflare:/] } } },
+      environments: {
+        ssr: {
+          resolve: {
+            builtins: [/^cloudflare:/],
+            // Node.js would load a second copy, whose Model is another class.
+            noExternal: [databasePackage],
+          },
+        },
+      },
       plugins: [autoload({ routes: false })],
     })
 

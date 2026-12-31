@@ -69,6 +69,12 @@ export abstract class Model {
       )
     }
 
+    if (Object.hasOwn(this, 'definedFields')) {
+      throw new Error(
+        'A model needs a class of its own. Write "export class Post extends ApplicationModel.fields({ … }) {}".',
+      )
+    }
+
     const table = buildTable(
       this.tableName ?? tableName(this.name),
       this.definedFields,
@@ -114,6 +120,7 @@ export abstract class Model {
     const model = this.constructor as AnyModel
     const { table } = model
     const state = this.#state
+    const values = structuredClone(this.#values())
 
     if (state.kind === 'destroyed') {
       throw new RecordNotFound(model.name, state.id)
@@ -122,7 +129,7 @@ export abstract class Model {
     if (state.kind === 'new') {
       const [row] = await db()
         .insert(table)
-        .values(this.#values() as never)
+        .values(values as never)
         .returning()
 
       if (row === undefined) {
@@ -130,7 +137,7 @@ export abstract class Model {
       }
 
       // Drizzle's dynamic column map drops the known ID type from returning().
-      this.#load(row as SavedRow)
+      this.#loadSaved(row as SavedRow, values)
 
       return
     }
@@ -149,7 +156,7 @@ export abstract class Model {
 
     if (row === undefined) throw new RecordNotFound(model.name, id)
 
-    this.#load(row as SavedRow)
+    this.#loadSaved(row as SavedRow, values)
   }
 
   /** Reads the record again and discards unsaved changes. */
@@ -211,6 +218,16 @@ export abstract class Model {
     // A mutable Date on the record must not change the saved snapshot.
     Object.assign(this, structuredClone(row))
     this.#state = { kind: 'saved', row }
+  }
+
+  /** Loads what a save returned, and keeps edits made while it ran. */
+  #loadSaved(row: SavedRow, sent: AnyRow): void {
+    const edits = Object.entries(this.#values()).filter(
+      ([field, value]) => !isSame(value, sent[field]),
+    )
+
+    this.#load(row)
+    Object.assign(this, Object.fromEntries(edits))
   }
 
   #savedId(model: AnyModel): number {

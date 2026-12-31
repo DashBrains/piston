@@ -131,6 +131,20 @@ describe('record persistence', () => {
     )
   })
 
+  it('keeps an edit made while a save runs, and writes it on the next save', async () => {
+    const post = await Post.create({ title: 'One' })
+    post.title = 'Two'
+    const saving = post.save()
+    post.title = 'Three'
+    await saving
+
+    expect(post.title).toBe('Three')
+    expect((await Post.find(post.id)).title).toBe('Two')
+
+    await post.save()
+    expect((await Post.find(post.id)).title).toBe('Three')
+  })
+
   it('reloads the same record and discards unsaved changes', async () => {
     const post = await Post.create({ title: 'One' })
     const other = await Post.find(post.id)

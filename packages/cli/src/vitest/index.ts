@@ -9,6 +9,7 @@ import {
 } from '../application-packages.js'
 import { autoload, workerEntry } from '../autoload/index.js'
 import { databaseBinding } from '../database/binding.js'
+import { migrationsDirectory } from '../migrations/directory.js'
 import { readMigrations } from '../migrations/read.js'
 import { workerSettings } from '../worker-settings.js'
 
@@ -36,6 +37,18 @@ export function pistonTest(): PluginOption[] {
             fsModuleCache: false,
           },
         }
+      },
+      configureServer(server) {
+        const migrations = normalizePath(path.join(root, migrationsDirectory))
+
+        // Watch mode would otherwise keep the tables from its first run.
+        server.watcher.on('all', (_event, file) => {
+          if (!normalizePath(file).startsWith(`${migrations}/`)) return
+
+          for (const environment of Object.values(server.environments)) {
+            environment.moduleGraph.invalidateAll()
+          }
+        })
       },
       resolveId(id) {
         if (id === normalizePath(path.join(root, setup))) return `\0${setup}`
