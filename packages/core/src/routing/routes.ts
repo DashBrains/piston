@@ -80,7 +80,9 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
   function builder(prefix: string): RouteBuilder {
     // Hono accepts paths with or without a leading slash.
     const fullPath = (path: string): string =>
-      path === '/' ? prefix || '/' : `${prefix}/${path.replace(/^\//, '')}`
+      path === '/' || path === ''
+        ? prefix || '/'
+        : `${prefix}/${path.replace(/^\//, '')}`
 
     function addAction(
       method: Method,
@@ -129,7 +131,9 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
         )
 
         if (actions.length === 0) {
-          throw new Error(`${controller.name} defines no resource actions.`)
+          throw new Error(
+            `${controller.name} defines no resource actions. Add one of ${resourceRoutes.map(([action]) => action).join(', ')}.`,
+          )
         }
 
         for (const [action, suffix, ...methods] of actions) {

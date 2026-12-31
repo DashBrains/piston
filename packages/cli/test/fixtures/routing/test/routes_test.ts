@@ -129,6 +129,8 @@ test.each([
   ['CachesController', 'caches', 'cacheId'],
   ['BonusesController', 'bonuses', 'bonusId'],
 ])('%s uses %s with a nested %s parameter', async (name, path, key) => {
+  class RepliesController extends CommentsController {}
+
   const parent = class extends Controller {
     index(): void {}
   }
@@ -136,10 +138,10 @@ test.each([
   Object.defineProperty(parent, 'name', { value: name })
 
   const app = routes((r) =>
-    r.resources(parent, (child) => child.resources(CommentsController)),
+    r.resources(parent, (child) => child.resources(RepliesController)),
   )
 
-  expect(await (await app.request(`/${path}/5/comments/8`)).json()).toEqual({
+  expect(await (await app.request(`/${path}/5/replies/8`)).json()).toEqual({
     [key]: '5',
     id: '8',
   })
@@ -186,3 +188,32 @@ test.each(['', '.', '..'])(
     )
   },
 )
+
+test('drawing the routes again replaces the paths of a controller', () => {
+  class PagesController extends Controller {
+    about(): void {}
+  }
+
+  routes((r) => r.get('/old', PagesController, 'about'))
+  routes((r) => r.get('/new', PagesController, 'about'))
+
+  expect(pathTo(PagesController, 'about')).toBe('/new')
+})
+
+test('an empty path inside a resource is the path of its parent', () => {
+  class SummariesController extends Controller {
+    show(): void {}
+  }
+
+  class ReportsController extends Controller {
+    index(): void {}
+  }
+
+  routes((r) =>
+    r.resources(ReportsController, (child) =>
+      child.get('', SummariesController, 'show'),
+    ),
+  )
+
+  expect(pathTo(SummariesController, 'show', 5)).toBe('/reports/5')
+})

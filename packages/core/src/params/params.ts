@@ -122,7 +122,9 @@ function pathParameter(c: Context, name: string): string {
   const value = c.req.param(name)
 
   if (value === undefined) {
-    throw new Error(`The route ${routePath(c)} has no parameter named ${name}.`)
+    throw new Error(
+      `The route ${routePath(c)} has no parameter named ${name}. Use params.parse() or params.permit() for the query and the body.`,
+    )
   }
 
   return value

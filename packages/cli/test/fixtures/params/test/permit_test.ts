@@ -174,7 +174,7 @@ test('a record rejects an empty or null value of a required field', async () => 
     await errorsOf(
       readParams((params) => params.permit(post, 'views'), '/?views='),
     ),
-  ).toEqual({ views: ['Invalid input: expected number, received string'] })
+  ).toEqual({ views: ['Required'] })
 
   expect(
     await errorsOf(

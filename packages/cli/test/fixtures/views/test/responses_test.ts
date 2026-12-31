@@ -3,11 +3,6 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { expect, expectTypeOf, test, vi } from 'vitest'
 
-class InvalidInput extends Error {
-  override readonly name = 'InvalidInput'
-  readonly errors = { email: ['Invalid email address'] }
-}
-
 class ResponsesController extends Controller {
   page(): Promise<Response> {
     return this.render(Plain)
@@ -34,7 +29,7 @@ class ResponsesController extends Controller {
   }
 
   invalidInput(): never {
-    throw new InvalidInput('Private input details')
+    throw new InvalidInput({ email: ['Invalid email address'] })
   }
 
   httpError(): never {

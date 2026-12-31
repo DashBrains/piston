@@ -16,7 +16,9 @@ export function inputSchema(
   const shape: Record<string, ZodType> = {}
 
   for (const field of fields) {
-    const definition = definedFields[field]
+    const definition = Object.hasOwn(definedFields, field)
+      ? definedFields[field]
+      : undefined
 
     if (definition === undefined) {
       throw new Error(`${model.name} has no field named ${field}.`)

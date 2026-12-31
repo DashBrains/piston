@@ -15,16 +15,18 @@ const paths = new WeakMap<
   Map<PropertyKey, string>
 >()
 
+/** Replaces what an earlier call drew, because a dev server draws again. */
 export function rememberPaths(routes: readonly ActionRoute[]): void {
-  for (const { controller, action, path } of routes) {
-    let actions = paths.get(controller)
+  for (const [controller, drawn] of Map.groupBy(
+    routes,
+    (route) => route.controller,
+  )) {
+    // The first route of an action wins, and a Map keeps the last one.
+    const actions = drawn
+      .toReversed()
+      .map(({ action, path }) => [action, path] as const)
 
-    if (!actions) {
-      actions = new Map()
-      paths.set(controller, actions)
-    }
-
-    if (!actions.has(action)) actions.set(action, path)
+    paths.set(controller, new Map(actions))
   }
 }
 
@@ -37,7 +39,9 @@ export function pathTo<C extends Controller>(
   const path = paths.get(controller)?.get(action)
   const name = `${controller.name}.${String(action)}`
 
-  if (path === undefined) throw new Error(`No route for ${name}.`)
+  if (path === undefined) {
+    throw new Error(`No route for ${name}. Check config/routes.ts.`)
+  }
 
   const slots = /\/:[^/{}?]+(?:\{(?:\{[\d,]+\}|[^}])+\})?\??|\/\*(?=\/|$)/g
   const count = [...path.matchAll(slots)].length
