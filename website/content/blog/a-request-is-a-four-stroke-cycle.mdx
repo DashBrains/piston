@@ -1,0 +1,36 @@
+---
+title: A request is a four-stroke cycle
+description: Intake, compression, power, exhaust. A very old engine diagram turns out to be a good map of a Piston app.
+---
+
+A web request comes in, gets squeezed, does its work and leaves. So does the air in an engine.
+
+PistonJS is in design. There is no package to install yet. This post shows the planned API.
+
+This post follows one request, **GET /posts/42**, through a Piston app. If you know where each stroke happens, you know which file to open when something breaks.
+
+<RequestCycle />
+
+## Intake
+
+The request reaches the Worker and Hono matches its path against your routes. Piston adds nothing to this step. It only builds the route table from the resources you declared.
+
+```ts title="config/routes.ts"
+export default routes((r) => {
+  r.resources(PostsController)
+})
+```
+
+## Compression
+
+The functions in `static before` run next. By the time they finish, a loose bundle of headers and strings has become a session, a current user and a set of typed params. `ApplicationController` sets the ones that every page needs.
+
+## Power
+
+Now your code runs. The controller action finds the post, and this is the only stroke that has to know anything about posts.
+
+## Exhaust
+
+The view renders and the response leaves. Jobs you queued along the way run on their own, so the reader never waits for them.
+
+<ReadNext page="design/controllers">Controllers</ReadNext>

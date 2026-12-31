@@ -1,0 +1,101 @@
+<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><defs>
+<linearGradient id="p4s" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" stop-color="#59646C">
+</stop>
+<stop offset="0.16" stop-color="#AEBAC2">
+</stop>
+<stop offset="0.32" stop-color="#F6FAFC">
+</stop>
+<stop offset="0.5" stop-color="#C3CDD3">
+</stop>
+<stop offset="0.78" stop-color="#7B8890">
+</stop>
+<stop offset="1" stop-color="#434D54">
+</stop>
+</linearGradient>
+<linearGradient id="p4sv" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#59646C">
+</stop>
+<stop offset="0.16" stop-color="#AEBAC2">
+</stop>
+<stop offset="0.32" stop-color="#F6FAFC">
+</stop>
+<stop offset="0.5" stop-color="#C3CDD3">
+</stop>
+<stop offset="0.78" stop-color="#7B8890">
+</stop>
+<stop offset="1" stop-color="#434D54">
+</stop>
+</linearGradient>
+<linearGradient id="p4d" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" stop-color="#1A0607">
+</stop>
+<stop offset="0.35" stop-color="#5A2023">
+</stop>
+<stop offset="0.6" stop-color="#3E1417">
+</stop>
+<stop offset="1" stop-color="#170506">
+</stop>
+</linearGradient>
+<linearGradient id="p4f" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#8B979F">
+</stop>
+<stop offset="0.3" stop-color="#E8EEF1">
+</stop>
+<stop offset="0.7" stop-color="#8B979F">
+</stop>
+<stop offset="1" stop-color="#4D585F">
+</stop>
+</linearGradient>
+<linearGradient id="p4h" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FFE3C2">
+</stop>
+<stop offset="0.35" stop-color="#FF9A3D">
+</stop>
+<stop offset="1" stop-color="#E8391C">
+</stop>
+</linearGradient>
+<linearGradient id="p4c" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FF9A4A">
+</stop>
+<stop offset="1" stop-color="#F0561C">
+</stop>
+</linearGradient>
+<radialGradient id="p4g" cx=".5" cy=".5" r=".5">
+<stop offset="0" stop-color="#FFF1DC">
+</stop>
+<stop offset=".22" stop-color="#FFB25E" stop-opacity=".95">
+</stop>
+<stop offset=".55" stop-color="#FF6A1A" stop-opacity=".45">
+</stop>
+<stop offset="1" stop-color="#FF4A10" stop-opacity="0">
+</stop>
+</radialGradient>
+<radialGradient id="p4k" cx=".42" cy=".36" r=".7">
+<stop offset="0" stop-color="#5A2023">
+</stop>
+<stop offset="1" stop-color="#170506">
+</stop>
+</radialGradient>
+<radialGradient id="p4w" cx=".38" cy=".3" r=".85">
+<stop offset="0" stop-color="#F6FAFC">
+</stop>
+<stop offset=".45" stop-color="#AEBAC2">
+</stop>
+<stop offset="1" stop-color="#48535A">
+</stop>
+</radialGradient>
+</defs>
+<rect x="8" y="6" width="104" height="114" fill="url(#p4d)">
+</rect>
+<rect x="16" y="14" width="88" height="44" fill="url(#p4h)" opacity="0.25">
+</rect>
+<path fill="url(#p4f)" d="M6 4h108v116h-10V14H16v106H6z">
+</path>
+<path d="M54 92h12V120H54z" fill="url(#p4s)">
+</path>
+<path fill="url(#p4s)" d="M17 58h86v42H17z">
+</path>
+<path d="M17 67h86v4H17zM17 76h86v4H17z" fill="#260B0D">
+</path>
+</svg>

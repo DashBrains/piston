@@ -1,71 +1,169 @@
 import { useState, type ReactElement } from 'react'
+import { features, scaffold, deployment } from './samples'
 
-import { type HighlightedSample } from '@/lib/samples'
+export type HighlightedSamples = Readonly<Record<string, string>>
 
-interface SampleBrowserProps {
-  readonly samples: readonly HighlightedSample[]
+function SampleCode({
+  html,
+  label,
+}: {
+  html: string
+  label: string
+}): ReactElement {
+  return (
+    <div
+      className="sample-code"
+      role="region"
+      aria-label={label}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users need to scroll long code lines.
+      tabIndex={0}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  )
 }
 
-function sampleId(sample: HighlightedSample): string {
-  return `${sample.folder}/${sample.file}`
+function Terminal({
+  command,
+  output = [],
+  label,
+}: {
+  command: string
+  output?: readonly string[]
+  label: string
+}): ReactElement {
+  return (
+    <div className="sample-code" role="region" aria-label={label}>
+      <pre>
+        <code>
+          <span className="terminal-prompt">$ </span>
+          {[command, ...output].join('\n')}
+        </code>
+      </pre>
+    </div>
+  )
 }
 
-export function SampleBrowser({ samples }: SampleBrowserProps): ReactElement {
-  const [selectedId, setSelectedId] = useState<string>()
-
-  const selected =
-    samples.find((sample) => sampleId(sample) === selectedId) ?? samples[0]
+export function GeneratedFiles({
+  highlighted,
+}: {
+  highlighted: HighlightedSamples
+}): ReactElement {
+  const [active, setActive] = useState(2)
+  const file = scaffold.files[active]
 
   return (
-    <div className="grid lg:grid-cols-[15rem_minmax(0,1fr)_20rem]">
-      <nav
-        aria-label="Example files"
-        className="border-enamel-line border-b p-4 font-mono text-[0.8125rem] lg:border-r lg:border-b-0 lg:p-6"
-      >
-        <p className="text-enamel-soft mb-2 hidden lg:block">app/</p>
-        <ul className="flex flex-wrap gap-1 lg:flex-col">
-          {samples.map((sample) => {
-            const isSelected = sample === selected
-
-            return (
-              <li key={sampleId(sample)}>
-                <button
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedId(sampleId(sample))}
-                  className="text-enamel-soft hover:text-enamel-text focus-visible:outline-marker aria-pressed:border-marker aria-pressed:text-enamel-text w-full cursor-pointer border-l-2 border-transparent py-1.5 pr-2 pl-3 text-left focus-visible:outline-2"
-                >
-                  {sample.folder}/<wbr />
-                  {sample.file}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      </nav>
-
-      {selected && (
-        <>
-          <div
-            className="sample-code min-w-0 overflow-x-auto p-5 lg:min-h-[29rem] lg:p-8"
-            // The markup comes from Shiki, run on the samples in this repository.
-            dangerouslySetInnerHTML={{ __html: selected.html }}
+    <section className="site-wrap home-section scaffold">
+      <div className="scaffold-heading">
+        <h2>{scaffold.heading}</h2>
+        <p>{scaffold.description}</p>
+      </div>
+      <div className="scaffold-demo">
+        <div className="scaffold-files">
+          <Terminal
+            command={scaffold.command}
+            label="Planned scaffold command"
           />
-          <section
-            aria-live="polite"
-            className="border-enamel-line border-t p-6 lg:border-t-0 lg:border-l lg:p-8"
+          <div role="group" aria-label="Generated files">
+            {scaffold.files.map(({ id }, index) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={active === index}
+                onClick={() => setActive(index)}
+              >
+                <span>create</span> <span>{id}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <SampleCode html={highlighted[file.id]} label={file.id} />
+      </div>
+      <div
+        className="scaffold-preview"
+        role="group"
+        aria-label="Example generated page"
+      >
+        <div className="scaffold-address">
+          <code>{scaffold.preview.address}</code>
+        </div>
+        <div className="scaffold-preview-body">
+          <div>
+            <strong>{scaffold.preview.heading}</strong>
+            <span>{scaffold.preview.action}</span>
+          </div>
+          {scaffold.preview.posts.map((post) => (
+            <div key={post}>
+              <span>{post}</span>
+              <span>{scaffold.preview.edit}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function FeatureSamples({
+  highlighted,
+}: {
+  highlighted: HighlightedSamples
+}): ReactElement {
+  const [active, setActive] = useState(0)
+  const feature = features.items[active]
+
+  return (
+    <section className="feature-section">
+      <div className="site-wrap home-section">
+        <h2>{features.heading}</h2>
+        <div className="feature-grid">
+          <div
+            className="feature-controls"
+            role="group"
+            aria-label="Framework features"
           >
-            <h2 className="mb-4 text-lg font-semibold">Piston sets up</h2>
-            <ul className="text-enamel-soft flex flex-col gap-3 text-[0.9375rem] leading-snug">
-              {selected.sets.map((item) => (
-                <li key={item} className="border-enamel-line border-t pt-3">
-                  {item}
-                </li>
-              ))}
-            </ul>
-          </section>
-        </>
-      )}
-    </div>
+            {features.items.map(
+              ({ id, title, service, description }, index) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active === index}
+                  onClick={() => setActive(index)}
+                >
+                  <span className="feature-label">
+                    <strong>{title}</strong>
+                    <span>{service}</span>
+                  </span>
+                  {active === index && <span>{description}</span>}
+                </button>
+              ),
+            )}
+          </div>
+          <div className="feature-file">
+            <div className="feature-path">{feature.id}</div>
+            <SampleCode html={highlighted[feature.id]} label={feature.id} />
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function DeploymentSample(): ReactElement {
+  return (
+    <section className="deploy-section">
+      <div className="site-wrap deploy-grid">
+        <div>
+          <h2>{deployment.heading}</h2>
+          <p>{deployment.description}</p>
+        </div>
+        <div className="deploy-terminal">
+          <Terminal
+            command={deployment.command}
+            output={deployment.output}
+            label="Planned deploy command and output"
+          />
+        </div>
+      </div>
+    </section>
   )
 }
