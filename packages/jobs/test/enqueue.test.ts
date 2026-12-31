@@ -95,7 +95,6 @@ test('rejects JSON values that would change before reaching the queue', async ()
       new Date(),
       new Value(),
       { nested: [undefined] },
-      { optional: undefined },
       Array(1),
       Number.NaN,
       -0,

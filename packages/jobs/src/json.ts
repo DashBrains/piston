@@ -10,7 +10,10 @@ export type JsonInput<T> = T extends undefined
       : T extends (...args: never[]) => unknown
         ? never
         : T extends object
-          ? { [K in keyof T]: JsonInput<T[K]> }
+          ? {
+              [K in keyof T]:
+                JsonInput<Exclude<T[K], undefined>> | Extract<T[K], undefined>
+            }
           : never
 
 /** JSON must carry the same input that the application supplied. */
