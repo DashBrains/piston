@@ -59,3 +59,22 @@ test('an empty comment shows the post again with the error', async () => {
   expect(page).toContain('<p id="comment_body_error">Required</p>')
   expect(await post.comments).toEqual([])
 })
+
+test('an empty comment from a JSON client gets the errors as JSON', async () => {
+  const post = await Post.create({ title: 'First post' })
+
+  const response = await exports.default.fetch(
+    `https://blog.test/posts/${post.id}/comments`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ body: '' }),
+    },
+  )
+
+  expect(response.status).toBe(422)
+
+  expect(await response.json()).toMatchObject({
+    error: { fields: { body: ['Required'] } },
+  })
+})

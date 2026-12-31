@@ -20,6 +20,7 @@ import {
   type View,
   json,
   render,
+  wantsHtml,
 } from '../responses/index.js'
 import { type Before } from './before.js'
 
@@ -51,9 +52,15 @@ export class Controller {
     return paramsOf(this.c, this[submissions])
   }
 
+  /** Whether a browser asks for a page. Other clients get JSON errors. */
+  get wantsHtml(): boolean {
+    return wantsHtml(this.c)
+  }
+
   /**
    * Describes a form for a view, with what this request typed and its errors. An
-   * action that catches the error of a save passes it here.
+   * action that catches an error passes it here. The form shows `InvalidInput`
+   * and `RecordInvalid`, and any other error is thrown again.
    */
   form<Subject extends FormSubject>(
     subject: Subject,
@@ -72,7 +79,9 @@ export class Controller {
     }
 
     this.#formNames.add(prefix)
-    this[submissions].addError(error)
+
+    if (error !== undefined) this[submissions].attachError(subject, error)
+
     const submission = this[submissions].forSubject(subject)
 
     if (submission !== undefined) submission.shown = true

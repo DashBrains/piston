@@ -9,10 +9,17 @@ export class PostsController extends Controller {
       },
     ],
     [(controller) => controller.#beforeNew(), { only: ['new'] }],
+    [(controller) => controller.#requirePin(), { only: ['edit', 'update'] }],
   ]
 
   #shared = 0
   #creating = false
+
+  async #requirePin(): Promise<void> {
+    if (this.c.req.query('case') !== 'pin') return
+
+    await this.params.parse(PinForm)
+  }
 
   #beforeNew(): Response | undefined {
     this.c.header('x-shared-hook', String(this.#shared))
@@ -55,6 +62,12 @@ export class PostsController extends Controller {
       await this.params.parse(z.object({ email: z.email() }))
     }
 
+    if (scenario === 'two-calls') {
+      const title = await this.params.permit(Post, 'title')
+      const body = await this.params.permit(Post, 'body')
+      await Post.create({ ...title, ...body })
+    }
+
     if (scenario === 'unpermitted-error') {
       const input = await this.params.permit(Post, 'body')
       await Post.create({ ...input, title: '' })
@@ -91,6 +104,7 @@ export class PostsController extends Controller {
   }
 
   async edit(): Promise<Response> {
+    this.c.header('x-edit', 'ran')
     const post = await Post.find(this.params.id)
 
     return this.render(PostsForm, { form: this.form(post) })

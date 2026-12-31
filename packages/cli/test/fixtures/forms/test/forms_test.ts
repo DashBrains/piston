@@ -231,3 +231,31 @@ test('replacement hooks and pages keep their own answers', async () => {
     expect(await response.text(), scenario).toContain(text)
   }
 })
+
+test('a form that the action reads in two calls keeps both parts', async () => {
+  await Post.create({ title: 'Taken title' })
+
+  const response = await post('/posts?case=two-calls', {
+    title: 'Taken title',
+    body: 'Typed text',
+  })
+
+  const page = await response.text()
+
+  expect(response.status).toBe(422)
+  expect(page).toContain('<p id="post_title_error">Already taken</p>')
+  expect(page).toContain('Typed text</textarea>')
+})
+
+test('a hook that refused the action also guards the page of its form', async () => {
+  const record = await Post.create({ title: 'Secret title' })
+
+  const response = await request(`/posts/${record.id}?case=pin`, {
+    method: 'PATCH',
+    fields: new URLSearchParams({ pin: 'x', title: 'Other' }),
+  })
+
+  expect(response.status).toBe(422)
+  expect(await response.text()).not.toContain('Secret title')
+  expect(response.headers.get('x-edit')).toBeNull()
+})
