@@ -10,12 +10,20 @@ import {
 } from './snapshot.js'
 import { type Replaced, changeTable, createTable } from './table-sql.js'
 
+export interface SchemaChanges {
+  readonly name: string
+  readonly sql: readonly string[]
+  readonly snapshot: Snapshot
+  /** The tables and columns whose data the SQL deletes. */
+  readonly deleted: readonly string[]
+}
+
 /** Compares the models' tables with what the migrations add up to. */
 export async function schemaChanges(
   root: string,
   tables: Readonly<Record<string, unknown>>,
   ask: AskRename,
-): Promise<{ name: string; sql: readonly string[]; snapshot: Snapshot }> {
+): Promise<SchemaChanges> {
   const previous = await readSnapshot(root)
   const snapshot = await snapshotOf(tables)
   const renamed = await applyRenames(previous, snapshot, ask)
@@ -23,7 +31,12 @@ export async function schemaChanges(
 
   if (changes.sql.length > 0) await rehearse(root, previous, changes)
 
-  return { name: changeName(previous, snapshot), sql: changes.sql, snapshot }
+  return {
+    name: changeName(previous, snapshot),
+    sql: changes.sql,
+    snapshot,
+    deleted: deletedParts(renamed.snapshot, snapshot),
+  }
 }
 
 async function migrationSql(
@@ -74,6 +87,18 @@ async function migrationSql(
   if (rebuilds.length > 0 || removed.length > 0) sql.unshift(deferForeignKeys)
 
   return { sql, replaced, removed }
+}
+
+function deletedParts(before: Snapshot, after: Snapshot): string[] {
+  return Object.values(before.tables).flatMap(({ name, columns }) => {
+    const table = own(after.tables, name)
+
+    if (table === undefined) return [`table ${name}`]
+
+    return Object.keys(columns)
+      .filter((column) => !Object.hasOwn(table.columns, column))
+      .map((column) => `column ${name}.${column}`)
+  })
 }
 
 /**

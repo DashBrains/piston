@@ -238,3 +238,21 @@ test('a date default is stored as the number that a date field reads', async () 
     { seen_at: seenAt.getTime() },
   ])
 })
+
+test('a table is rebuilt when another one refers to its unique column', async () => {
+  const tags = (note = text('note')) =>
+    sqliteTable('tags', { id: id(), name: text('name').unique(), note })
+
+  const uses = sqliteTable('uses', {
+    tag: text('tag').references(() => tags().name),
+  })
+
+  await lab().change([tags(), uses])
+
+  lab().write(
+    "INSERT INTO tags (name) VALUES ('a'); INSERT INTO uses VALUES ('a');",
+  )
+
+  await lab().change([tags(text('note').notNull().default('')), uses])
+  expect(await lab().query('SELECT tag FROM uses')).toEqual([{ tag: 'a' }])
+})

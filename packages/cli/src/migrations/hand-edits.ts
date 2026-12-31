@@ -29,8 +29,8 @@ export async function requireNoHandEdits(
 
   const isAtRisk = ({ kind, name: fact, column }: Fact) =>
     indexes === undefined
-      ? column === undefined || !removedColumns.includes(column)
-      : kind === 'index' && indexes.includes(fact)
+      ? column === undefined || !includesName(removedColumns, column)
+      : kind === 'index' && includesName(indexes, fact)
 
   const added = without(facts, expected).filter(isAtRisk)
   const missing = without(expected, facts).filter(isAtRisk)
@@ -82,11 +82,13 @@ function undoTable(
   const generatedColumns = columnsOf(expected)
 
   const kept = generatedColumns.filter((column) =>
-    actualColumns.some((other) => isSameName(other, column)),
+    includesName(actualColumns, column),
   )
 
-  const lost = actualColumns.filter(
-    (column) => !kept.some((other) => isSameName(other, column)),
+  const lost = actualColumns.filter((column) => !includesName(kept, column))
+
+  const converted = kept.filter(
+    (column) => typeOf(facts, column) !== typeOf(expected, column),
   )
 
   const copies = new Map(kept.map((column) => [column, quoted(column)]))
@@ -97,6 +99,11 @@ function undoTable(
           `Above it, copy the values of ${lost.join(' and ')} to another table, because this SQL deletes them.`,
         ]
       : []),
+    ...(converted.length > 0
+      ? [
+          `SQLite converts the values of ${converted.join(' and ')} to another type, so that the text 007 can become 7. Check them first.`,
+        ]
+      : []),
     '',
     deferForeignKeys,
     ...rebuildSql([rebuild(name, create, copies)]),
@@ -105,6 +112,12 @@ function undoTable(
 
 function columnsOf(facts: readonly Fact[]): string[] {
   return facts.filter(({ kind }) => kind === 'column').map(({ name }) => name)
+}
+
+function typeOf(facts: readonly Fact[], column: string): string | undefined {
+  return facts.find(
+    ({ kind, name }) => kind === 'column' && isSameName(name, column),
+  )?.type
 }
 
 /** The facts that the other list does not have. */
@@ -118,6 +131,10 @@ function without(facts: readonly Fact[], others: readonly Fact[]): Fact[] {
           (fact.kind === 'rule' || isSameName(other.name, fact.name)),
       ),
   )
+}
+
+function includesName(names: readonly string[], name: string): boolean {
+  return names.some((other) => isSameName(other, name))
 }
 
 function isSameName(one: string, other: string): boolean {

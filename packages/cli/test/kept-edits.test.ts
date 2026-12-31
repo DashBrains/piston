@@ -56,22 +56,26 @@ test('a column that a migration added by hand keeps its values', async () => {
   ])
 })
 
-test('a rename that makes an edited index again is refused', async () => {
-  await lab().generate(before)
-  edit('(`slug`);', '(`slug`) WHERE slug IS NOT NULL;')(lab())
-  lab().write(rows)
+test.each(['posts_slug_unique', 'Posts_Slug_Unique'])(
+  'a rename that makes the edited index %s again is refused',
+  async (name) => {
+    await lab().generate(before)
+    edit('(`slug`);', '(`slug`) WHERE slug IS NOT NULL;')(lab())
+    edit('INDEX `posts_slug_unique`', `INDEX \`${name}\``)(lab())
+    lab().write(rows)
 
-  const change = () =>
-    lab().generate([authors, posts('articles')], { posts: 'articles' })
+    const change = () =>
+      lab().generate([authors, posts('articles')], { posts: 'articles' })
 
-  const refused = change()
+    const refused = change()
 
-  await expect(refused).rejects.toThrow('by hand: index posts_slug_unique')
-  lab().write(await undoSql(refused))
-  await change()
-  await lab().migrate()
-  expect(await lab().query('SELECT * FROM articles')).toHaveLength(2)
-})
+    await expect(refused).rejects.toThrow(`by hand: index ${name}`)
+    lab().write(await undoSql(refused))
+    await change()
+    await lab().migrate()
+    expect(await lab().query('SELECT * FROM articles')).toHaveLength(2)
+  },
+)
 
 test('edits do not stop a change that keeps the table', async () => {
   await lab().generate(before)
@@ -90,5 +94,15 @@ test('edits do not stop a change that keeps the table', async () => {
 
   expect(await lab().change([authors, added])).toBe(
     'ALTER TABLE `posts` ADD `summary` text;',
+  )
+})
+
+test('a refusal says when its SQL converts values', async () => {
+  await lab().generate(before)
+  edit('`rating` integer', '`rating` text')(lab())
+  await lab().migrate()
+
+  await expect(lab().generate(after)).rejects.toThrow(
+    'SQLite converts the values of rating to another type',
   )
 })

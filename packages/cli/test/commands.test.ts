@@ -104,6 +104,19 @@ test('a migration is generated from models, then changes, and then nothing', asy
   })
 })
 
+test('a deleted field is named, in a file that runs after all others', async () => {
+  await expectWrote(/create_posts\.sql/)
+  write(`${migrationFolder}/20990101000000_later.sql`, 'SELECT 1;')
+  write(modelPath, model.replace(/^ {2}body:.*\n/m, ''))
+
+  expect(await generate()).toEqual({
+    status: 0,
+    stdout:
+      'Wrote db/migrate/20990101000001_change_posts.sql\nIt deletes the column posts.body with its data.',
+    stderr: '',
+  })
+})
+
 test('an empty migration requires a safe name and has no SQL', async () => {
   expect(await generate('--empty')).toMatchObject({
     status: 1,

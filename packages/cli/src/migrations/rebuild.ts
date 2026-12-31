@@ -15,6 +15,7 @@ export interface Rebuild {
 /**
  * Replaces a table with a new one. `create` holds its CREATE TABLE and
  * CREATE INDEX statements, and `copies` the value of each column that it keeps.
+ * The indexes come before the rows, because a foreign key can need a unique one.
  *
  * The rows go out and back in, because only an insert into the table with
  * the final name makes the references of its children valid again. The rows in
@@ -22,7 +23,7 @@ export interface Rebuild {
  */
 export function rebuild(
   name: string,
-  [createTable = '', ...createIndexes]: readonly string[],
+  create: readonly string[],
   copies: ReadonlyMap<string, string>,
 ): Rebuild {
   const old = `__old_${name}`
@@ -35,13 +36,12 @@ export function rebuild(
       `UPDATE sqlite_sequence SET name = ${text(old)} WHERE name = ${text(name)} COLLATE NOCASE;`,
       `DROP TABLE \`${name}\`;`,
     ],
-    create: [createTable],
+    create,
     putBack: [
       `INSERT INTO \`${name}\` (${columns}) SELECT ${values} FROM \`${old}\`;`,
       `DELETE FROM sqlite_sequence WHERE name = ${text(name)};`,
       `UPDATE sqlite_sequence SET name = ${text(name)} WHERE name = ${text(old)};`,
       `DROP TABLE \`${old}\`;`,
-      ...createIndexes,
     ],
   }
 }

@@ -1,6 +1,5 @@
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { setTimeout } from 'node:timers/promises'
 import { migrationsDirectory } from '../migrations/directory.js'
 
 interface Options {
@@ -47,6 +46,10 @@ export async function generateMigration(
     path.join(root, schemaFile),
     `${JSON.stringify(changes.snapshot, null, 2)}\n`,
   )
+
+  for (const part of changes.deleted) {
+    process.stdout.write(`It deletes the ${part} with its data.\n`)
+  }
 }
 
 /** The name becomes part of a path, so it cannot hold a slash or a dot. */
@@ -65,20 +68,21 @@ async function writeMigration(
 ): Promise<void> {
   const directory = path.join(root, migrationsDirectory)
   await mkdir(directory, { recursive: true })
-  const file = `${await freeTimestamp(directory)}_${name}.sql`
+  const file = `${await nextVersion(directory)}_${name}.sql`
   await writeFile(path.join(directory, file), sql, { flag: 'wx' })
   process.stdout.write(`Wrote ${migrationsDirectory}/${file}\n`)
 }
 
-/** Migrations run in the order of their names, so each needs its own second. */
-async function freeTimestamp(directory: string): Promise<string> {
-  const now = new Date()
-  const time = now.toISOString().slice(0, 19).replace(/\D/g, '')
-  const files = await readdir(directory)
+/**
+ * Migrations run in the order of their names. A colleague's clock can be ahead,
+ * so the time alone does not put a new file last.
+ */
+async function nextVersion(directory: string): Promise<string> {
+  const time = new Date().toISOString().slice(0, 19).replace(/\D/g, '')
 
-  if (!files.some((file) => file.startsWith(`${time}_`))) return time
+  const versions = (await readdir(directory)).map((file) =>
+    Number(/^\d{14}(?=_)/.exec(file)?.[0] ?? 0),
+  )
 
-  await setTimeout(1_000 - now.getUTCMilliseconds())
-
-  return freeTimestamp(directory)
+  return String(Math.max(Number(time), ...versions.map((last) => last + 1)))
 }

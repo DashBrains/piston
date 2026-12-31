@@ -6,6 +6,8 @@ export interface Fact {
   readonly name: string
   /** What must be the same in two databases, without quotes and case. */
   readonly detail: string
+  /** The type of a column. */
+  readonly type?: string
   /** The column that the fact goes away with, if there is one. */
   readonly column?: string | undefined
   /** The statement that makes an index or a trigger. */
@@ -34,6 +36,7 @@ export async function describeTable(
       kind: 'column' as const,
       name,
       detail: `${type.toLowerCase()} ${rest}`,
+      type: type.toLowerCase(),
       column: name,
     })),
     ...rowsOf<ForeignKeyRow>(foreignKeys).map(({ name, column, target }) => ({
