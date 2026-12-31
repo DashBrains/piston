@@ -58,12 +58,28 @@ export async function seed(root: string): Promise<void> {
   process.stdout.write(`Seeded database from ${seedFile}.\n`)
 }
 
-/** Starts the ephemeral workerd server that runs `db/seeds.ts` once. */
-export async function startSeedServer(root: string): Promise<{
+interface SeedServer {
   readonly url: string
   readonly resolvedRoot: string
   readonly close: () => Promise<void>
-}> {
+}
+
+/** Starts the ephemeral workerd server that runs `db/seeds.ts` once. */
+export async function startSeedServer(root: string): Promise<SeedServer> {
+  const { preparedPackages, ...server } = await openSeedServer(root)
+
+  if (!preparedPackages) return server
+
+  // Vite reloads the Worker after it prepares a package, which would interrupt
+  // the seeds. A second server finds every package in Vite's cache.
+  await server.close()
+
+  return openSeedServer(root)
+}
+
+async function openSeedServer(
+  root: string,
+): Promise<SeedServer & { readonly preparedPackages: boolean }> {
   const resolvedRoot = normalizePath(realpathSync(root))
   const options = await loadViteOptions(root)
 
@@ -107,34 +123,42 @@ export async function startSeedServer(root: string): Promise<{
 
   try {
     await server.listen()
-    await prepareWorker(server)
+    const preparedPackages = await loadSeeds(server)
     const url = server.resolvedUrls?.local[0]
 
     if (url === undefined) {
       throw new Error('The seed worker did not start.')
     }
 
-    return { url, resolvedRoot, close: () => server.close() }
+    return {
+      url,
+      resolvedRoot,
+      preparedPackages,
+      close: () => server.close(),
+    }
   } catch (error) {
     await server.close()
     throw error
   }
 }
 
-/**
- * Vite reloads the Worker when it finds a package that it has not prepared yet.
- * Loading every file before the seeds run keeps a reload from interrupting them.
- */
-async function prepareWorker(server: ViteDevServer): Promise<void> {
+/** Loads every file that the seeds need and tells whether Vite prepared a package. */
+async function loadSeeds(server: ViteDevServer): Promise<boolean> {
+  let preparedPackages = false
+
   const workers = Object.values(server.environments).filter(
     ({ name }) => name !== 'client',
   )
 
   for (const environment of workers) {
+    const before = environment.depsOptimizer?.metadata
     const loaded = new Set<string>()
     await loadImports(environment, `/${classesFile}`, loaded)
     await loadImports(environment, `/${seedFile}`, loaded)
+    preparedPackages ||= environment.depsOptimizer?.metadata !== before
   }
+
+  return preparedPackages
 }
 
 /** Loads a file and its imports. A package loads once Vite has prepared it. */
@@ -187,9 +211,6 @@ function seedWorkerPlugin(resolvedRoot: string): Plugin {
 
   return {
     name: 'piston:seed-worker',
-    configEnvironment(name) {
-      if (name !== 'client') return { dev: { preTransformRequests: true } }
-    },
     resolveId(id) {
       if (id === seedEntry || normalizePath(id) === entryPath) {
         return virtualSeedEntry
