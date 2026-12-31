@@ -1,14 +1,14 @@
 import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { styleText } from 'node:util'
-import { type ViteDevServer, normalizePath } from 'vite'
+import { type Plugin, normalizePath } from 'vite'
 import { migrationsDirectory } from '../migrations/directory.js'
 import { pendingMigrations } from '../migrations/pending.js'
 
 const watchDebounceMs = 100
 
 /** Formats the pending-migration notice, or undefined when none are pending. */
-export function formatPendingMigrations(count: number): string | undefined {
+function formatPendingMigrations(count: number): string | undefined {
   if (count === 0) return undefined
 
   const unit = count === 1 ? 'migration' : 'migrations'
@@ -34,60 +34,30 @@ export async function readPendingCount(root: string): Promise<number> {
   }
 }
 
-/** Watches `db/migrate/` for new SQL files and reports pending migrations. */
-export function watchPendingMigrations(
-  root: string,
-  server: ViteDevServer,
-): () => Promise<void> {
-  const prefix = `${normalizePath(path.join(realpathSync(root), migrationsDirectory))}/`
-  let stopped = false
+/** Reports pending migrations again when a SQL file appears. */
+export function watchMigrations(root: string): Plugin {
+  const folder = normalizePath(
+    path.join(realpathSync(root), migrationsDirectory),
+  )
+
   let timer: ReturnType<typeof setTimeout> | undefined
-  let inFlight: Promise<void> | undefined
-  let queued = false
 
-  function runCheck(): void {
-    if (stopped) return
+  return {
+    name: 'piston:pending-migrations',
+    // Vite calls this again with a new watcher when it restarts the server.
+    configureServer(server) {
+      server.watcher.on('add', (file) => {
+        const added = normalizePath(file)
 
-    if (inFlight !== undefined) {
-      queued = true
+        if (path.posix.dirname(added) !== folder || !added.endsWith('.sql'))
+          return
 
-      return
-    }
+        clearTimeout(timer)
 
-    inFlight = readPendingCount(root)
-      .then((count) => {
-        if (!stopped) writePendingNotice(count)
+        timer = setTimeout(() => {
+          void readPendingCount(root).then(writePendingNotice)
+        }, watchDebounceMs)
       })
-      .finally(() => {
-        inFlight = undefined
-
-        if (queued && !stopped) {
-          queued = false
-          runCheck()
-        }
-      })
-  }
-
-  function onAdd(file: string): void {
-    if (stopped) return
-
-    const normalized = normalizePath(file)
-
-    if (!normalized.startsWith(prefix) || !normalized.endsWith('.sql')) return
-
-    if (timer !== undefined) clearTimeout(timer)
-
-    timer = setTimeout(runCheck, watchDebounceMs)
-  }
-
-  server.watcher.on('add', onAdd)
-
-  return async () => {
-    stopped = true
-
-    if (timer !== undefined) clearTimeout(timer)
-
-    server.watcher.off('add', onAdd)
-    await inFlight
+    },
   }
 }

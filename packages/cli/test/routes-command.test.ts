@@ -209,7 +209,7 @@ test('piston routes handles empty routes, invalid exports and bad options', asyn
   expect((await runPiston(root, ['routes', '--help'])).status).toBe(0)
 })
 
-test('formatRoutes preserves matching order when another PUT sits between PATCH and PUT', () => {
+test('formatRoutes preserves matching order when another PUT or ALL sits between PATCH and PUT', () => {
   const output = formatRoutes(
     [
       {
@@ -239,4 +239,207 @@ test('formatRoutes preserves matching order when another PUT sits between PATCH 
     'PUT    /posts/:id  OtherController#replace',
     'PUT    /posts/:id  PostsController#update',
   ])
+
+  const blockedByAll = formatRoutes(
+    [
+      {
+        method: 'PATCH',
+        path: '/posts/:id',
+        controller: 'PostsController',
+        action: 'update',
+      },
+      {
+        method: 'ALL',
+        path: '/posts/:id',
+        handler: 'catchAll',
+      },
+      {
+        method: 'PUT',
+        path: '/posts/:id',
+        controller: 'PostsController',
+        action: 'update',
+      },
+    ],
+    { json: false },
+  )
+
+  expect(blockedByAll.trim().split('\n')).toEqual([
+    'PATCH  /posts/:id  PostsController#update',
+    'ALL    /posts/:id  catchAll',
+    'PUT    /posts/:id  PostsController#update',
+  ])
+})
+
+test('piston routes redirects application stdout to stderr so --json stays valid', async () => {
+  const root = copyFixture('app')
+
+  writeFileSync(
+    path.join(root, 'config/routes.ts'),
+    [
+      "console.log('boot log from routes')",
+      "process.stdout.write('raw stdout from routes\\n')",
+      'export default routes((r) => {',
+      '  r.root(HomeController, "index")',
+      '})',
+      '',
+    ].join('\n'),
+  )
+
+  const json = await runPiston(root, ['routes', '--json'])
+  expect(json.status).toBe(0)
+  expect(json.stderr).toContain('boot log from routes')
+  expect(json.stderr).toContain('raw stdout from routes')
+
+  expect(JSON.parse(json.stdout)).toEqual([
+    {
+      method: 'GET',
+      path: '/',
+      controller: 'HomeController',
+      action: 'index',
+    },
+  ])
+
+  const text = await runPiston(root, ['routes'])
+  expect(text.status).toBe(0)
+  expect(text.stdout).toBe('GET  /  HomeController#index')
+  expect(text.stderr).toContain('boot log from routes')
+})
+
+test('piston routes includes routes added directly with Hono and mounted sub-apps without middleware', async () => {
+  const root = copyFixture('app')
+
+  writeFileSync(
+    path.join(root, 'config/routes.ts'),
+    [
+      "import { Hono } from 'hono'",
+      '',
+      'const app = routes((r) => {',
+      '  r.use("/posts", async (_c, next) => {',
+      '    await next()',
+      '  })',
+      '  r.root(HomeController, "index")',
+      '})',
+      '',
+      'app.use("/direct", async (_c, next) => {',
+      '  await next()',
+      '})',
+      '',
+      'app.get(',
+      '  "/direct",',
+      '  async (_c, next) => {',
+      '    await next()',
+      '  },',
+      '  function directPage(c) {',
+      '    return c.text("direct")',
+      '  },',
+      ')',
+      '',
+      'app.all("/any", (c) => c.text("any"))',
+      '',
+      'const api = new Hono()',
+      'api.onError((error, c) => c.text(error.message, 500))',
+      'api.use("*", async (_c, next) => {',
+      '  await next()',
+      '})',
+      'api.get("/items", function listItems(c) {',
+      '  return c.json([])',
+      '})',
+      'api.post("/items", (c) => c.text("created", 201))',
+      'app.route("/api", api)',
+      '',
+      'const admin = routes((r) => {',
+      '  r.get("/panel", HomeController, "index")',
+      '})',
+      'app.route("/admin", admin)',
+      '',
+      'export default app',
+      '',
+    ].join('\n'),
+  )
+
+  const result = await runPiston(root, ['routes'])
+  expect(result.status).toBe(0)
+  expect(result.stderr).toBe('')
+
+  expect(result.stdout.split('\n')).toEqual([
+    'GET   /             HomeController#index',
+    'GET   /direct       directPage',
+    'ALL   /any          (handler)',
+    'GET   /api/items    listItems',
+    'POST  /api/items    (handler)',
+    'GET   /admin/panel  HomeController#index',
+  ])
+
+  const json = await runPiston(root, ['routes', '--json'])
+  expect(json.status).toBe(0)
+
+  expect(JSON.parse(json.stdout)).toEqual([
+    {
+      method: 'GET',
+      path: '/',
+      controller: 'HomeController',
+      action: 'index',
+    },
+    { method: 'GET', path: '/direct', handler: 'directPage' },
+    { method: 'ALL', path: '/any', handler: null },
+    { method: 'GET', path: '/api/items', handler: 'listItems' },
+    { method: 'POST', path: '/api/items', handler: null },
+    {
+      method: 'GET',
+      path: '/admin/panel',
+      controller: 'HomeController',
+      action: 'index',
+    },
+  ])
+})
+
+test('piston routes carries over resolve settings from vite.config.ts without starting plugins', async () => {
+  const root = copyFixture('app')
+  const pluginPath = path.join(import.meta.dirname, '../dist/vite/index.js')
+
+  mkdirSync(path.join(root, 'lib'), { recursive: true })
+
+  writeFileSync(
+    path.join(root, 'lib/ping.ts'),
+    'export function pingHandler(c: { text(value: string): Response }) { return c.text("pong") }\n',
+  )
+
+  writeFileSync(
+    path.join(root, 'vite.config.ts'),
+    [
+      `import { piston } from ${JSON.stringify(pluginPath)}`,
+      'export default {',
+      '  resolve: {',
+      `    alias: { '@lib': ${JSON.stringify(path.join(root, 'lib'))} },`,
+      '  },',
+      '  plugins: [',
+      '    piston(),',
+      '    {',
+      "      name: 'must-not-start',",
+      '      config() {',
+      "        throw new Error('Vite plugins must not run during piston routes')",
+      '      },',
+      '    },',
+      '  ],',
+      '}',
+      '',
+    ].join('\n'),
+  )
+
+  writeFileSync(
+    path.join(root, 'config/routes.ts'),
+    [
+      "import { pingHandler } from '@lib/ping'",
+      'export default routes((r) => {',
+      '  r.get("/ping", pingHandler)',
+      '})',
+      '',
+    ].join('\n'),
+  )
+
+  const result = await runPiston(root, ['routes'])
+  expect(result.status).toBe(0)
+  expect(result.stderr).toBe('')
+  expect(result.stdout).toBe('GET  /ping  pingHandler')
+  expect(existsSync(path.join(root, '.cloudflare'))).toBe(false)
 })

@@ -9,6 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { createServer as createNetServer } from 'node:net'
 import path from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import { dev } from '../src/commands/dev.js'
@@ -150,6 +151,39 @@ function isAlive(pid: number): boolean {
   }
 }
 
+async function freePort(): Promise<number> {
+  return await new Promise<number>((resolve, reject) => {
+    const probe = createNetServer()
+    probe.once('error', reject)
+
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address()
+
+      if (address === null || typeof address === 'string') {
+        probe.close(() => reject(new Error('Could not determine free port.')))
+
+        return
+      }
+
+      const { port } = address
+      probe.close((error) => (error ? reject(error) : resolve(port)))
+    })
+  })
+}
+
+async function assertPortFree(url: string): Promise<void> {
+  const { hostname, port } = new URL(url)
+
+  await new Promise<void>((resolve, reject) => {
+    const probe = createNetServer()
+    probe.once('error', reject)
+
+    probe.listen(Number(port), hostname, () => {
+      probe.close((error) => (error ? reject(error) : resolve()))
+    })
+  })
+}
+
 test('piston dev parses options and rejects invalid arguments', async () => {
   for (const valid of [
     [],
@@ -218,12 +252,14 @@ test(
     const pid = server.child.pid
     const descendants = pid === undefined ? [] : childPidsOf(pid)
     expect(descendants.length).toBeGreaterThan(0)
-    expect([0, 130]).toContain(await server.stop('SIGINT'))
+    expect(await server.stop('SIGINT')).toBe(130)
 
     await vi.waitFor(() => expect(descendants.some(isAlive)).toBe(false), {
       timeout: 5_000,
       interval: 100,
     })
+
+    await assertPortFree(server.url)
   },
 )
 
@@ -255,12 +291,13 @@ test(
     )
 
     expect(await (await fetch(first.url)).json()).toEqual({ hasTable: false })
-    expect([0, 130]).toContain(await first.stop('SIGINT'))
+    expect(await first.stop('SIGINT')).toBe(130)
+    await assertPortFree(first.url)
 
     expect((await runPiston(root, ['db', 'migrate'])).status).toBe(0)
     expect(await pendingMigrations(root)).toEqual([])
 
-    const second = await startDev(root)
+    const second = await startDev(root, ['--port', '0', '--host', '127.0.0.1'])
     expect(second.stdout()).not.toContain('Database:')
     expect(await (await fetch(second.url)).json()).toEqual({ hasTable: true })
 
@@ -277,8 +314,24 @@ test(
       { timeout: 10_000, interval: 150 },
     )
 
+    const secondPid = second.child.pid
+
+    const secondDescendants =
+      secondPid === undefined ? [] : childPidsOf(secondPid)
+
+    expect(await second.stop('SIGTERM')).toBe(143)
+
+    await vi.waitFor(
+      () => expect(secondDescendants.some(isAlive)).toBe(false),
+      {
+        timeout: 5_000,
+        interval: 100,
+      },
+    )
+
+    await assertPortFree(second.url)
     expect(await pendingMigrations(root)).toEqual(['20990101000000_later.sql'])
-    expect([0, 130]).toContain(await second.stop('SIGINT'))
+    expect((await runPiston(root, ['db', 'migrate'])).status).toBe(0)
   },
 )
 
@@ -301,6 +354,95 @@ test(
     const response = await fetch(server.url)
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ hasTable: false })
-    expect([0, 130]).toContain(await server.stop('SIGINT'))
+    expect(await server.stop('SIGINT')).toBe(130)
+  },
+)
+
+test(
+  'piston dev closes the server if startup fails after listen',
+  { timeout: 45_000 },
+  async () => {
+    const root = copyFixture('errors')
+    const pluginPath = path.join(import.meta.dirname, '../dist/vite/index.js')
+    const port = await freePort()
+
+    writeFileSync(
+      path.join(root, 'vite.config.ts'),
+      [
+        `import { piston } from ${JSON.stringify(pluginPath)}`,
+        'export default {',
+        '  plugins: [',
+        '    piston(),',
+        '    {',
+        "      name: 'fail-after-listen',",
+        '      configureServer(server) {',
+        '        server.printUrls = () => {',
+        "          throw new Error('Print failed')",
+        '        }',
+        '      },',
+        '    },',
+        '  ],',
+        '}',
+        '',
+      ].join('\n'),
+    )
+
+    const result = await runPiston(root, [
+      'dev',
+      '--port',
+      String(port),
+      '--host',
+      '127.0.0.1',
+    ])
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('Print failed')
+    await assertPortFree(`http://127.0.0.1:${port}/`)
+  },
+)
+
+test(
+  'piston dev keeps watching migrations once after Vite restarts itself',
+  { timeout: 60_000 },
+  async () => {
+    const root = copyModelsFixture()
+    tempRoots.push(root)
+    addViteConfig(root)
+
+    expect((await runPiston(root, ['generate', 'migration'])).status).toBe(0)
+    expect((await runPiston(root, ['db', 'migrate'])).status).toBe(0)
+
+    const server = await startDev(root, ['--port', '0', '--host', '127.0.0.1'])
+    expect(server.stdout()).not.toContain('Database:')
+
+    const configPath = path.join(root, 'vite.config.ts')
+
+    writeFileSync(
+      configPath,
+      `${readFileSync(configPath, 'utf8')}\n// restart\n`,
+    )
+
+    await vi.waitFor(
+      () => expect(server.stdout()).toContain('server restarted.'),
+      { timeout: 15_000, interval: 150 },
+    )
+
+    writeFileSync(
+      path.join(root, 'db/migrate/20990101000000_after_restart.sql'),
+      'SELECT 1;\n',
+    )
+
+    const notice = 'Database: 1 pending migration. Run piston db migrate.'
+
+    await vi.waitFor(() => expect(server.stdout()).toContain(notice), {
+      timeout: 15_000,
+      interval: 150,
+    })
+
+    // Give a duplicate watcher a chance to print a second time.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+
+    expect(server.stdout().split(notice).length - 1).toBe(1)
+    expect(await server.stop('SIGINT')).toBe(130)
   },
 )

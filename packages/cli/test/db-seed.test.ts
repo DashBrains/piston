@@ -232,3 +232,47 @@ test('TypeScript checks db/seeds.ts with the generated names', async () => {
   expect(invalid.status).not.toBe(0)
   expect(invalid.stdout).toContain('db/seeds.ts')
 })
+
+test('db seed carries over resolve settings from vite.config.ts without starting its plugins', async () => {
+  await generateAndMigrate()
+
+  write('db/data/titles.ts', "export const initialTitle = 'Aliased seed'\n")
+
+  write(
+    'vite.config.ts',
+    [
+      'export default {',
+      '  resolve: {',
+      `    alias: { '@seed-data': ${JSON.stringify(path.join(root, 'db/data'))} },`,
+      '  },',
+      '  plugins: [{',
+      "    name: 'must-not-start',",
+      '    config() {',
+      "      throw new Error('User Vite plugins must not run during db seed')",
+      '    },',
+      '  }],',
+      '}',
+      '',
+    ].join('\n'),
+  )
+
+  write(
+    'db/seeds.ts',
+    [
+      "import { initialTitle } from '@seed-data/titles'",
+      'await Post.create({ title: initialTitle })',
+    ].join('\n'),
+  )
+
+  const seeded = await run('db', 'seed')
+
+  expect(seeded).toEqual({
+    status: 0,
+    stdout: 'Seeded database from db/seeds.ts.',
+    stderr: '',
+  })
+
+  expect(await queryAll<{ title: string }>('SELECT title FROM posts')).toEqual([
+    { title: 'Aliased seed' },
+  ])
+})

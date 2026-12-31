@@ -6,6 +6,7 @@ import { type Plugin, createServer, normalizePath, parseSync } from 'vite'
 import { autoload } from '../autoload/index.js'
 import { classesFile } from '../autoload/generated-files.js'
 import { pendingMigrations } from '../migrations/pending.js'
+import { loadViteResolve } from '../run-in-node.js'
 import { workerSettings } from '../worker-settings.js'
 import { databaseBinding, defaultDatabase } from './binding.js'
 
@@ -55,11 +56,13 @@ export async function seed(root: string): Promise<void> {
 /** Executes `db/seeds.ts` in workerd without checking for migrations. */
 export async function runSeeds(root: string): Promise<void> {
   const resolvedRoot = normalizePath(realpathSync(root))
+  const resolve = await loadViteResolve(root)
 
   const server = await createServer({
     root,
     configFile: false,
     logLevel: 'silent',
+    ...(resolve !== undefined && { resolve }),
     server: { host: '127.0.0.1', port: 0, watch: null, ws: false },
     plugins: [
       autoload({ routes: false }),

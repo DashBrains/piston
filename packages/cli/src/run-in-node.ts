@@ -1,11 +1,30 @@
 import { registerHooks } from 'node:module'
-import { type ViteDevServer, createServer } from 'vite'
+import {
+  type UserConfig,
+  type ViteDevServer,
+  createServer,
+  loadConfigFromFile,
+} from 'vite'
 import { corePackage, databasePackage } from './application-packages.js'
 import { type StagedClass, autoload } from './autoload/index.js'
 
 export interface NodeRunOptions {
   readonly routes: boolean
   readonly staged?: StagedClass | undefined
+}
+
+/** Reads `resolve` from the application's Vite config without starting plugins. */
+export async function loadViteResolve(
+  root: string,
+): Promise<UserConfig['resolve']> {
+  const loaded = await loadConfigFromFile(
+    { command: 'serve', mode: 'development' },
+    undefined,
+    root,
+    'silent',
+  )
+
+  return loaded?.config.resolve
 }
 
 /**
@@ -17,6 +36,8 @@ export async function runInNode<T>(
   { routes, staged }: NodeRunOptions,
   task: (server: ViteDevServer) => Promise<T>,
 ): Promise<T> {
+  const resolve = await loadViteResolve(root)
+
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
       if (!specifier.startsWith('cloudflare:')) {
@@ -40,6 +61,7 @@ export async function runInNode<T>(
       root,
       configFile: false,
       logLevel: 'silent',
+      ...(resolve !== undefined && { resolve }),
       optimizeDeps: { noDiscovery: true },
       server: { middlewareMode: true, watch: null, ws: false },
       environments: {
@@ -47,7 +69,10 @@ export async function runInNode<T>(
           resolve: {
             builtins: [/^cloudflare:/],
             // Node.js would load a second copy whose classes and maps differ.
-            noExternal: [corePackage, databasePackage],
+            noExternal:
+              resolve?.noExternal === true
+                ? true
+                : [corePackage, databasePackage],
           },
         },
       },

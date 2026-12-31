@@ -124,9 +124,15 @@ function findUpdatePartner(
 
     const candidate = entries[next]
 
-    if (candidate === undefined || candidate.method !== partnerMethod) continue
+    if (
+      candidate === undefined ||
+      (candidate.method !== partnerMethod && candidate.method !== 'ALL')
+    ) {
+      continue
+    }
 
     if (
+      candidate.method === partnerMethod &&
       'controller' in candidate &&
       candidate.path === entry.path &&
       candidate.controller === entry.controller &&

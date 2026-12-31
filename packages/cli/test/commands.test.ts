@@ -217,3 +217,40 @@ test('a possible rename needs a terminal', async () => {
 
   expect(files()).toHaveLength(1)
 })
+
+test('generate migration carries over resolve settings from vite.config.ts without starting plugins', async () => {
+  write(
+    'lib/fields.ts',
+    "import { text } from '@pistonjs/database'\nexport const summaryField = () => text()\n",
+  )
+
+  write(
+    'vite.config.ts',
+    [
+      'export default {',
+      '  resolve: {',
+      `    alias: { '@lib': ${JSON.stringify(path.join(root, 'lib'))} },`,
+      '  },',
+      '  plugins: [{',
+      "    name: 'must-not-start',",
+      '    config() {',
+      "      throw new Error('Vite plugins must not run during generate migration')",
+      '    },',
+      '  }],',
+      '}',
+      '',
+    ].join('\n'),
+  )
+
+  write(
+    modelPath,
+    `import { summaryField } from '@lib/fields'\n${model.replace(
+      '  body:',
+      '  summary: summaryField(),\n  body:',
+    )}`,
+  )
+
+  await expectWrote(/create_posts\.sql$/)
+  const [file] = files()
+  expect(read(`${migrationFolder}/${file}`)).toContain('`summary` text')
+})
