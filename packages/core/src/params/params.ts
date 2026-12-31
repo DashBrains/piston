@@ -76,7 +76,7 @@ export function paramsOf(c: Context): Params {
 
   return new Proxy(checked, {
     get: (target, name, receiver) =>
-      typeof name === 'symbol' || name in target
+      typeof name === 'symbol' || Object.hasOwn(target, name)
         ? Reflect.get(target, name, receiver)
         : pathParameter(c, name),
   }) as unknown as Params
@@ -84,7 +84,8 @@ export function paramsOf(c: Context): Params {
 
 async function parse(c: Context, schema: ZodObject): Promise<object> {
   const input = await readInput(c)
-  const values: Record<string, unknown> = {}
+  // Without a prototype, a field named constructor is absent when not sent.
+  const values: Record<string, unknown> = Object.create(null)
 
   for (const [name, type] of Object.entries(schema.shape)) {
     const sent = input.get(name)

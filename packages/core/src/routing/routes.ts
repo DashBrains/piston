@@ -54,6 +54,19 @@ const resourceRoutes = [
   ['destroy', '/:id', 'delete'],
 ] as const
 
+const checkOrigin = csrf()
+
+/**
+ * Blocks form posts that a browser sends from another site. Every browser since
+ * 2020 sends one of these headers with a post, so a request without both comes
+ * from a program, such as a webhook, and carries no visitor's cookies.
+ */
+const blockOtherSites: MiddlewareHandler = (c, next) =>
+  c.req.header('origin') === undefined &&
+  c.req.header('sec-fetch-site') === undefined
+    ? next()
+    : checkOrigin(c, next)
+
 /** Draws the application's routes and returns the Hono app that serves them. */
 export function routes(draw: (r: RouteBuilder) => void): Hono {
   const app = new Hono()
@@ -61,7 +74,7 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
   app.notFound(routeNotFound)
   const actionRoutes: ActionRoute[] = []
 
-  app.use(csrf())
+  app.use(blockOtherSites)
   app.post('*', formMethod(app))
 
   function builder(prefix: string): RouteBuilder {

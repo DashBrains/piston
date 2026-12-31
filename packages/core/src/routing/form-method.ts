@@ -5,41 +5,35 @@ import {
   type MiddlewareHandler,
 } from 'hono'
 
+/** Runs a POST form as the PATCH, PUT or DELETE that its `_method` names. */
 export function formMethod(app: Hono): MiddlewareHandler {
   return async (c, next) => {
-    const request = c.req.raw
-
-    const mediaType = request.headers
-      .get('content-type')
-      ?.split(';')[0]
-      ?.trim()
-      .toLowerCase()
-
-    if (
-      request.method !== 'POST' ||
-      (mediaType !== 'application/x-www-form-urlencoded' &&
-        mediaType !== 'multipart/form-data')
-    ) {
-      return next()
-    }
-
-    // Hono's override accepts any HTTP verb and rebuilds the form body.
-    const form = await request
-      .clone()
-      .formData()
-      .catch(() => undefined)
-
-    const method = form?.get('_method')
+    const method = await methodOf(c)
 
     if (method !== 'PATCH' && method !== 'PUT' && method !== 'DELETE') {
       return next()
     }
 
+    // Hono's own override accepts any HTTP verb and rebuilds the form body.
     return app.fetch(
-      new Request(request, { method }),
+      new Request(c.req.raw, { method }),
       c.env,
       executionContext(c),
     )
+  }
+}
+
+async function methodOf(c: Context): Promise<unknown> {
+  const [type = ''] = (c.req.header('content-type') ?? '').split(';')
+
+  switch (type.trim().toLowerCase()) {
+    case 'application/x-www-form-urlencoded':
+      return new URLSearchParams(await c.req.raw.clone().text()).get('_method')
+    // Finding a field would hold an upload in memory before any action runs.
+    case 'multipart/form-data':
+      return c.req.query('_method')
+    default:
+      return undefined
   }
 }
 

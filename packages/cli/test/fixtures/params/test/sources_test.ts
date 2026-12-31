@@ -235,3 +235,21 @@ test('names that the schema does not have are dropped', async () => {
     ).toEqual({ name: 'Ada' })
   }
 })
+
+test('names that every object inherits are not input', async () => {
+  await expect(readParams((params) => params.constructor)).rejects.toThrow(
+    'has no parameter named constructor',
+  )
+
+  const text = readParams((params) => params.toString, '/alice', {
+    route: '/:toString',
+  })
+
+  expect(await text).toBe('alice')
+
+  const input = await readParams((params) =>
+    params.parse(z.object({ constructor: z.string().optional() })),
+  )
+
+  expect(Object.keys(input)).toEqual([])
+})

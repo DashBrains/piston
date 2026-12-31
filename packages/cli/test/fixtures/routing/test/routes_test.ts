@@ -126,6 +126,8 @@ test.each([
   ['AdoptedChildrenController', 'adopted_children', 'adoptedChildId'],
   ['MiceController', 'mice', 'mouseId'],
   ['NewsController', 'news', 'newsId'],
+  ['CachesController', 'caches', 'cacheId'],
+  ['BonusesController', 'bonuses', 'bonusId'],
 ])('%s uses %s with a nested %s parameter', async (name, path, key) => {
   const parent = class extends Controller {
     index(): void {}
@@ -175,3 +177,12 @@ test('pathTo accepts a Hono path with a named constraint', () => {
   routes((r) => r.get('/quotes/:id{[0-9]{2}}', QuotesController, 'show'))
   expect(pathTo(QuotesController, 'show', 42)).toBe('/quotes/42')
 })
+
+test.each(['', '.', '..'])(
+  'pathTo refuses the value "%s", which leads to another path',
+  (value) => {
+    expect(() => pathTo(CommentsController, 'show', value, 7)).toThrow(
+      `cannot hold the path value "${value}"`,
+    )
+  },
+)

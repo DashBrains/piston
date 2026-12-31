@@ -49,6 +49,13 @@ export function pathTo<C extends Controller>(
     )
   }
 
+  // A URL reads these as another path, also when they are encoded.
+  const unsafe = values.map(String).find((value) => /^\.{0,2}$/.test(value))
+
+  if (unsafe !== undefined) {
+    throw new Error(`Route for ${name} cannot hold the path value "${unsafe}".`)
+  }
+
   let index = 0
 
   return path.replace(
