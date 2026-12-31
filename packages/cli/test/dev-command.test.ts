@@ -273,6 +273,43 @@ test('piston dev uses declared bindings and warns once about a missing secret', 
   expect(await server.stop()).toBe(130)
 })
 
+test('piston dev uses a cloudflare.config.ts that is added while it runs', async () => {
+  const root = copyFixture('app')
+
+  writeFileSync(
+    path.join(root, 'config/routes.ts'),
+    `const app = routes(() => {})
+    app.get('/', (c) => c.json({ label: c.env.LABEL ?? null }))
+    export default app`,
+  )
+
+  const server = await startDev(root)
+  const label = async () => (await fetch(server.url)).json()
+  expect(await label()).toEqual({ label: null })
+
+  writeFileSync(
+    path.join(root, 'cloudflare.config.ts'),
+    `import { bindings, defineWorker } from '../../../dist/config/index.js'
+    export default {
+      worker: defineWorker({
+        name: 'fixture',
+        env: { LABEL: bindings.text('added') },
+      }),
+    }`,
+  )
+
+  await vi.waitFor(
+    async () => expect(await label()).toEqual({ label: 'added' }),
+    { timeout: 20_000, interval: 200 },
+  )
+
+  expect(readFileSync(path.join(root, '.piston/names.ts'), 'utf8')).toContain(
+    '../cloudflare.config.js',
+  )
+
+  expect(await server.stop()).toBe(130)
+})
+
 test('piston dev runs scheduled jobs and restarts when their cron changes', async () => {
   const root = copyFixture('jobs')
 

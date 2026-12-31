@@ -8,13 +8,13 @@ import {
 } from '../application-packages.js'
 import { findAppClasses } from '../autoload/app-classes.js'
 import { autoload, workerEntry } from '../autoload/index.js'
-import { databaseBinding, defaultDatabase } from '../database/binding.js'
+import { withDatabase } from '../database/binding.js'
 import {
   type ScheduleConfig,
   readSchedule,
   scheduleFile,
 } from '../schedules/read.js'
-import { workerSettings } from '../worker-settings.js'
+import { cloudflareConfigFile, workerSettings } from '../worker-settings.js'
 import { restartOnChange } from './restart.js'
 
 const maxQueueName = 63
@@ -58,6 +58,9 @@ export function piston(): PluginOption[] {
         server,
         (event, file) =>
           files.has(file) ||
+          // Cloudflare's plugin watches this file once it exists.
+          (event === 'add' &&
+            file === `${server.config.root}/${cloudflareConfigFile}`) ||
           (jobs &&
             event !== 'change' &&
             file.startsWith(app) &&
@@ -78,9 +81,7 @@ export function piston(): PluginOption[] {
           entrypoint: workerEntry,
         }
 
-        if (database) {
-          worker.env = { [databaseBinding]: defaultDatabase, ...worker.env }
-        }
+        if (database) worker.env = withDatabase(worker.env)
 
         if (jobs) {
           for (const name of ['JOBS', 'FAILED_JOBS']) {

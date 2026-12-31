@@ -50,6 +50,8 @@ test.each([
   ['count:integer:default=9007199254740992', 'safe base-10 integer'],
   ['count:integer:min=5:max=4', 'minimum must be at most the maximum'],
   ['title:string:max=1:default=Draft', 'default must satisfy'],
+  ['title:string:required:default=', 'cannot have a blank default'],
+  ['body:text:required:default=  ', 'cannot have a blank default'],
   ['flag:boolean:default=yes', 'true or false'],
   ['flag:boolean:min=0', 'do not accept min or max'],
   ['at:datetime:default=yesterday', 'valid date'],

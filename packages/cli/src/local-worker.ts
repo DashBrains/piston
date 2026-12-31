@@ -10,7 +10,7 @@ import {
 } from 'vite'
 import { autoload } from './autoload/index.js'
 import { classesFile } from './autoload/generated-files.js'
-import { databaseBinding, defaultDatabase } from './database/binding.js'
+import { withDatabase } from './database/binding.js'
 import { loadViteOptions } from './run-in-node.js'
 import { workerSettings } from './worker-settings.js'
 
@@ -73,17 +73,12 @@ async function openLocalWorker(
       autoload({ routes: false }),
       localWorkerPlugin(resolvedRoot, options.entry, options.render),
       cloudflare({
+        types: { generate: false },
         // Avoid port 9229 conflicts with a running dev server or parallel tests.
         inspectorPort: false,
         remoteBindings: false,
         containers: false,
         config(config) {
-          const binding = config.worker.env?.[databaseBinding]
-
-          if (binding && binding.type !== 'd1') {
-            throw new Error('The Worker binding DB must be a D1 database.')
-          }
-
           const worker = { ...config.worker }
           delete worker.assets
 
@@ -93,7 +88,7 @@ async function openLocalWorker(
               ...workerSettings,
               ...worker,
               entrypoint: options.entry,
-              env: { [databaseBinding]: defaultDatabase, ...worker.env },
+              env: withDatabase(worker.env),
             },
           }
         },
