@@ -1,31 +1,42 @@
 ---
 title: Migrations
-description: Planned commands that change the database when models change.
+description: Commands that generate SQL migrations from models and apply them to D1, with deploy-time migrations planned.
 features:
-  Migrations generated from models: designed
-  Migrations written by hand: designed
+  Migrations generated from models: built
+  Migrations written by hand: built
+  Applying migrations locally and in tests: built
+  Applying migrations on deploy: designed
 ---
 
 <Callout title="Draft">
-  Migrations that you generate or write by hand are agreed. The rest is a
-  proposal. Nothing on this page is built.
+  Generating migrations from models, writing empty migrations by hand and
+  applying pending migrations to the local D1 database and in tests are agreed
+  and built. Applying migrations on deploy and Durable Object migrations are
+  proposals. Undoing a migration is not designed yet.
 </Callout>
 
-You can generate a migration or write it by hand. Both kinds are SQL files in `db/migrate/`, and Piston applies them in order.
+You can generate a migration from your models or write one by hand. Both kinds are SQL files in `db/migrate/`, named `<time>_<name>.sql` (for example, `20261231101500_create_posts.sql`), and Piston applies them in order.
 
 ```sh
-piston generate migration            # writes SQL for what changed in the models
-piston generate migration --empty    # creates a blank file for you to fill in
-piston db migrate                    # applies every pending migration
+piston generate migration [name]           # writes SQL for what changed in the models
+piston generate migration --empty <name>   # creates a blank file for you to fill in
+piston db migrate                          # applies every pending migration locally
 ```
 
-Drizzle Kit compares the models with the last migration to write the SQL. Its [custom migrations](https://orm.drizzle.team/docs/kit-custom-migrations) provide the blank file. You can edit a generated file before you apply it. Models that belong to a Durable Object get [their own migrations](/docs/design/durable-objects/migrations).
+`piston generate migration` compares your models with `db/schema.json`, writes a new SQL file to `db/migrate/` and updates `db/schema.json`. Commit both `db/migrate/` and `db/schema.json`. When you omit the name, Piston derives it from the change. Passing `--empty` writes a blank SQL file and requires a name. You can edit any generated file before you apply it.
 
-`piston deploy` applies them to production and [stops when one is unsafe](/docs/design/operations/deployment#unsafe-migrations).
+When one change removes a field and adds another, Drizzle Kit asks in the terminal whether you renamed it. Outside a terminal, such as in CI, the command fails and says so.
+
+SQLite cannot change some columns in place, so Drizzle Kit builds a new table and copies the rows. Piston keeps those rows and rejects a rebuild that also renames or removes a field. Generate two migrations for that.
+
+`piston generate migration` refuses a new required field without a default on an existing table, because SQLite cannot add a `NOT NULL` column without a default to a table that already exists. Either give the field a default that is not a function, or add the field as optional, fill the existing rows and then require it.
+
+`piston db migrate` applies pending files to the local D1 database and records them in `d1_migrations`, the table that Wrangler uses. Tests apply pending migrations on their own before each test file runs.
+
+Models that belong to a Durable Object will get [their own migrations](/docs/design/durable-objects/migrations), which is planned and not built yet. `piston deploy` will apply migrations to production and [stop when one is unsafe](/docs/design/operations/deployment#unsafe-migrations), which is planned too.
 
 ## Open questions
 
-- How does Piston tell a renamed field from a removed one and a new one?
 - Does a data change that needs TypeScript run as a job, or as a second kind of migration?
 - How does an application undo a migration?
 - How does Piston warn when a migration written by hand no longer matches the models?

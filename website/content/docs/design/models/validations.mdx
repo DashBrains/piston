@@ -2,21 +2,25 @@
 title: Validations
 description: Rules that a record must pass before it is saved.
 features:
+  Throwing RecordInvalid on invalid save: designed
   Rules on the model: not designed
-  Readable errors for unique fields: not designed
+  Readable errors for unique fields: designed
   Saving without validation: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Throwing `RecordInvalid` when an application saves an invalid record is agreed
+  and planned, and so is reporting a value that is already taken as an error of
+  its field. The rest of this page remains to settle. Nothing on it is built.
 </Callout>
 
 A rule on the model applies to every write, from a controller, a job or the console.
 
+Today, model fields support database rules (`required()`, `unique()` and `default()`). Validation rules such as `max` and `check` are not built yet. Once validation is built, saving an invalid record will throw `RecordInvalid`.
+
 ## To settle
 
 - How a model rule relates to a controller input schema
-- How Piston turns a unique index violation into a readable error
 - Whether an application can bypass validation on a save, and how that API works
 
 ## References

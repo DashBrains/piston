@@ -2,27 +2,39 @@
 title: Transactions
 description: How each database commits several writes together.
 features:
-  Batches on D1: designed
+  Batches on D1: built
   Transactions on Postgres: designed
   Transactions in a Durable Object: designed
   Locking a record: not designed
 ---
 
 <Callout title="Draft">
-  This is a first proposal. Nothing on this page is agreed or built.
+  D1 batches through `db().batch()` and removing `transaction()` from the D1
+  client type are agreed and built. Postgres transactions and Durable Object
+  transactions are planned proposals and are not built yet. Record locking is
+  not designed yet.
 </Callout>
 
 The three databases differ, and Piston does not hide it.
 
-| Database               | How to commit several writes together  |
-| ---------------------- | -------------------------------------- |
-| D1                     | `batch()`                              |
-| Postgres               | `transaction()`                        |
-| Durable Object storage | `this.transaction()` inside the object |
+| Database                         | How to commit several writes together  |
+| -------------------------------- | -------------------------------------- |
+| D1                               | `batch()`                              |
+| Postgres (planned)               | `transaction()`                        |
+| Durable Object storage (planned) | `this.transaction()` inside the object |
 
-D1 [rejects `BEGIN` and `COMMIT`](https://developers.cloudflare.com/d1/sql-api/sql-statements/), and commits several statements together only through a batch. Drizzle's D1 client still has a `transaction()` method that fails when it runs, so Piston removes it from the type that `db()` returns.
+D1 [rejects `BEGIN` and `COMMIT`](https://developers.cloudflare.com/d1/sql-api/sql-statements/), and commits several statements together only through a batch. Drizzle's D1 client still has a `transaction()` method that fails when it runs, so `db()` removes `transaction()` from the type it returns.
 
-Inside a Durable Object, Piston calls [`ctx.storage.transaction()`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#transaction), which accepts an async callback. The Drizzle driver's own `transaction()` accepts only a synchronous one, so model calls that you `await` do not work inside it.
+```ts
+await db().batch([
+  db().insert(Post.table).values({ slug: 'first', title: 'First' }),
+  db().insert(Post.table).values({ slug: 'second', title: 'Second' }),
+])
+```
+
+Both `db()` and `Post.table` in this sample are built.
+
+Postgres transactions and Durable Object storage are planned and not built yet. Inside a Durable Object, Piston will call [`ctx.storage.transaction()`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#transaction), which accepts an async callback. The Drizzle driver's own `transaction()` accepts only a synchronous one, so model calls that you `await` do not work inside it.
 
 ## Open questions
 

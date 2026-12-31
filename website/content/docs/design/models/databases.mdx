@@ -1,8 +1,8 @@
 ---
 title: Databases
-description: Planned support for D1, Postgres and Durable Object storage.
+description: D1 support for models, with Postgres and Durable Object storage planned.
 features:
-  D1: designed
+  D1: built
   Postgres through Hyperdrive: designed
   Durable Object storage: designed
   Several databases: not designed
@@ -10,12 +10,16 @@ features:
 ---
 
 <Callout title="Draft">
-  This is a first proposal. Nothing on this page is agreed or built.
+  D1 with an automatic `DB` binding is agreed and built. Postgres through
+  Hyperdrive and Durable Object storage are planned proposals and are not built
+  yet. Several databases and read replicas are not designed yet.
 </Callout>
 
-An application's models use D1 by default. Set a Hyperdrive ID in `piston.config.ts` and they use Postgres instead. The model files stay the same, because field types such as `string()` and `datetime()` exist for both.
+An application with `@pistonjs/database` in its `package.json` gets a D1 database named `DB` without a config file, in development, builds and tests. Models read and write through `db()`, which opens Drizzle on that `DB` binding.
 
-Models that belong to a Durable Object always use that object's SQLite storage. Piston opens one Postgres client per request, job or object call. Hyperdrive [cleans it up](https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/) when that call ends.
+Postgres support is planned and not built yet. In that design, setting a Hyperdrive ID in `piston.config.ts` switches models to Postgres while keeping the model files the same, because field types such as `string()` and `datetime()` exist for both. Piston will open one Postgres client per request, job or object call, and Hyperdrive [cleans it up](https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/) when that call ends.
+
+Durable Object storage for models is also planned and not built yet. Models that belong to a Durable Object will use that object's SQLite storage.
 
 ## Open questions
 

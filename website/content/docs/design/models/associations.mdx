@@ -3,22 +3,37 @@ title: Associations
 description: Relations between models and how they load.
 features:
   Belongs to and has many: not designed
-  Loading without extra queries: not designed
-  Deleting child records: not designed
+  Loading associations and include: designed
+  Deleting child records: designed
   Many to many: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Loading associations through `await post.comments` and `include`, and failing
+  parent deletes unless `hasMany` sets `onDelete: 'delete'`, are agreed and
+  planned. Nothing on this page is built yet. The rest of the API remains to
+  settle.
 </Callout>
 
-Models can declare relationships to other models, such as a feed with many articles where each article belongs to one feed.
+Models can declare relationships to other models, such as a `Post` with many `Comment` records where each comment belongs to one post.
+
+```ts title="app/models/post.ts"
+export class Post extends ApplicationModel.fields({
+  title: string().required(),
+}) {
+  comments = hasMany(() => Comment, { onDelete: 'delete' })
+}
+
+const comments = await post.comments
+```
+
+`ApplicationModel.fields` and `string().required()` are built. `hasMany`, `onDelete: 'delete'`, `include` and `await post.comments` are planned and not built yet.
+
+`await post.comments` will run the query to load the child records, or return what `include` already loaded so a list of posts does not run one query per row. Deleting a parent record that still has children will fail unless `hasMany` sets `onDelete: 'delete'`.
 
 ## To settle
 
-- Whether an association loads through a method or a query option
-- How Piston prevents one query per row
-- What happens to child records when an application deletes their parent
+- How an application declares belongs-to relations and foreign keys
 - How an application declares many-to-many relations
 - Whether an association can cross databases
 
