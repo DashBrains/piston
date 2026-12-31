@@ -121,16 +121,30 @@ test('every rule of a field applies', async () => {
   })
 })
 
-test('an empty text stays one in a required text field', async () => {
+test('a required text field refuses blank text, unless it allows an empty one', async () => {
+  class Note extends ApplicationModel.fields({
+    title: string().required(),
+    body: string().required({ allowEmpty: true }).default('Draft'),
+    label: string().required().default('New'),
+  }) {}
+
   const post = await createPost()
 
-  expect(
-    await readParams((params) => params.permit(Post, 'title'), '/?title='),
-  ).toEqual({ title: '' })
+  const refused = [
+    readParams((params) => params.permit(Note, 'title'), '/?title=+'),
+    readParams((params) => params.permit(post, 'title'), '/?title='),
+  ]
 
-  expect(
-    await readParams((params) => params.permit(post, 'title'), '/?title='),
-  ).toEqual({ title: '' })
+  for (const input of refused) {
+    expect(await errorsOf(input)).toEqual({ title: ['Required'] })
+  }
+
+  // A cleared field is not a field left out, which would get its default.
+  const read = (query: string) =>
+    readParams((params) => params.permit(Note, 'body', 'label'), query)
+
+  expect(await read('/?body=')).toEqual({ body: '' })
+  expect(await errorsOf(read('/?label='))).toEqual({ label: ['Required'] })
 })
 
 test('a record takes only what the request sends', async () => {

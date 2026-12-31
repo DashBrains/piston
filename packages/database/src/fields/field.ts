@@ -3,7 +3,8 @@ import {
   type SQLiteColumnBuilder,
   type SQLiteColumnBuilderBase,
 } from 'drizzle-orm/sqlite-core'
-import { type ZodNumber, type ZodString, type ZodType } from 'zod'
+import { type ZodNumber, ZodString, type ZodType } from 'zod'
+import { required } from './required.js'
 
 // Each column type has its own builder, and only `any` accepts them all.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -20,6 +21,8 @@ interface Rules {
   /** What `default()` sets. */
   readonly initial?: unknown
   readonly hidden?: boolean
+  /** What `required()` says about a text that is empty or has only spaces. */
+  readonly blank?: 'allowed' | 'refused'
 }
 
 /** The type of a value, which `check()` can make narrower than the column's. */
@@ -32,6 +35,15 @@ type Data<B extends SQLiteColumnBuilderBase> = B['_'] extends {
 /** Only a text or a number has a limit. */
 type Limit<B extends SQLiteColumnBuilderBase> =
   Data<B> extends number | string ? number : never
+
+interface RequiredOptions {
+  /** Accepts an empty text, so that only null is refused. */
+  readonly allowEmpty?: boolean | undefined
+}
+
+/** Only a text can be empty. */
+type RequiredArguments<B extends SQLiteColumnBuilderBase> =
+  Data<B> extends string ? [options?: RequiredOptions] : []
 
 /** One field of a model. Each method returns a new field with one more rule. */
 export class Field<B extends SQLiteColumnBuilderBase> {
@@ -46,9 +58,18 @@ export class Field<B extends SQLiteColumnBuilderBase> {
     this.#rules = rules
   }
 
-  /** Rejects null and a record that leaves this field out. */
-  required(): Field<NotNull<B>> {
-    return this.#withColumn((builder) => builder.notNull())
+  /**
+   * Rejects null and a record that leaves this field out. A text must also have
+   * more than spaces, unless `allowEmpty` is true.
+   */
+  required(...options: RequiredArguments<B>): Field<NotNull<B>>
+  required({ allowEmpty = false }: RequiredOptions = {}): Field<NotNull<B>> {
+    const isText = this.#rules.type instanceof ZodString
+
+    return new Field((column) => this.#build(column).notNull(), {
+      ...this.#rules,
+      ...(isText && { blank: allowEmpty ? 'allowed' : 'refused' }),
+    })
   }
 
   /** Rejects a value that another record already has. */
@@ -116,6 +137,11 @@ export class Field<B extends SQLiteColumnBuilderBase> {
     return this.#rules.hidden === true
   }
 
+  /** Whether an empty text is a value, and not a field that was left out. */
+  get isRequiredText(): boolean {
+    return this.#rules.blank !== undefined
+  }
+
   /** Returns the value of a new record that leaves this field out. */
   initialValue(): unknown {
     const { initial = null } = this.#rules
@@ -131,12 +157,17 @@ export class Field<B extends SQLiteColumnBuilderBase> {
 
   /** The Zod type of a value that is not null. */
   toZod(): ZodType {
-    const { type, limited = type, checks = [] } = this.#rules
-
-    if (checks.length === 0) return limited
+    const { type, limited = type, checks = [], blank } = this.#rules
 
     // The limits hold for what is saved, such as a text without its spaces.
-    return [...checks, limited].reduce((piped, next) => piped.pipe(next), type)
+    if (blank !== 'refused') {
+      return checks.length === 0 ? limited : pipeAll([type, ...checks, limited])
+    }
+
+    const present = (type as ZodString).regex(/\S/, required)
+
+    // Again after the checks, because one of them can empty the text.
+    return pipeAll([present, ...checks, present, limited])
   }
 
   #withLimit(
@@ -155,6 +186,10 @@ export class Field<B extends SQLiteColumnBuilderBase> {
   ): Field<C> {
     return new Field((column) => change(this.#build(column)), this.#rules)
   }
+}
+
+function pipeAll(steps: readonly ZodType[]): ZodType {
+  return steps.reduce((piped, next) => piped.pipe(next))
 }
 
 // Only `any` accepts a field of every column type.

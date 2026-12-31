@@ -122,7 +122,7 @@ async update() {
 
 Passing a model class checks the rules of a new record for `create()`. Required fields without defaults must be present, fields with defaults are optional, and nullable fields accept empty text as `null`.
 
-Passing a model record checks the rules of a change for `update()`. Any listed field that the request omits is absent from the returned object, so untouched columns stay unchanged. Sending empty text clears a nullable field to `null`, while sending empty text or `null` for a required non-text field fails validation.
+Passing a model record checks the rules of a change for `update()`. Any listed field that the request omits is absent from the returned object, so untouched columns stay unchanged. Sending empty text clears a nullable field to `null`, while sending empty text or `null` for a required field fails validation. A text field with `required({ allowEmpty: true })` accepts empty text.
 
 Foreign keys use their column name, such as `'authorId'` rather than `'author'`. System fields (`'id'`, `'createdAt'`, `'updatedAt'`), unknown field names and calling `permit` with no field names fail to compile. Unlisted fields are dropped, and every field rule (`min`, `max`, `check`) runs. Because the path wins over the body, permitting `'authorId'` on `/authors/:authorId/posts` takes the ID from the URL even if the body sends another one.
 

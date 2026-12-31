@@ -28,9 +28,11 @@ export function inputSchema(
     const { notNull = false, hasDefault = false } = columns[field] ?? {}
 
     if (!notNull) shape[field] = type.nullish()
+    else if (purpose === 'new' && !hasDefault) shape[field] = type
     // Unlike optional(), it does not treat an empty text as a field left out.
-    else if (purpose === 'change') shape[field] = type.exactOptional()
-    else shape[field] = hasDefault ? type.optional() : type
+    else if (purpose === 'change' || definition.isRequiredText)
+      shape[field] = type.exactOptional()
+    else shape[field] = type.optional()
   }
 
   return object(shape)
