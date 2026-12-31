@@ -61,6 +61,7 @@ test("the types stay valid when an application takes any of Cloudflare's names",
   )
 
   const application = `
+    import { EmailMessage } from 'cloudflare:email'
     import { DurableObject } from 'cloudflare:workers'
 
     export class Room extends DurableObject {
@@ -69,6 +70,7 @@ test("the types stay valid when an application takes any of Cloudflare's names",
       }
     }
 
+    export const message = new EmailMessage('a@app.test', 'b@app.test', '')
     export type Kept = CloudflareComment
   `
 

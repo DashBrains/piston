@@ -91,7 +91,7 @@ export class Pricing {
 }
 ```
 
-The same applies to `Plan` in this example. Its constructor and fields run while `Pricing` loads, so `plan.ts` imports the classes that they use.
+The same applies to code in another file that runs at that moment, such as the constructor of `Plan` or a static method of a base class. That file imports the classes that the code uses.
 
 ## Defaults
 

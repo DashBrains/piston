@@ -120,14 +120,12 @@ function declaredNames(body: readonly ESTree.Node[]): Set<string> {
   )
 }
 
-/** Reports whether an identifier names a member, as in `sql.Cursor`. */
+/** Reports whether a name belongs to a member or a module's export. */
 function isMemberName(node: ESTree.Node, parent: ESTree.Node | null): boolean {
   if (!parent) return false
   if (parent.type === 'TSQualifiedName') return parent.right === node
+  if (parent.type === 'ExportSpecifier') return parent.exported === node
+  if ('computed' in parent && parent.computed) return false
 
-  return (
-    'key' in parent &&
-    parent.key === node &&
-    !('computed' in parent && parent.computed)
-  )
+  return 'key' in parent && parent.key === node
 }

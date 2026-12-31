@@ -12,7 +12,12 @@ export interface SourceFile {
   readonly program: ESTree.Program
 }
 
-/** Adds the imports that an application file leaves out. */
+/**
+ * Adds the imports that an application file leaves out. A class that the file
+ * needs while it loads, such as a base class, comes from its own file. Any
+ * other class comes from the file that receives them all once they have loaded,
+ * so a base class can use its own subclass.
+ */
 export function addImports(
   file: SourceFile,
   root: string,
@@ -23,15 +28,16 @@ export function addImports(
     ...classes.keys(),
   ])
 
-  const imports: string[] = []
+  const imports = loadsLast(file.path)
+    ? [`import ${JSON.stringify(`${root}/${classesFile}`)};`]
+    : []
 
   for (const name of new Set([...whileLoading, ...insideFunctions])) {
-    const classFile = classes.get(name)
+    const classFile = whileLoading.has(name)
+      ? classes.get(name)
+      : loadedClassesFile
 
-    const from =
-      classFile === undefined
-        ? pistonNames.get(name)
-        : `${root}/${classSource(file.path, classFile, whileLoading.has(name))}`
+    const from = pistonNames.get(name) ?? `${root}/${classFile}`
 
     imports.push(`import { ${name} } from ${JSON.stringify(from)};`)
   }
@@ -42,20 +48,7 @@ export function addImports(
   return { code: output.toString(), map: output.generateMap({ hires: true }) }
 }
 
-/**
- * Picks the file that a class is imported from. Routes and tests run last, so
- * they load every class first. Any other file loads what it needs at once, such
- * as a base class, and waits for the rest. A base class can then use its own
- * subclass.
- */
-function classSource(
-  path: string,
-  classFile: string,
-  whileLoading: boolean,
-): string {
-  if (path === 'config/routes.ts' || path.startsWith('test/')) {
-    return classesFile
-  }
-
-  return whileLoading ? classFile : loadedClassesFile
+/** Routes and tests use classes as they run, so every class loads first. */
+function loadsLast(path: string): boolean {
+  return path === 'config/routes.ts' || path.startsWith('test/')
 }

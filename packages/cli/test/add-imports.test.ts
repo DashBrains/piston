@@ -60,11 +60,12 @@ test.each([
 })
 
 test.each([
-  ['config/routes.ts', 'export default () => User'],
-  ['test/user_test.ts', 'class Admin extends User {}'],
-])('%s loads every class first', (path, code) => {
+  ['config/routes.ts', 'export default () => User', onceLoaded],
+  ['test/user_test.ts', 'class Admin extends User {}', fromItsFile],
+  ['test/other_test.ts', 'const a = 1', ''],
+])('%s loads every class first', (path, code, ownImports) => {
   expect(imports(code, path)).toBe(
-    'import { User } from "/blog/.piston/classes.js";',
+    ['import "/blog/.piston/classes.js";', ownImports].join(' ').trim(),
   )
 })
 

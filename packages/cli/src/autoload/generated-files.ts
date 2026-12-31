@@ -9,7 +9,7 @@ const notice = '// Written by Piston. Do not edit or commit this file.'
 /** The Worker's entry, relative to the application's root. */
 export const workerEntry = `${folder}/worker.ts`
 
-/** Loads and exports every class. */
+/** Loads every class. */
 export const classesFile = `${folder}/classes.js`
 
 /** Exports every class, but only once all of them have loaded. */
@@ -43,8 +43,6 @@ function renderWorker(): string {
 }
 
 function renderClasses(classes: AppClasses): string {
-  const names = [...classes.keys()].join(', ')
-
   return [
     notice,
     `import { setClasses } from './loaded-classes.js'`,
@@ -52,8 +50,7 @@ function renderClasses(classes: AppClasses): string {
       ([name, file]) => `import { ${name} } from '${importPath(file)}'`,
     ),
     '',
-    `setClasses({ ${names} })`,
-    `export { ${names} }`,
+    `setClasses({ ${[...classes.keys()].join(', ')} })`,
     '',
   ].join('\n')
 }
