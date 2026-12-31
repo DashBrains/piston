@@ -10,8 +10,9 @@ import {
 import { DurableObject } from '@pistonjs/objects'
 
 type RequiredText = ReturnType<ReturnType<typeof string>['required']>
+type HiddenText = ReturnType<RequiredText['hidden']>
 
-const fields: { title: RequiredText; secret: RequiredText } = {
+const fields: { title: RequiredText; secret: HiddenText } = {
   title: string().required(),
   secret: string().required().hidden(),
 }
@@ -61,6 +62,10 @@ export class Library extends DurableObject {
     return new Note({ title: 'A note', secret: 'private note data' })
   }
 
+  noteArray(): Note[] {
+    return [this.note()]
+  }
+
   nested(): { notes: [Note]; inner: { note: Note } } {
     const note = this.note()
 
@@ -73,6 +78,10 @@ export class Library extends DurableObject {
 
   notes(): Query<Note> {
     return Note.order('id')
+  }
+
+  findNote(id: number): Promise<Note> {
+    return Note.find(id)
   }
 
   values(): {

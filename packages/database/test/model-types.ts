@@ -1,9 +1,11 @@
 import { eq } from 'drizzle-orm'
 import { expectTypeOf } from 'vitest'
+import { z } from 'zod'
 import {
   Model,
   type Updates,
   boolean,
+  belongsTo,
   datetime,
   db,
   float,
@@ -127,6 +129,53 @@ const query = db()
   .where(eq(Post.table.title, 'A post'))
 
 expectTypeOf(query.all()).toEqualTypeOf<Promise<PostRow[]>>()
+
+expectTypeOf(post.toJSON()).toEqualTypeOf<{
+  id: number
+  title: string
+  body: string | null
+  views: number
+  score: number | null
+  published: boolean
+  publishedAt: Date | null
+  createdAt: Date
+  updatedAt: Date
+}>()
+
+class Entry extends TextModel.fields({
+  post: belongsTo(() => Post).required(),
+  state: string()
+    .check(z.enum(['draft', 'published']))
+    .default('draft'),
+  privateTitle: string().hidden().required().min(1).unique(),
+  privateBody: text().required().hidden().max(200),
+  privateCount: integer().hidden().check(z.literal(1)).default(1),
+}) {
+  override toJSON() {
+    return { ...super.toJSON(), extra: 1 }
+  }
+}
+
+type EntryJSON = ReturnType<Entry['toJSON']>
+
+expectTypeOf<{ [K in keyof EntryJSON]: EntryJSON[K] }>().toEqualTypeOf<{
+  id: number
+  postId: number
+  state: 'draft' | 'published'
+  createdAt: Date
+  updatedAt: Date
+  extra: number
+}>()
+
+class CustomSerialization extends TextModel {
+  override toJSON(): { custom: string } {
+    return { custom: this.echo('custom') }
+  }
+}
+
+class CustomEntry extends CustomSerialization.fields({ label: string() }) {}
+
+expectTypeOf(new CustomEntry({}).toJSON()).toEqualTypeOf<{ custom: string }>()
 
 // @ts-expect-error title is required when constructing a post.
 new Post({})

@@ -7,6 +7,7 @@ type OwnField = (typeof ownFields)[number]
 
 /** Names a property that exists only for TypeScript. */
 export declare const updates: unique symbol
+export declare const jsonFields: unique symbol
 
 /**
  * The values that `update()` takes. Each model has its own, so a base class
@@ -25,6 +26,20 @@ export type Values<F extends FieldSet> = Show<
   Omit<InferInsertModel<ModelTable<F>>, OwnField>
 >
 
+/** What `toJSON()` returns. `Model` itself does not know its fields. */
+export type RecordJSON<M extends { readonly [jsonFields]: unknown }> =
+  M[typeof jsonFields] extends object
+    ? M[typeof jsonFields]
+    : Record<string, unknown>
+
+type VisibleFields<F extends FieldSet> = {
+  [K in keyof F]: F[K]['isHidden'] extends false ? K : never
+}[keyof F]
+
+type JSONFields<F extends FieldSet, R = Row<F>> = {
+  [K in keyof R as K extends OwnField | VisibleFields<F> ? K : never]: R[K]
+}
+
 // `any` lets a base class have a constructor of its own.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type BaseClass = abstract new (...args: any) => object
@@ -37,6 +52,7 @@ type ModelRecord<
   Parents &
   Show<Omit<Row<F>, OwnField>> & {
     readonly [updates]: Partial<Values<F>>
+    readonly [jsonFields]: JSONFields<F>
   }
 
 /** What `ApplicationModel.fields({ … })` returns for a model to extend. */

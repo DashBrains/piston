@@ -39,6 +39,13 @@ class InvalidLocation extends DurableObject {
   static override readonly location = 'atlantis'
 }
 
+type NoteJSON = {
+  id: number
+  title: string
+  createdAt: Date
+  updatedAt: Date
+}
+
 function calls(): void {
   expectTypeOf<typeof Counter.location>().toEqualTypeOf<'weur'>()
   const counter = Counter.get()
@@ -48,10 +55,14 @@ function calls(): void {
   expectTypeOf(Counter.named('x')).toEqualTypeOf<typeof counter>()
 
   const library = Library.get()
-  expectTypeOf(library.note()).toEqualTypeOf<Promise<Record<string, unknown>>>()
 
-  expectTypeOf(library.notes()).toEqualTypeOf<
-    Promise<Record<string, unknown>[]>
+  expectTypeOf(library.note()).toEqualTypeOf<Promise<NoteJSON>>()
+  expectTypeOf(library.noteArray()).toEqualTypeOf<Promise<NoteJSON[]>>()
+  expectTypeOf(library.notes()).toEqualTypeOf<Promise<NoteJSON[]>>()
+  expectTypeOf(library.findNote(1)).toEqualTypeOf<Promise<NoteJSON>>()
+
+  expectTypeOf(library.nested()).toEqualTypeOf<
+    Promise<{ notes: [NoteJSON]; inner: { note: NoteJSON } }>
   >()
 
   expectTypeOf(library.values()).toEqualTypeOf<

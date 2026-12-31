@@ -21,6 +21,7 @@ test('converts records in arrays and objects only at the RPC boundary', async ()
   })
 
   expect(nested).toEqual({ notes: [direct], inner: { note: direct } })
+  expect(await library.noteArray()).toEqual([direct])
   expect(nested.notes[0]).toBe(nested.inner.note)
   expect(Object.getPrototypeOf(direct)).toBe(Object.prototype)
   expect(direct).not.toHaveProperty('secret')
@@ -50,6 +51,8 @@ test('awaits a real D1 model query before converting each row', async () => {
       updatedAt: new Date(1700000000000),
     },
   ])
+
+  expect(await Library.named('query').findNote(1)).toEqual(notes[0])
 })
 
 test('preserves native RPC results', async () => {

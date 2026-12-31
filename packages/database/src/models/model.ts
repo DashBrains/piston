@@ -29,7 +29,9 @@ import { changesBetween, editsToSave } from './changes.js'
 import {
   type BaseClass,
   type ModelClass,
+  type RecordJSON,
   type Updates,
+  type jsonFields,
   type updates,
 } from './types.js'
 import { type SavedRow, insertRow, updateRow } from './write-row.js'
@@ -59,6 +61,9 @@ export abstract class Model extends Queryable {
 
   /** Exists only for TypeScript. See `Updates`. */
   declare readonly [updates]: unknown
+
+  /** Exists only for TypeScript. See `RecordJSON`. */
+  declare readonly [jsonFields]: unknown
 
   #state: RecordState = { kind: 'new' }
   #running: Promise<unknown> | undefined
@@ -192,7 +197,7 @@ export abstract class Model extends Queryable {
    * Returns the fields and the included associations, so a controller can send
    * JSON.
    */
-  toJSON(): Record<string, unknown> {
+  toJSON(): RecordJSON<this> {
     const record = this as unknown as AnyRow
     const model = this.constructor as AnyModel
     const [id, ...timestamps] = ownFields
@@ -203,7 +208,9 @@ export abstract class Model extends Queryable {
 
     const names = [id, ...visible, ...timestamps, ...loadedNames(model, this)]
 
-    return Object.fromEntries(names.map((name) => [name, record[name]]))
+    return Object.fromEntries(
+      names.map((name) => [name, record[name]]),
+    ) as RecordJSON<this>
   }
 
   /**
