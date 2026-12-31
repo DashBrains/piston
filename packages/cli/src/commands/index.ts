@@ -1,39 +1,40 @@
-import { parseArgs } from 'node:util'
 import {
   applicationPackages,
   databasePackage,
 } from '../application-packages.js'
+import { type Command } from './command.js'
+import { dbMigrate } from './db-migrate.js'
+import { generateMigration } from './generate-migration.js'
 
-type Command = (root: string) => Promise<void>
-
-const usage = `Usage:
-  piston generate migration [name]          Write a migration for what changed in the models
-  piston generate migration <name> --empty  Write a blank migration to fill in
-  piston db migrate                         Apply pending migrations to the local database
-`
+const commands: readonly Command[] = [generateMigration, dbMigrate]
 
 /** Runs one command and returns the exit code. */
 export async function run(args: readonly string[]): Promise<number> {
-  if (args.length === 0 || args.includes('--help')) {
-    process.stdout.write(usage)
+  const command = commands.find(({ name }) => startsWith(args, name))
+
+  const wantsHelp =
+    args.length === 0 || (args.includes('--help') && !command?.ownHelp)
+
+  if (wantsHelp) {
+    process.stdout.write(helpText())
 
     return 0
   }
 
-  const command = readCommand(args)
+  const runCommand = command?.read(args.slice(wordsOf(command.name).length))
 
-  if (command === undefined) {
-    process.stderr.write(usage)
+  if (command === undefined || runCommand === undefined) {
+    process.stderr.write(helpText())
 
     return 2
   }
 
   try {
     const root = process.cwd()
-    requireDatabase(root)
-    await command(root)
 
-    return 0
+    if (command.needsDatabase) requireDatabase(root)
+
+    return (await runCommand(root)) ?? 0
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     process.stderr.write(`${message.trimEnd()}\n`)
@@ -42,48 +43,29 @@ export async function run(args: readonly string[]): Promise<number> {
   }
 }
 
-/** Each command loads its own code, because Vite and Miniflare start slowly. */
-function readCommand(args: readonly string[]): Command | undefined {
-  const [group, action, ...rest] = args
-
-  if (group === 'generate' && action === 'migration') {
-    const options = readMigrationOptions(rest)
-
-    if (options === undefined) return undefined
-
-    return async (root) => {
-      const { generateMigration } = await import('./generate.js')
-      await generateMigration(root, options)
-    }
-  }
-
-  if (group === 'db' && action === 'migrate' && rest.length === 0) {
-    return async (root) => {
-      const { migrate } = await import('./migrate.js')
-      await migrate(root)
-    }
-  }
-
-  return undefined
+function startsWith(args: readonly string[], name: string): boolean {
+  return wordsOf(name).every((word, index) => args[index] === word)
 }
 
-function readMigrationOptions(
-  args: string[],
-): { name: string | undefined; empty: boolean } | undefined {
-  try {
-    const { positionals, values } = parseArgs({
-      args,
-      options: { empty: { type: 'boolean', default: false } },
-      allowPositionals: true,
-    })
+function wordsOf(name: string): string[] {
+  return name.split(' ')
+}
 
-    if (positionals.length > 1) return undefined
+function helpText(): string {
+  const lines = commands.flatMap(({ name, usage }) =>
+    usage.map(
+      ([form, description]) =>
+        [`piston ${name} ${form}`.trimEnd(), description] as const,
+    ),
+  )
 
-    return { name: positionals[0], empty: values.empty }
-  } catch {
-    // parseArgs throws on an unknown option, which the usage text answers.
-    return undefined
-  }
+  const width = Math.max(...lines.map(([form]) => form.length))
+
+  const rows = lines.map(
+    ([form, description]) => `  ${form.padEnd(width)}  ${description}\n`,
+  )
+
+  return `Usage:\n${rows.join('')}`
 }
 
 function requireDatabase(root: string): void {

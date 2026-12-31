@@ -8,7 +8,7 @@ type Selection<Action> =
   | { readonly only: readonly Action[]; readonly except?: never }
   | { readonly except: readonly Action[]; readonly only?: never }
 
-type BeforeHook<C> = {
+export type BeforeHook<C> = {
   // Written as a method, so that TypeScript accepts a subclass's narrower list
   // in place of the one it inherits.
   call(controller: C): Response | void | Promise<Response | void>
@@ -44,6 +44,20 @@ export function beforeHooks(
   return [...inherited, ...matching(own('before'))].filter(
     (hook) => !skipped.has(hook),
   )
+}
+
+/** Runs hooks until one answers. `ran` collects those that did not throw. */
+export async function runHooks(
+  controller: Controller,
+  hooks: readonly BeforeHook<Controller>[],
+  ran?: Set<BeforeHook<Controller>>,
+): Promise<Response | undefined> {
+  for (const hook of hooks) {
+    const response = await hook(controller)
+    ran?.add(hook)
+
+    if (response instanceof Response) return response
+  }
 }
 
 function appliesTo(

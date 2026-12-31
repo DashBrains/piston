@@ -121,17 +121,14 @@ test.each([
   },
 )
 
-test('no matching route returns a JSON 404 for an HTML request', async () => {
+test('no matching route returns a page for an HTML request', async () => {
   const response = await appFor('page').request('/missing', {
     headers: { accept: 'text/html' },
   })
 
   expect(response.status).toBe(404)
-  expect(response.headers.get('content-type')).toBe('application/json')
-
-  expect(await response.json()).toEqual({
-    error: { code: 'route_not_found', message: 'Not found.' },
-  })
+  expect(response.headers.get('content-type')).toContain('text/html')
+  expect(await response.text()).toContain('Not found.')
 })
 
 test('a missing record returns a JSON 404 without its model or ID', async () => {
@@ -148,7 +145,7 @@ test.each([
   [
     'invalidRecord',
     'record_invalid',
-    { passwordHash: ['Too small: expected string to have >=3 characters'] },
+    { passwordHash: ['Must have at least 3 characters'] },
   ],
   ['invalidInput', 'invalid_input', { email: ['Invalid email address'] }],
 ] as const)(

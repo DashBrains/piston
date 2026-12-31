@@ -114,10 +114,10 @@ test('every rule of a field applies', async () => {
   )
 
   expect(errors).toEqual({
-    title: ['Too big: expected string to have <=20 characters'],
-    email: ['Invalid email address'],
-    status: ['Invalid option: expected one of "draft"|"published"'],
-    views: ['Invalid input: expected number, received string'],
+    title: ['Must have at most 20 characters'],
+    email: ['Must be an email address'],
+    status: ['Must be one of: draft, published'],
+    views: ['Must be a number'],
   })
 })
 

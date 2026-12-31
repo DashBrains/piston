@@ -1,9 +1,13 @@
-export function PostsEdit({ post }: { post: Post }) {
+export function PostsEdit({ post, form }: { post: Post; form: Form<Post> }) {
   return (
     <>
       <title>Edit {post.title}</title>
       <h1>Edit post</h1>
-      <PostsForm post={post} />
+      <PostsForm
+        form={form}
+        action={pathTo(PostsController, 'update', post.id)}
+        method="PATCH"
+      />
     </>
   )
 }

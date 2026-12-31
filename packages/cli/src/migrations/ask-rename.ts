@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline/promises'
-import { type RenameQuestion } from '../migrations/renames.js'
+import { type RenameQuestion } from './renames.js'
 
 /** Asks in the terminal whether a removed table or column has a new name. */
 export async function askRename({

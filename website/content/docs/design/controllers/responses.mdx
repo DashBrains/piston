@@ -11,9 +11,10 @@ features:
 <Callout title="Draft">
   Returning data as JSON, `201` for resource `create`, `204` for empty actions,
   `this.render()`, `this.redirect()`, `this.json()`, `hidden()` fields on models
-  and default 404, 422 and 500 JSON error responses are agreed and built.
-  Showing a hidden field on purpose in one action, computed fields, paginated
-  list shapes and file helpers are not designed yet.
+  and default JSON and HTML error responses (404, 409, 422, 500 and custom
+  `ApplicationError` statuses) are agreed and built. Showing a hidden field on
+  purpose in one action, computed fields, paginated list shapes and file helpers
+  are not designed yet.
 </Callout>
 
 ## Return values and status codes
@@ -24,7 +25,7 @@ An action can return plain data, a record, a list, a `Response` or nothing.
 - Returning nothing (`undefined`) sends an empty body with status 204, unless the action set a status on `this.c` (such as `this.c.status(202)`).
 - Returning any other value (including `null`, plain objects, arrays or model records) sends JSON with status 200, or status 201 for a resource `create` action drawn with `r.resources()`, unless the action set a status on `this.c`.
 
-Headers, cookies (`set-cookie`) and a custom `content-type` set on `this.c` by middleware or the action are kept on `render`, `redirect`, `json` and plain return values. A `Response` that you build yourself holds only its own headers.
+Headers, cookies (`set-cookie`) and a custom `content-type` set on `this.c` by middleware or the action are kept on `render`, `redirect`, `json` and plain return values. A `Response` that you build yourself in an action holds only its own headers. One that `rescue` returns also gets those of `this.c`, and its own win.
 
 ## Response helpers
 
@@ -47,17 +48,19 @@ export class Member extends ApplicationModel.fields({
 }) {}
 ```
 
-`hidden()` omits `passwordHash` from `toJSON()` on the record itself and when the record is serialized through an included association. The field still saves, updates, queries and keeps its TypeScript type, and a server-rendered view can still read and print `member.passwordHash`. A copy such as `{ ...member }` leaves it out too. A row that you read through Drizzle directly is not a record, so it holds every column.
+`hidden()` omits `passwordHash` from `toJSON()` on the record itself and when the record is serialized through an included association. Form helpers (`this.form()`) also omit `hidden()` fields' values. The field still saves, updates, queries and keeps its TypeScript type, and a server-rendered view can still read and print `member.passwordHash` directly. A copy such as `{ ...member }` leaves it out too. A row that you read through Drizzle directly is not a record, so it holds every column.
 
 ## Error answers
 
-When no route matches or an action throws, Piston answers with JSON by default (see [Errors](/docs/design/foundations/errors) for the payload shapes).
+When no route matches or an error is thrown, Piston passes the error through `rescue` and answers with JSON or an HTML error page based on the request's `Accept` header (see [Errors](/docs/design/foundations/errors) for payload shapes and `static errorPage`).
 
-- Unmatched routes return 404 with code `route_not_found`.
-- `RecordNotFound` returns 404 with code `record_not_found` and omits the model name and ID.
-- `InvalidInput` and `RecordInvalid` return 422 with codes `invalid_input` and `record_invalid` and a `fields` map.
-- A Hono `HTTPException` keeps its own status, headers and body, and the headers set on `this.c`.
-- Any other error is logged with `console.error` and returns 500 with code `internal_error`.
+- Unmatched routes become `RouteNotFound` and return 404 (`route_not_found`).
+- `RecordNotFound` returns 404 (`record_not_found`) and omits the model name and ID.
+- `RecordHasChildren` returns 409 (`record_has_children`).
+- `InvalidInput` and `RecordInvalid` return 422 (`invalid_input` and `record_invalid`) with a `fields` map in JSON, or render `new` or `edit` again for a browser form submission.
+- `ApplicationError` subclasses return their `static status` (default 422) with the class name in snake case as the JSON code.
+- A Hono `HTTPException` keeps its own status, headers and body for non-browser clients (along with headers set on `this.c`), or renders the error page for a browser unless the exception carries its own `res`.
+- Any other error is logged with `console.error` and returns 500 (`internal_error`).
 
 ## To settle
 

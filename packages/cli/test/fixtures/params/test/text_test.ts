@@ -211,7 +211,7 @@ test('a union takes its first member that accepts the text', async () => {
   expect(await fromText(oneOrMore, 'a', 'b')).toEqual({ field: ['a', 'b'] })
 
   expect(await errorsOf(fromText(z.union([z.int(), z.date()]), 'x'))).toEqual({
-    field: ['Invalid input'],
+    field: ['Is not valid'],
   })
 
   // The check of a member can wait for an answer.

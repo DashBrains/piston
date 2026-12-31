@@ -1,0 +1,107 @@
+import { type core } from 'zod'
+import { defOf, innerType, toBoolean, unwrap } from '../params/index.js'
+
+export function inputType(name: string, schema: core.$ZodType): string {
+  if (isPassword(name)) return 'password'
+
+  const def = defOf(unwrap(schema))
+
+  switch (def.type) {
+    case 'number':
+      return 'number'
+    case 'boolean':
+      return 'checkbox'
+    case 'date':
+      return 'datetime-local'
+    case 'file':
+      return 'file'
+    case 'string':
+      return (
+        formatsOf(schema).find(
+          (format) => format === 'email' || format === 'url',
+        ) ?? 'text'
+      )
+  }
+
+  return 'text'
+}
+
+export function inputStep(schema: core.$ZodType): 'any' | undefined {
+  const def = defOf(unwrap(schema))
+
+  if (def.type === 'date') return 'any'
+  if (def.type !== 'number') return undefined
+
+  return formatsOf(schema).some(isInteger) ? undefined : 'any'
+}
+
+/** Formats such as `email`, which `string().check(z.email())` puts in a pipe. */
+function formatsOf(schema: core.$ZodType): readonly unknown[] {
+  const def = defOf(schema)
+
+  if (def.type === 'pipe') return [def.in, def.out].flatMap(formatsOf)
+
+  const inner = innerType(schema)
+
+  if (inner !== undefined) return formatsOf(inner)
+
+  return [def, ...(def.checks ?? []).map(({ _zod }) => _zod.def)].map((rule) =>
+    'format' in rule ? rule.format : undefined,
+  )
+}
+
+/** Whether a browser sends nothing for it when no option is selected. */
+export function isList(schema: core.$ZodType): boolean {
+  return ['array', 'set', 'tuple'].includes(defOf(unwrap(schema)).type)
+}
+
+function isInteger(format: unknown): boolean {
+  return format === 'safeint' || format === 'int32' || format === 'uint32'
+}
+
+export function isPassword(name: string): boolean {
+  return /password/i.test(name)
+}
+
+export function initialValue(schema: core.$ZodType): unknown {
+  const def = defOf(schema)
+
+  if (def.type === 'default' || def.type === 'prefault') return def.defaultValue
+
+  const inner = innerType(schema)
+
+  return inner === undefined ? undefined : initialValue(inner)
+}
+
+export function fieldText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean')
+    return String(value)
+
+  if (value instanceof Date && Number.isFinite(value.getTime())) {
+    return value.toISOString().slice(0, -1)
+  }
+
+  return ''
+}
+
+export function isChecked(value: unknown): boolean {
+  return toBoolean(value) === true
+}
+
+export function readableName(name: string): string {
+  const words = name
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_.-]+/g, ' ')
+    .toLowerCase()
+
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+export function snakeCase(name: string): string {
+  return name
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+}

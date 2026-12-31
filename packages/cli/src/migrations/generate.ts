@@ -1,6 +1,6 @@
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { migrationsDirectory } from '../migrations/directory.js'
+import { migrationsDirectory } from './directory.js'
 
 interface Options {
   readonly name: string | undefined
@@ -8,7 +8,7 @@ interface Options {
 }
 
 /** Writes a migration, blank or with the SQL for what changed in the models. */
-export async function generateMigration(
+export async function writeChanges(
   root: string,
   { name, empty }: Options,
 ): Promise<void> {
@@ -25,8 +25,8 @@ export async function generateMigration(
   }
 
   const { loadTables } = await import('../database/load-tables.js')
-  const { schemaChanges } = await import('../migrations/schema.js')
-  const { schemaFile } = await import('../migrations/snapshot.js')
+  const { schemaChanges } = await import('./schema.js')
+  const { schemaFile } = await import('./snapshot.js')
   const { askRename } = await import('./ask-rename.js')
   const changes = await schemaChanges(root, await loadTables(root), askRename)
 

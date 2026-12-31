@@ -1,19 +1,19 @@
 ---
 title: Validations
-description: Field rules, Zod checks and database constraint errors on every save.
+description: Field rules, Zod checks, short validation messages and database constraint errors on every save.
 features:
   Throwing RecordInvalid on invalid save: built
   Rules on the model: built
+  Short validation messages: built
   Readable errors for unique fields: built
   Saving without validation: not designed
 ---
 
 <Callout title="Draft">
-  Field rules (`required`, `min`, `max` and `check`), runtime type checks,
-  `RecordInvalid` with per-field errors and constraint errors for `unique()` and
-  `belongsTo()` are agreed and built on D1. Turning `RecordInvalid` into a 422
-  response in controllers is designed and planned. Saving without validation is
-  not designed yet.
+  Field rules (`required`, `min`, `max` and `check`), runtime type checks, short
+  validation messages, `RecordInvalid` with per-field errors, constraint errors
+  for `unique()` and `belongsTo()`, and 422 controller responses are agreed and
+  built on D1. Saving without validation is not designed yet.
 </Callout>
 
 A rule on a model applies to every save of a record, from a controller, a job or the console. A query of your own through `db()` skips it.
@@ -44,6 +44,28 @@ Every save checks the whole record, but only an edited field gets the output of 
 
 If a `check()` transforms an edited value back into the already-saved value, `save()` skips the `UPDATE` query.
 
+## Validation messages
+
+Zod's default messages are written for programmers. Because visitors read validation errors in forms, Piston replaces those defaults with short messages across model saves, `this.params.permit()` and `this.params.parse()`. Piston passes its message map to each parse call rather than calling global `z.config()`, so the application's own Zod checks stay unchanged.
+
+A message written in your own Zod type (such as `z.string().min(3, 'Choose a longer name')`) always wins over Piston's default message. Counts use the singular for `1` (such as `Must have at least 1 item`).
+
+| Failure                                                      | Message                                                                                                                         |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| Left out, `null` or empty text for a number, date or boolean | `Required`                                                                                                                      |
+| Text over its maximum                                        | `Must have at most 120 characters`                                                                                              |
+| Text under its minimum                                       | `Must have at least 8 characters`, or `Required` when the minimum is 1 and the text is empty                                    |
+| Exact length                                                 | `Must have exactly 4 characters`                                                                                                |
+| Number or integer over or under its limit                    | `Must be at most 10`, `Must be at least 1`, or `Must be less than 10`, `Must be more than 0` for exclusive limits               |
+| Date over or under its limit                                 | `Must be on or before 2026-12-31`, `Must be on or after 2026-01-01` (with the time when it is not midnight UTC)                 |
+| List or set size                                             | `Must have at most 3 items` (same forms as text)                                                                                |
+| File size                                                    | `Must be at most 5 MB` (same pattern as limits)                                                                                 |
+| Wrong type                                                   | `Must be a number`, `Must be a whole number`, `Must be a valid date`, `Must be true or false`, `Must be text`, `Must be a list` |
+| Not in an enum or literal                                    | `Must be one of: draft, published`, or `Required` for an empty text                                                             |
+| Email, URL or UUID format                                    | `Must be an email address`, `Must be a URL`, `Must be a valid UUID`, or `Has the wrong format` for other formats                |
+| Not a multiple                                               | `Must be a multiple of 5`                                                                                                       |
+| No union member fits or unknown failure                      | `Is not valid`                                                                                                                  |
+
 ## Errors and database constraints
 
 When any field fails, nothing is written and Piston throws `RecordInvalid`. `error.model` holds the class name, and `error.errors` maps each failing field name to a list of messages in the shape of Zod's `fieldErrors` (`Readonly<Record<string, readonly string[]>>`).
@@ -53,18 +75,17 @@ try {
   await User.create({ name: '', email: 'not-an-email' })
 } catch (error) {
   if (error instanceof RecordInvalid) {
-    // error.errors has a list of messages per field, such as { name: [...], email: [...] }
+    // error.errors has a list of messages per field, such as { name: ['Required'], email: ['Must be an email address'] }
   }
 }
 ```
 
 SQLite enforces `unique()` and `belongsTo()` foreign keys during the write so concurrent requests cannot slip past a pre-check. When a write breaks one of those constraints, Piston turns it into `RecordInvalid` with `'Already taken'` for a duplicate unique field or `'Does not exist'` for a missing parent foreign key. For a missing parent, Piston queries only the written parent IDs after the write fails so valid writes add no extra query.
 
-Controllers do not yet turn `RecordInvalid` into a 422 response (see [Errors](/docs/design/foundations/errors)), and there is no option to skip validation on save.
+Controllers turn `RecordInvalid` into a 422 response for API clients or show the form again for browser submissions (see [Errors](/docs/design/foundations/errors) and [When a form fails](/docs/design/controllers/parameters#when-a-form-fails)). There is no option to skip validation on save.
 
 ## To settle
 
-- How a model rule relates to a controller input schema
 - Whether an application can bypass validation on a save, and how that API works
 
 ## References

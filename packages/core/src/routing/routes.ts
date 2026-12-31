@@ -1,12 +1,12 @@
-import { type Handler, Hono, type MiddlewareHandler } from 'hono'
+import { type Context, type Handler, Hono, type MiddlewareHandler } from 'hono'
 import { csrf } from 'hono/csrf'
 import {
   type ActionName,
-  type Controller,
+  Controller,
   type ControllerClass,
   runAction,
 } from '../controllers/index.js'
-import { answerError, routeNotFound } from '../responses/index.js'
+import { RouteNotFound, runRescue } from '../errors/index.js'
 import { formMethod } from './form-method.js'
 import { type ActionRoute, rememberPaths } from './path-to.js'
 import { parentId, resourceName } from './resource-name.js'
@@ -70,8 +70,6 @@ const blockOtherSites: MiddlewareHandler = (c, next) =>
 /** Draws the application's routes and returns the Hono app that serves them. */
 export function routes(draw: (r: RouteBuilder) => void): Hono {
   const app = new Hono()
-  app.onError(answerError)
-  app.notFound(routeNotFound)
   const actionRoutes: ActionRoute[] = []
 
   app.use(blockOtherSites)
@@ -119,8 +117,11 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
       patch: verb('patch'),
       delete: verb('delete'),
       use(path: string | MiddlewareHandler, ...handlers: MiddlewareHandler[]) {
-        if (typeof path === 'string') app.use(fullPath(path), ...handlers)
-        else app.use(prefix ? `${prefix}/*` : '*', path, ...handlers)
+        if (typeof path === 'string') {
+          app.use(fullPath(path), ...handlers)
+        } else {
+          app.use(prefix ? `${prefix}/*` : '*', path, ...handlers)
+        }
       },
       resources(controller, nested) {
         const name = resourceName(controller.name)
@@ -156,5 +157,34 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
   draw(builder(''))
   rememberPaths(actionRoutes)
 
+  const errorController = applicationController(actionRoutes)
+
+  function rescueApplicationError(
+    error: unknown,
+    c: Context,
+  ): Promise<Response> {
+    return runRescue(c, error, () => new errorController(c))
+  }
+
+  app.onError(rescueApplicationError)
+
+  app.notFound((c) => rescueApplicationError(new RouteNotFound(), c))
+
   return app
+}
+
+function applicationController(
+  routes: readonly ActionRoute[],
+): ControllerClass<Controller> {
+  for (const { controller } of routes) {
+    let ancestor: ControllerClass<Controller> | null = controller
+
+    while (ancestor && ancestor !== Controller) {
+      if (ancestor.name === 'ApplicationController') return ancestor
+
+      ancestor = Object.getPrototypeOf(ancestor)
+    }
+  }
+
+  return Controller
 }

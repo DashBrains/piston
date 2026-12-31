@@ -1,6 +1,14 @@
 /** The values that applications use without an import, by package. */
 export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
-  '@pistonjs/core': ['Controller', 'InvalidInput', 'pathTo', 'routes'],
+  '@pistonjs/core': [
+    'ApplicationError',
+    'ApplicationForm',
+    'Controller',
+    'InvalidInput',
+    'RouteNotFound',
+    'pathTo',
+    'routes',
+  ],
   '@pistonjs/database': [
     'Model',
     'RecordHasChildren',
@@ -29,6 +37,7 @@ const typesByPackage: Readonly<
 > = {
   '@pistonjs/core': {
     Before: { parameters: '<C extends Controller = never>', arguments: '<C>' },
+    Form: { parameters: '<Subject>', arguments: '<Subject>' },
   },
   '@pistonjs/database': {
     Query: { parameters: '<M, Row = M>', arguments: '<M, Row>' },

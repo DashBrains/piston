@@ -1,19 +1,21 @@
 import { type Context } from 'hono'
 import { routePath } from 'hono/route'
 import { type ZodError, type ZodObject, type output } from 'zod'
+import {
+  type ApplicationForm,
+  type FormConstructor,
+  type Submission,
+  type Submissions,
+} from '../forms/index.js'
 import { convertField } from './convert.js'
 import { InvalidInput } from './invalid-input.js'
-import { readInput } from './read-input.js'
-
-/**
- * What `permit()` needs from a model class or a record. The class answers with
- * the rules of a new record, and a record with those of a change to it. The name
- * is a text, because this package and the one with the models do not import each
- * other and so cannot share a symbol.
- */
-interface HasInputRules {
-  '~input'(fields: readonly string[]): ZodObject
-}
+import { validationMessage } from './messages.js'
+import {
+  type HasInputRules,
+  type ModelConstructor,
+  type ModelInput,
+} from './model-input.js'
+import { type Input, readInput } from './read-input.js'
 
 /** Exists only for TypeScript. See `UncheckedInput`. */
 declare const unchecked: unique symbol
@@ -34,6 +36,9 @@ interface CheckedInput {
    * over the body, and the body over the query. Throws `InvalidInput`.
    */
   parse<Schema extends ZodObject>(schema: Schema): Promise<output<Schema>>
+  parse<Form extends ApplicationForm>(
+    form: FormConstructor<Form>,
+  ): Promise<Form>
 
   /**
    * Returns the named fields, checked by the rules of a model. For a class they
@@ -60,11 +65,19 @@ interface CheckedInput {
  */
 export type Params = CheckedInput & Readonly<Record<string, string>>
 
-export function paramsOf(c: Context): Params {
+export function paramsOf(c: Context, submissions?: Submissions): Params {
   const checked = {
-    parse: (schema: ZodObject) => parse(c, schema),
-    permit: (model: HasInputRules, ...fields: string[]) =>
-      parse(c, model['~input'](fields)),
+    parse: async (schema: ZodObject | FormConstructor) => {
+      if (typeof schema !== 'function') return parse(c, schema)
+
+      const shape = schema['~schema']
+      const submission = submissions?.start(schema, Object.keys(shape.shape))
+      const values = await parse(c, shape, submission)
+
+      return new schema(values as never)
+    },
+    permit: (model: ModelConstructor | ModelInput, ...fields: string[]) =>
+      parse(c, model['~input'](fields), submissions?.start(model, fields)),
     raw: async () => {
       const input = await readInput(c)
 
@@ -82,8 +95,25 @@ export function paramsOf(c: Context): Params {
   }) as unknown as Params
 }
 
-async function parse(c: Context, schema: ZodObject): Promise<object> {
-  const input = await readInput(c)
+async function parse(
+  c: Context,
+  schema: ZodObject,
+  submission?: Submission,
+): Promise<object> {
+  try {
+    const input = await readInput(c)
+
+    if (submission) submission.input = input
+
+    return await check(schema, input)
+  } catch (error) {
+    if (error instanceof InvalidInput) submission?.add(error)
+
+    throw error
+  }
+}
+
+async function check(schema: ZodObject, input: Input): Promise<object> {
   // Without a prototype, a field named constructor is absent when not sent.
   const values: Record<string, unknown> = Object.create(null)
 
@@ -97,7 +127,9 @@ async function parse(c: Context, schema: ZodObject): Promise<object> {
     if (value !== undefined) values[name] = value
   }
 
-  const result = await schema.safeParseAsync(values)
+  const result = await schema.safeParseAsync(values, {
+    error: validationMessage,
+  })
 
   if (!result.success) throw new InvalidInput(messagesByField(result.error))
 

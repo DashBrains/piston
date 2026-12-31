@@ -1,8 +1,8 @@
 import path from 'node:path'
 import { openDatabase } from '../database/open-database.js'
 import { databaseWorkerConfig } from '../database/worker-config.js'
-import { applyMigrations } from '../migrations/apply.js'
-import { readMigrations } from '../migrations/read.js'
+import { applyMigrations } from './apply.js'
+import { readMigrations } from './read.js'
 
 /** Applies the pending migrations to the local database. */
 export async function migrate(root: string): Promise<void> {

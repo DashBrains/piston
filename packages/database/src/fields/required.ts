@@ -6,8 +6,15 @@ export const required = 'Required'
  * an empty text for a number or a date that the visitor left out.
  */
 export const requiredMessage = {
-  error: ({ input }: { readonly input?: unknown }): string | undefined =>
-    input === undefined || input === null || input === ''
+  error: ({
+    code,
+    input,
+  }: {
+    readonly code?: string
+    readonly input?: unknown
+  }): string | undefined =>
+    code === 'invalid_type' &&
+    (input === undefined || input === null || input === '')
       ? required
       : undefined,
 }

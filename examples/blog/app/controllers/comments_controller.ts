@@ -6,4 +6,19 @@ export class CommentsController extends ApplicationController {
 
     return this.redirect(pathTo(PostsController, 'show', post.id))
   }
+
+  /** The form is on the page of the post, so an invalid comment shows that page. */
+  override async rescue(error: unknown) {
+    if (!this.wantsHtml || !(error instanceof InvalidInput)) {
+      return super.rescue(error)
+    }
+
+    const post = await Post.include('comments').find(this.params.postId)
+
+    return this.render(
+      PostsShow,
+      { post, comments: post.comments, form: this.form(Comment) },
+      { status: 422 },
+    )
+  }
 }

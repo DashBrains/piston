@@ -3,6 +3,16 @@ import {
   type ContentfulStatusCode,
   type RedirectStatusCode,
 } from 'hono/utils/http-status'
+import { type ErrorPage, answerError } from '../errors/index.js'
+import {
+  type Form,
+  type FormSubject,
+  FormBuilder,
+  Submissions,
+  readFields,
+  snakeCase,
+  subjectKey,
+} from '../forms/index.js'
 import { type Params, paramsOf } from '../params/index.js'
 import {
   type Layout,
@@ -10,19 +20,28 @@ import {
   type View,
   json,
   render,
+  wantsHtml,
 } from '../responses/index.js'
 import { type Before } from './before.js'
 
 type ControllerContext = Context<{ Bindings: Cloudflare.Env }>
 
+export const submissions = Symbol('submissions')
+export const showForm = Symbol('showForm')
+
 /** Answers HTTP requests. Each public method without arguments is an action. */
-export abstract class Controller {
+export class Controller {
   declare static before?: Before
   declare static skipBefore?: Before
   static layout: Layout | null = null
+  static errorPage: ErrorPage | null = null
 
   /** The Hono context of the current request. */
   readonly c: ControllerContext
+  readonly [submissions] = new Submissions();
+  /** Shows the page of a failed form again, or returns nothing without one. */
+  declare [showForm]?: (error: unknown) => Promise<Response | undefined>
+  readonly #formNames = new Set<string>()
 
   constructor(c: ControllerContext) {
     this.c = c
@@ -30,7 +49,44 @@ export abstract class Controller {
 
   /** The input of the request. Its types come from what checks it. */
   get params(): Params {
-    return paramsOf(this.c)
+    return paramsOf(this.c, this[submissions])
+  }
+
+  /** Whether a browser asks for a page. Other clients get JSON errors. */
+  get wantsHtml(): boolean {
+    return wantsHtml(this.c)
+  }
+
+  /**
+   * Describes a form for a view, with what this request typed and its errors. An
+   * action that catches an error passes it here. The form shows `InvalidInput`
+   * and `RecordInvalid`, and any other error is thrown again.
+   */
+  form<Subject extends FormSubject>(
+    subject: Subject,
+    error?: unknown,
+  ): Form<
+    Subject extends abstract new (values: never) => infer Instance
+      ? Instance
+      : Subject
+  > {
+    const key = subjectKey(subject)
+    const name = snakeCase(key.type.name)
+    let prefix = name
+
+    for (let copy = 2; this.#formNames.has(prefix); copy++) {
+      prefix = `${name}_${copy}`
+    }
+
+    this.#formNames.add(prefix)
+
+    if (error !== undefined) this[submissions].attachError(subject, error)
+
+    const submission = this[submissions].forSubject(subject)
+
+    if (submission !== undefined) submission.shown = true
+
+    return new FormBuilder(readFields(subject, key), prefix, submission)
   }
 
   render<P extends object = Record<string, never>>(
@@ -68,6 +124,21 @@ export abstract class Controller {
 
   json(data: unknown, status?: ContentfulStatusCode): Response {
     return json(this.c, data, status)
+  }
+
+  /**
+   * Answers a request's error. Override it in
+   * `ApplicationController` and return `super.rescue(error)` for the rest.
+   */
+  rescue(error: unknown): Response | Promise<Response> {
+    return this.#answer(error)
+  }
+
+  async #answer(error: unknown): Promise<Response> {
+    const { errorPage, layout } = this.constructor as typeof Controller
+    const form = await this[showForm]?.(error)
+
+    return form ?? answerError(error, this.c, { errorPage, layout })
   }
 }
 

@@ -1,18 +1,19 @@
 ---
 title: Views
-description: HTML pages rendered on the server with Hono JSX and layouts.
+description: HTML pages and form helpers rendered on the server with Hono JSX and layouts.
 features:
   Pages with Hono JSX: built
   Layouts and partials: built
-  Form helpers: not designed
+  Form helpers: built
   Notices after a redirect: not designed
 ---
 
 <Callout title="Draft">
   Server-rendered Hono JSX views, autoloaded components under `app/views/`,
-  `this.render()` with checked props and status, and controller layouts via
-  `static layout` are agreed and built in `@pistonjs/core` and `@pistonjs/cli`.
-  Form helpers, redirect notices and mailer views are not designed yet.
+  `this.render()` with checked props and status, controller layouts via `static
+  layout` and form helpers via `this.form()` are agreed and built in
+  `@pistonjs/core` and `@pistonjs/cli`. Redirect notices and mailer views are
+  not designed yet.
 </Callout>
 
 An action renders a page with Hono JSX through `this.render()`. Views run on the server only, and Piston has no layer for code that runs in the browser.
@@ -49,6 +50,7 @@ Views live as `.tsx` files in `app/views/`. Folders and file names must use snak
 | `app/views/application_layout.tsx` | `ApplicationLayout`       |
 | `app/views/plain.tsx`              | `Plain`                   |
 | `app/views/posts/index.tsx`        | `PostsIndex`              |
+| `app/views/posts/card.tsx`         | `PostsCard`               |
 | `app/views/posts/form.tsx`         | `PostsForm`               |
 
 Each view file must export a named function or constant with that exact name, not a default export. Two files that produce the same name (such as `app/views/posts/form.tsx` and `app/views/posts_form.tsx`) fail the build.
@@ -59,14 +61,14 @@ export function PostsIndex({ posts }: { posts: Post[] }) {
     <>
       <title>Posts</title>
       {posts.map((post) => (
-        <PostsForm key={post.id} post={post} />
+        <PostsCard key={post.id} post={post} />
       ))}
     </>
   )
 }
 ```
 
-Because Piston autoloads every view, controllers can pass `PostsIndex` to `this.render()` and views can compose partials such as `<PostsForm post={post} />` without imports.
+Because Piston autoloads every view, controllers can pass `PostsIndex` to `this.render()` and views can compose partials such as `<PostsCard post={post} />` without imports.
 
 ## TypeScript configuration
 
@@ -122,9 +124,122 @@ export class PlainController extends ApplicationController {
 }
 ```
 
+## Form helpers
+
+Call `this.form(subject)` in a controller to build form helpers for a view. The call is synchronous, and `subject` can be a model class (`this.form(Post)` for a new record), a record (`this.form(post)` for editing), an `ApplicationForm` class (`this.form(LoginForm)`) or an instance of a form class.
+
+Type a view's prop with the autoloaded `Form` type, such as `Form<Post>` or `Form<LoginForm>`. One view such as `PostsForm` accepts both `this.form(Post)` and `this.form(post)`. TypeScript checks every field name, so a misspelled or unknown field fails to compile.
+
+```tsx
+<label {...form.label('title')}>Title</label>
+<input {...form.input('title')} />
+<p {...form.error('title')} />
+<textarea {...form.textarea('body')} rows={10} />
+<select {...form.select('status')}>
+  <option {...form.option('status', 'draft')}>Draft</option>
+</select>
+```
+
+| Method                | Returns                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `label(name)`         | `{ htmlFor }` matching the field's `id`                                                                                   |
+| `input(name)`         | `id`, `name`, `type`, `value` or `checked`, `required`, and for a field with errors `aria-invalid` and `aria-describedby` |
+| `textarea(name)`      | The same as `input(name)` without `type`, with the text as `children`                                                     |
+| `select(name)`        | The same as `input(name)` without a value                                                                                 |
+| `option(name, value)` | `{ value, selected }`, including for list fields                                                                          |
+| `value(name)`         | The text that the field shows, for custom markup                                                                          |
+| `errors(name)`        | The error messages of one field, or of `'base'` for the input as a whole                                                  |
+| `errors()`            | Every error message, each with the readable name of its field (such as `Published at: Must be a valid date`)              |
+| `error(name)`         | Attributes for one element: the `id` that `aria-describedby` names, the messages as `children`, and `hidden` when empty   |
+
+### IDs, input types and special fields
+
+- **IDs**: Every field ID starts with the model or form class name in snake case, such as `post_title` or `comment_body`, so two forms on one page do not collide. A second form for the same class starts with `post_2`.
+- **Input types**: `type` follows the Zod type of the field: `email`, `url`, `number` (with `step="any"` for numbers that allow decimals), `datetime-local` for dates (UTC, `step="any"`, value formatted without the trailing `Z`), `checkbox` for booleans, `file` for files and `text` for everything else.
+- **Required fields**: `required` follows the rules of a new record or the form's schema, including when editing an existing record. Checkboxes never set `required`.
+- **Checkboxes**: A checkbox gets `value="true"` and `checked`. Browsers send nothing for an unticked checkbox, so place a hidden input with value `"0"` before it. Without it, unticking changes nothing in an edit form, and a new record gets the field's default (single-value fields keep the last value; see [Text from HTML forms](/docs/design/controllers/parameters#text-from-html-forms)). When a submitted form leaves a checkbox out, `this.form()` shows it unticked.
+
+```tsx
+<input type="hidden" name="published" value="0" />
+<input {...form.input('published')} />
+<label {...form.label('published')}>Published</label>
+```
+
+- **Passwords and hidden fields**: A password never returns to the page. Any field with `password` in its name (in any case) gets `type="password"` and no value from `input()`, `value()` or `textarea()`. A model field marked `.hidden()` also returns no value from these helpers. Its input is therefore blank in an edit form, and a blank input saved as sent clears a field that may be empty. Leave such a field out of the edit form, or give it a form of its own.
+- **Textareas**: `textarea()` keeps a leading empty line, which HTML drops after the opening tag.
+- **Values and errors**: Without a submission in the current request, `this.form()` shows the record's values or the defaults of a new record or form. After a failed `params.permit()` or `params.parse(FormClass)` for the same subject (the same class for a new record or form class, or the same class and `id` for a record), `this.form()` shows the submitted values and the validation errors. A field left out of the submission falls back to the record's value.
+
+### Complete form example
+
+A controller pairs `new` and `create` with a view that accepts `Form<Post>`.
+
+```ts title="app/controllers/posts_controller.ts"
+export class PostsController extends ApplicationController {
+  new() {
+    return this.render(PostsNew, { form: this.form(Post) })
+  }
+
+  async create() {
+    const input = await this.params.permit(Post, 'title', 'body', 'published')
+    const post = await Post.create(input)
+
+    return this.redirect(pathTo(PostsController, 'show', post.id))
+  }
+}
+```
+
+```tsx title="app/views/posts/new.tsx"
+export function PostsNew({ form }: { form: Form<Post> }) {
+  return (
+    <>
+      <title>New post</title>
+      <h1>New post</h1>
+      <PostsForm form={form} action={pathTo(PostsController, 'create')} />
+    </>
+  )
+}
+```
+
+```tsx title="app/views/posts/form.tsx"
+export function PostsForm({
+  form,
+  action,
+  method,
+}: {
+  form: Form<Post>
+  action: string
+  method?: 'PATCH'
+}) {
+  return (
+    <form action={action} method="post">
+      {method && <input type="hidden" name="_method" value={method} />}
+      <div>
+        <label {...form.label('title')}>Title</label>
+        <input {...form.input('title')} />
+        <p {...form.error('title')} />
+      </div>
+      <div>
+        <label {...form.label('body')}>Body</label>
+        <textarea {...form.textarea('body')} rows={10} />
+        <p {...form.error('body')} />
+      </div>
+      <div>
+        <input type="hidden" name="published" value="0" />
+        <input {...form.input('published')} />
+        <label {...form.label('published')}>Published</label>
+      </div>
+      <button type="submit">Save post</button>
+    </form>
+  )
+}
+```
+
+When a visitor submits this form from a browser with an empty title and `Hello world` in the body, `this.params.permit()` throws `InvalidInput`. The default `Controller.rescue` catches it, runs `new()` on the same controller and returns `PostsNew` with status 422. The visitor sees the form again with `Hello world` still in the body textarea, the title input marked with `aria-invalid` and linked via `aria-describedby` to its error element, and `Required` shown beneath the title input while the body's error element remains `hidden`.
+
+If `Post.create()` throws `RecordInvalid` later (for example `Already taken` on a unique column), the same flow returns `PostsNew` with status 422 and displays that message beside the field. A JSON client posting the same invalid input receives the 422 JSON error payload instead. See [When a form fails](/docs/design/controllers/parameters#when-a-form-fails) for the full rules and for a form on a page without a `new` action.
+
 ## To settle
 
-- How a view renders a form and reads the errors that [invalid input](/docs/design/controllers/parameters#invalid-input) gives it
 - How a redirect carries a notice such as "Post created"
 - How mailers use the same components
 

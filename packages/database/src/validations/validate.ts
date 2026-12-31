@@ -1,6 +1,7 @@
 import { getTableColumns } from 'drizzle-orm'
 import { type SQLiteTable } from 'drizzle-orm/sqlite-core'
 import { type FieldSet, required } from '../fields/index.js'
+import { validationMessage } from './messages.js'
 import { RecordInvalid } from './record-invalid.js'
 
 export interface Validated {
@@ -33,7 +34,9 @@ export async function validate(
       continue
     }
 
-    const result = await definition.toZod().safeParseAsync(value)
+    const result = await definition
+      .toZod()
+      .safeParseAsync(value, { error: validationMessage })
 
     if (result.success) valid[field] = result.data
     else errors[field] = result.error.issues.map(({ message }) => message)

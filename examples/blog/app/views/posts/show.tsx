@@ -1,9 +1,11 @@
 export function PostsShow({
   post,
   comments,
+  form,
 }: {
   post: Post
   comments: readonly Comment[]
+  form: Form<Comment>
 }) {
   return (
     <>
@@ -34,10 +36,11 @@ export function PostsShow({
           action={pathTo(CommentsController, 'create', post.id)}
           method="post"
         >
-          <p>
-            <label htmlFor="comment-body">Comment</label>
-            <textarea id="comment-body" name="body" rows={4} required />
-          </p>
+          <div>
+            <label {...form.label('body')}>Comment</label>
+            <textarea {...form.textarea('body')} rows={4} />
+            <p {...form.error('body')} />
+          </div>
           <button type="submit">Add comment</button>
         </form>
       </section>

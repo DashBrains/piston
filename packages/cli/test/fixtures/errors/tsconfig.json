@@ -1,0 +1,8 @@
+{
+  "extends": "../../../../../examples/blog/tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "hono/jsx"
+  },
+  "include": ["app", "config", "test", ".piston/**/*"]
+}
