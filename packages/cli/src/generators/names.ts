@@ -12,7 +12,7 @@ export interface GeneratorName {
   readonly path: string
 }
 
-type Kind = 'model' | 'form' | 'error' | 'controller' | 'job'
+type Kind = 'model' | 'form' | 'error' | 'controller' | 'job' | 'object'
 
 export function modelName(input: string, forcePlural = false): GeneratorName {
   const name = generatorName(input, 'model', forcePlural)
@@ -48,6 +48,7 @@ export function generatorName(
     controller: () => normalized.replace(/_controller$/, ''),
     job: () => normalized.replace(/_jobs?$/, ''),
     error: () => normalized,
+    object: () => normalized,
   }[kind]()
 
   const file =
@@ -69,7 +70,8 @@ export function generatorName(
   if (
     className === 'ApplicationModel' ||
     className === 'ApplicationController' ||
-    className === 'ApplicationJob'
+    className === 'ApplicationJob' ||
+    className === 'ApplicationObject'
   ) {
     throw new Error(`${input}: Piston uses ${className} as a base class.`)
   }

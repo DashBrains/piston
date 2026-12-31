@@ -23,8 +23,10 @@ features:
   tableName`, `Post.table`, `db()`, `db/migrate/`, `db/schema.json` and jobs on
   Cloudflare Queues (`@pistonjs/jobs`, `Job`, `ApplicationJob.args()`, `later`,
   `laterIn`, `laterAll`, `now`, `static retries`, automatic `JOBS` and
-  `FAILED_JOBS` bindings and `schedule`) work in the repository and have no
-  release yet. Everything else on this page is planned.
+  `FAILED_JOBS` bindings and `schedule`) and Durable Objects
+  (`@pistonjs/objects`, `DurableObject`, `get`, `named`, `cached`, `static
+  readonly location` and automatic SQLite class exports) work in the repository
+  and have no release yet. Everything else on this page is planned.
 </Callout>
 
 Every class works with only its name and its body. You add an option only when an application needs a different value.
@@ -59,26 +61,26 @@ db/
   migrate/
   schema.json
   objects/store/
-  objects.json
 test/
   controllers/posts_controller_test.ts
   factories/post_factory.ts
   models/post_test.ts
+  objects/live_scores_test.ts
 ```
 
-`app/controllers/`, `app/models/`, `app/jobs/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `config/schedule.ts`, `db/migrate/` and `db/schema.json` are built. Objects, channels, services and `db/objects/` are planned.
+`app/controllers/`, `app/models/`, `app/jobs/`, `app/objects/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `config/schedule.ts`, `db/migrate/` and `db/schema.json` are built. Channels, services and `db/objects/` are planned.
 
 For `.ts` files outside `app/views/`, the file name is the class name in snake case, so `posts_controller.ts` holds `PostsController`. Subfolders only group those files and are not part of the class name.
 
 For `.tsx` files inside `app/views/`, both the folder names under `app/views/` and the file name must use snake case, and Piston joins them in PascalCase to form the view component name. For example, `app/views/application_layout.tsx` exports `ApplicationLayout`, `app/views/posts/index.tsx` exports `PostsIndex`, and `app/views/posts/form.tsx` exports `PostsForm`. Each view file must use a named export matching that component name, not a default export. The build fails when the file path and export name do not match.
 
-A new application gets a base class for each folder, such as `ApplicationController`, `ApplicationModel` and `ApplicationJob`. Put behavior there when every class of that kind needs it.
+A new application gets a base class for each folder, such as `ApplicationController`, `ApplicationModel`, `ApplicationJob` and `ApplicationObject`. Put behavior there when every class of that kind needs it.
 
 Piston works out the default Worker configuration from these files and installed packages. Add [application settings and bindings](/docs/design/foundations/configuration) in an optional `cloudflare.config.ts` at the application root.
 
 ## Packages
 
-Piston is split into packages that share one version number. `@pistonjs/core`, `@pistonjs/database`, `@pistonjs/jobs` and `@pistonjs/cli` exist in the repository today. The other packages and `piston add` are planned.
+Piston is split into packages that share one version number. `@pistonjs/core`, `@pistonjs/database`, `@pistonjs/jobs`, `@pistonjs/objects` and `@pistonjs/cli` exist in the repository today. The other packages and `piston add` are planned.
 
 | Package                 | What it holds                                           | In a new application |
 | ----------------------- | ------------------------------------------------------- | -------------------- |
@@ -102,6 +104,7 @@ Application code uses its own classes, its views in `app/views/` and Piston's na
 | `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                   | `Before`, `Form`   |
 | `@pistonjs/database` | `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates` |
 | `@pistonjs/jobs`     | `Job`, `enqueueJob`, `schedule`                                                                                                                            | `JobFailure`       |
+| `@pistonjs/objects`  | `DurableObject`                                                                                                                                            |                    |
 
 Piston also writes `.piston/names.ts`, which lists the names for the editor and `tsc`. Git ignores the `.piston` folder, and running, building or testing the application writes it again. `piston types` writes it without starting anything, and also writes `test/.piston/names.ts` for the tests. The list holds no column or argument types, because TypeScript works those out from the classes and views.
 
@@ -128,13 +131,13 @@ The same applies to code in another file that runs at that moment, such as the c
 
 ## Defaults
 
-In the table below, the model defaults on D1 (`static tableName`, `posts`, `id`, `created_at` and `updated_at`), job defaults on the shared queue (`static retries`, five retries, growing waits and `FAILED_JOBS`), JSON controller responses, turning errors into JSON or HTML responses (404, 409, 422, 500 and custom `ApplicationError` statuses) and showing failed browser forms again are built. Postgres, named queues, failed-job tables and Durable Objects are planned.
+In the table below, the model defaults on D1 (`static tableName`, `posts`, `id`, `created_at` and `updated_at`), job defaults on the shared queue (`static retries`, five retries, growing waits and `FAILED_JOBS`), Durable Object defaults (`extends ApplicationObject`, SQLite storage, automatic class export and `static readonly location`), JSON controller responses, turning errors into JSON or HTML responses (404, 409, 422, 500 and custom `ApplicationError` statuses) and showing failed browser forms again are built. Postgres, named queues and the object registry are planned.
 
 | You write                                           | Piston assumes                                                                               | Change it with                                             |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `class Post extends ApplicationModel.fields({ … })` | A `posts` table in D1, plus `id`, `created_at` and `updated_at` columns                      | `static tableName`, or a Hyperdrive ID for Postgres        |
 | `class FetchFeedJob extends ApplicationJob`         | The shared jobs queue, five retries, growing delays and `FAILED_JOBS` after the last failure | `static retries` (`static queue` is planned)               |
-| `extends ApplicationObject`                         | SQLite storage near the first caller, a binding and a class export                           | `static location`                                          |
+| `extends ApplicationObject`                         | SQLite storage near the first caller and a class export in `exports`, with no binding        | `static readonly location`                                 |
 | `Store.create()`                                    | An entry in the registry, so `Store.find` and `Store.all` reach the object                   | `static lookup` adds a unique key                          |
 | `extends ApplicationController`                     | JSON responses, status-mapped JSON or HTML error answers and form re-rendering               | `this.render()`, `this.redirect()`, `rescue` or `Response` |
 
@@ -144,7 +147,7 @@ A class names its data in the call that it extends, as in `ApplicationModel.fiel
 
 ## Bindings without passing `env`
 
-`Post.find(1)` and `FetchFeedJob.later({ feedId: 1 })` take no `env` argument. `@pistonjs/database` reads `DB` and `@pistonjs/jobs` reads `JOBS` from `env` exported by `cloudflare:workers`, which is built. Opening a context per request, message, cron run and object call in `AsyncLocalStorage` (through the [`nodejs_compat` or `nodejs_als` flag](https://developers.cloudflare.com/workers/runtime-apis/nodejs/asynclocalstorage/)) for other bindings and request state is planned.
+`Post.find(1)`, `FetchFeedJob.later({ feedId: 1 })` and `LiveScores.get().today()` take no `env` argument. `@pistonjs/database` reads `DB` and `@pistonjs/jobs` reads `JOBS` from `env` exported by `cloudflare:workers`, and `@pistonjs/objects` reads Durable Object namespaces from `exports` in `cloudflare:workers`. All three are built. Opening a context per request, message, cron run and object call in `AsyncLocalStorage` (through the [`nodejs_compat` or `nodejs_als` flag](https://developers.cloudflare.com/workers/runtime-apis/nodejs/asynclocalstorage/)) for other bindings and request state is planned.
 
 ## Dropping down
 

@@ -5,23 +5,18 @@ interface ErrorClass {
 
 let errorClasses = new Map<string, ErrorClass>()
 
-/** Supplies the local prototypes of errors that may cross object RPC. */
-export function registerObjectErrors(classes: readonly ErrorClass[]): void {
-  const registered = new Map<string, ErrorClass>()
+/** Takes modules and finds the error classes that they export. */
+export function registerObjectErrors(...modules: readonly object[]): void {
+  errorClasses = new Map(
+    modules
+      .flatMap((module): unknown[] => Object.values(module))
+      .filter(isErrorClass)
+      .map((error) => [error.name, error]),
+  )
+}
 
-  for (const error of classes) {
-    const previous = registered.get(error.name)
-
-    if (previous !== undefined && previous !== error) {
-      throw new Error(
-        `Two object RPC error classes are named ${error.name}. Give each error a distinct class name.`,
-      )
-    }
-
-    registered.set(error.name, error)
-  }
-
-  errorClasses = registered
+function isErrorClass(value: unknown): value is ErrorClass {
+  return typeof value === 'function' && value.prototype instanceof Error
 }
 
 export function restoreObjectError(error: unknown): unknown {

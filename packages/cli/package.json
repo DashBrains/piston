@@ -41,7 +41,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run && pnpm test:types",
-    "test:types": "tsc --noEmit -p test/fixtures/app && tsc --noEmit -p test/fixtures/errors && tsc --noEmit -p test/fixtures/jobs && tsc --noEmit -p test/fixtures/forms && tsc --noEmit -p test/fixtures/models && tsc --noEmit -p test/fixtures/params && tsc --noEmit -p test/fixtures/routing && tsc --noEmit -p test/fixtures/testing && tsc --noEmit -p test/fixtures/views",
+    "test:types": "tsc --noEmit -p test/fixtures/app && tsc --noEmit -p test/fixtures/errors && tsc --noEmit -p test/fixtures/jobs && tsc --noEmit -p test/fixtures/objects && tsc --noEmit -p test/fixtures/forms && tsc --noEmit -p test/fixtures/models && tsc --noEmit -p test/fixtures/params && tsc --noEmit -p test/fixtures/routing && tsc --noEmit -p test/fixtures/testing && tsc --noEmit -p test/fixtures/views",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -63,6 +63,7 @@
     "@pistonjs/core": "workspace:*",
     "@pistonjs/database": "workspace:*",
     "@pistonjs/jobs": "workspace:*",
+    "@pistonjs/objects": "workspace:*",
     "@types/node": "26.6.12",
     "drizzle-orm": "0.45.4",
     "hono": "5.0.5",

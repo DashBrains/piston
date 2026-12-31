@@ -1,0 +1,86 @@
+interface ObjectType<T extends object = object> {
+  readonly name: string
+  readonly prototype: T
+  get(): object
+  named(name: string): object
+}
+
+type ObjectState<C> = C extends new (
+  ctx: infer State,
+  ...args: never[]
+) => unknown
+  ? State
+  : unknown
+
+type ObjectEnv<C> = C extends new (
+  ctx: never,
+  env: infer Env,
+  ...args: never[]
+) => unknown
+  ? Env
+  : unknown
+
+type InObject<C extends ObjectType> = C['prototype'] & {
+  readonly ctx: ObjectState<C>
+  readonly env: ObjectEnv<C>
+}
+
+export interface ObjectRunner {
+  readonly runInDurableObject: <Result>(
+    stub: unknown,
+    callback: (instance: object) => Result | Promise<Result>,
+  ) => Promise<Result>
+  readonly durableObjectStub: (object: ObjectType, name?: string) => unknown
+  readonly objectInstance: <T extends object>(
+    object: ObjectType<T>,
+    entrypoint: object,
+  ) => T
+}
+
+let runner: ObjectRunner | undefined
+
+/** Connects `runInObject` to the test Worker's Durable Objects runtime. */
+export function setObjectRunner(next: ObjectRunner): void {
+  runner = next
+}
+
+/** Runs a test callback inside the shared Durable Object for `object`. */
+export function runInObject<C extends ObjectType, Result>(
+  object: C,
+  callback: (instance: InObject<C>) => Result | Promise<Result>,
+): Promise<Result>
+/** Runs a test callback inside the named Durable Object for `object`. */
+export function runInObject<C extends ObjectType, Result>(
+  object: C,
+  name: string,
+  callback: (instance: InObject<C>) => Result | Promise<Result>,
+): Promise<Result>
+
+export async function runInObject<C extends ObjectType, Result>(
+  object: C,
+  nameOrCallback:
+    string | ((instance: InObject<C>) => Result | Promise<Result>),
+  maybeCallback?: (instance: InObject<C>) => Result | Promise<Result>,
+): Promise<Result> {
+  if (runner === undefined) {
+    throw new Error(
+      'runInObject() requires pistonTest() and an application that depends on @pistonjs/objects.',
+    )
+  }
+
+  const name = typeof nameOrCallback === 'string' ? nameOrCallback : undefined
+
+  const callback =
+    typeof nameOrCallback === 'function' ? nameOrCallback : maybeCallback
+
+  if (callback === undefined) {
+    throw new TypeError('runInObject() needs a callback.')
+  }
+
+  const active = runner
+  const stub = active.durableObjectStub(object, name)
+
+  return active.runInDurableObject(stub, (entrypoint) =>
+    callback(active.objectInstance(object, entrypoint) as InObject<C>),
+  )
+}

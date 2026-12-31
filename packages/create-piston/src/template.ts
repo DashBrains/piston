@@ -32,6 +32,7 @@ export function renderFiles(options: TemplateOptions): readonly TemplateFile[] {
     { path: 'app/controllers/home_controller.ts', content: homeControllerTs },
     { path: 'app/jobs/application_job.ts', content: applicationJobTs },
     { path: 'app/models/application_model.ts', content: applicationModelTs },
+    { path: 'app/objects/application_object.ts', content: applicationObjectTs },
     {
       path: 'app/views/application_layout.tsx',
       content: applicationLayoutTsx,
@@ -75,6 +76,7 @@ function renderPackageJson(options: TemplateOptions): string {
     '@pistonjs/core': piston.core,
     '@pistonjs/database': piston.database,
     '@pistonjs/jobs': piston.jobs,
+    '@pistonjs/objects': piston.objects,
     'drizzle-orm': peers['drizzle-orm'],
     hono: peers.hono,
     zod: peers.zod,
@@ -206,6 +208,9 @@ const applicationJobTs = `export class ApplicationJob extends Job {}
 `
 
 const applicationModelTs = `export abstract class ApplicationModel extends Model {}
+`
+
+const applicationObjectTs = `export class ApplicationObject extends DurableObject {}
 `
 
 const applicationLayoutTsx = `import { type Child } from 'hono/jsx'

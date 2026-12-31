@@ -249,6 +249,9 @@ importers:
       '@pistonjs/jobs':
         specifier: workspace:*
         version: link:../jobs
+      '@pistonjs/objects':
+        specifier: workspace:*
+        version: link:../objects
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12

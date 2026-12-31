@@ -6,7 +6,11 @@ import {
   type ViteDevServer,
   normalizePath,
 } from 'vite'
-import { applicationPackages, jobsPackage } from '../application-packages.js'
+import {
+  applicationPackages,
+  jobsPackage,
+  objectsPackage,
+} from '../application-packages.js'
 import { namesFor } from './piston-names.js'
 import { addImports } from './add-imports.js'
 import {
@@ -70,14 +74,18 @@ export function autoload({
 
     if (tests) {
       const factories = findFactories(root, classes)
-      const jobs = packages.has(jobsPackage)
+
+      const features = {
+        jobs: packages.has(jobsPackage),
+        objects: packages.has(objectsPackage),
+      }
 
       testNames = new Map([
         ...pistonNames,
-        ...namesForTests(factories, (file) => `${root}/${file}`, jobs),
+        ...namesForTests(factories, (file) => `${root}/${file}`, features),
       ])
 
-      writeTestNames(root, factories, jobs)
+      writeTestNames(root, factories, features)
     }
   }
 
@@ -186,11 +194,10 @@ export function writeTypes(root: string): void {
   writeGeneratedFiles(root, classes, packages, namesFor(packages))
 
   if (existsSync(`${root}/test`)) {
-    writeTestNames(
-      root,
-      findFactories(root, classes),
-      packages.has(jobsPackage),
-    )
+    writeTestNames(root, findFactories(root, classes), {
+      jobs: packages.has(jobsPackage),
+      objects: packages.has(objectsPackage),
+    })
   }
 }
 

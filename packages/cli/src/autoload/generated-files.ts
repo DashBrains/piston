@@ -1,8 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { databasePackage, jobsPackage } from '../application-packages.js'
+import {
+  databasePackage,
+  jobsPackage,
+  objectsPackage,
+} from '../application-packages.js'
 import { scheduleFile } from '../schedules/read.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
 import { type AppClasses } from './app-classes.js'
+import { findObjectClasses } from './objects.js'
 import { typeDeclarationsFor } from './piston-names.js'
 import { renderRuntimeTypes } from './runtime-types.js'
 
@@ -29,10 +34,12 @@ export function writeGeneratedFiles(
   const jobs = packages.has(jobsPackage)
 
   const files = {
-    [workerEntry]: renderWorker(
+    [workerEntry]: renderWorker({
+      database: packages.has(databasePackage),
       jobs,
-      jobs && existsSync(`${root}/${scheduleFile}`),
-    ),
+      scheduled: jobs && existsSync(`${root}/${scheduleFile}`),
+      objects: findObjectClasses(root, classes, packages),
+    }),
     [classesFile]: renderClasses(classes),
     [loadedClassesFile]: renderLoadedClasses(classes),
     // Not a .d.ts file, because skipLibCheck hides errors in those.
@@ -42,9 +49,11 @@ export function writeGeneratedFiles(
       pistonNames,
       existsSync(`${root}/${cloudflareConfigFile}`),
     ),
-    [`${folder}/runtime.d.ts`]: renderRuntimeTypes(new Set(classes.keys())),
-    // The queue consumer passes the classes on without looking at their types.
-    ...(packages.has(jobsPackage) && {
+    [`${folder}/runtime.d.ts`]: renderRuntimeTypes(
+      new Set([...classes.keys(), ...pistonNames.keys()]),
+    ),
+    // The Worker's entry passes the classes on without looking at their types.
+    ...((jobs || packages.has(objectsPackage)) && {
       [`${folder}/loaded-classes.d.ts`]: `${generatedNotice}\nexport {}\n`,
     }),
   }
@@ -56,24 +65,71 @@ export function writeGeneratedFiles(
   }
 }
 
-function renderWorker(jobs: boolean, scheduled: boolean): string {
-  const handler = jobs
-    ? [
-        `import { createJobConsumer } from '@pistonjs/jobs/worker'`,
-        `import * as classes from './loaded-classes.js'`,
-        `import app from '../config/routes.js'`,
-        ...(scheduled
-          ? [
-              `import { createScheduleHandler } from '@pistonjs/jobs/worker'`,
-              `import schedule from '../config/schedule.js'`,
-            ]
-          : []),
-        '',
-        `export default { fetch: app.fetch, queue: createJobConsumer(classes)${scheduled ? ', scheduled: createScheduleHandler(schedule)' : ''} }`,
-      ]
-    : [`export { default } from '../config/routes.js'`]
+interface WorkerParts {
+  readonly database: boolean
+  readonly jobs: boolean
+  readonly scheduled: boolean
+  readonly objects: AppClasses
+}
 
-  return [generatedNotice, `import './classes.js'`, ...handler, ''].join('\n')
+function renderWorker({
+  database,
+  jobs,
+  scheduled,
+  objects,
+}: WorkerParts): string {
+  return [
+    generatedNotice,
+    `import './classes.js'`,
+    ...(jobs || objects.size > 0
+      ? [`import * as classes from './loaded-classes.js'`]
+      : []),
+    ...(objects.size > 0 ? renderObjects(objects, database) : []),
+    ...(jobs
+      ? renderJobs(scheduled)
+      : [`export { default } from '../config/routes.js'`]),
+    '',
+  ].join('\n')
+}
+
+function renderJobs(scheduled: boolean): string[] {
+  return [
+    `import { createJobConsumer } from '@pistonjs/jobs/worker'`,
+    `import app from '../config/routes.js'`,
+    ...(scheduled
+      ? [
+          `import { createScheduleHandler } from '@pistonjs/jobs/worker'`,
+          `import schedule from '../config/schedule.js'`,
+        ]
+      : []),
+    '',
+    `export default { fetch: app.fetch, queue: createJobConsumer(classes)${scheduled ? ', scheduled: createScheduleHandler(schedule)' : ''} }`,
+  ]
+}
+
+function renderObjects(objects: AppClasses, database: boolean): string[] {
+  const entries = [...objects]
+
+  const packages = [
+    `import * as core from '@pistonjs/core'`,
+    ...(database ? [`import * as database from '@pistonjs/database'`] : []),
+  ]
+
+  return [
+    `import { exportDurableObject, registerObjectErrors } from '@pistonjs/objects/worker'`,
+    ...packages,
+    ...entries.map(
+      ([name, file], index) =>
+        `import { ${name} as object${index} } from '${importPath(file)}'`,
+    ),
+    '',
+    `registerObjectErrors(core, ${database ? 'database, ' : ''}classes)`,
+    ...entries.map(
+      ([name], index) =>
+        `export const ${name} = exportDurableObject(object${index})`,
+    ),
+    '',
+  ]
 }
 
 export function renderClasses(classes: AppClasses): string {
@@ -160,6 +216,11 @@ function renderNames(
       : []),
     '    interface GlobalProps {',
     `      mainModule: typeof import('./worker.js')`,
+    ...(packages.has(objectsPackage)
+      ? [
+          `      durableNamespaces: Exclude<keyof typeof import('./worker.js'), 'default'>`,
+        ]
+      : []),
     '    }',
     '  }',
     '}',

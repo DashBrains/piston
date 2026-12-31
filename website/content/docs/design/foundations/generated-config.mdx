@@ -6,6 +6,7 @@ features:
   D1 binding from installed package: built
   Queue bindings and consumer from installed package: built
   Cron triggers from the schedule file: built
+  Durable Object exports from app/objects/: built
   Bindings worked out from classes: not designed
   Your own Cloudflare settings: built
   Resource names for each environment: not designed
@@ -25,9 +26,17 @@ In tests, `pistonTest()` installs an in-memory job recorder on `JOBS` instead of
 
 With `config/schedule.ts`, `.piston/worker.ts` also exports a `scheduled` handler. Piston reads the file before it builds the Worker and adds its cron expressions to `worker.triggers`. It keeps the triggers from `cloudflare.config.ts` and uses one trigger when the same expression appears in both files. See [Schedules](/docs/design/jobs/schedules).
 
+An application with `@pistonjs/objects` in its `package.json` gets a Durable Object export for every concrete class in `app/objects/` and its subfolders, excluding `app/objects/application_object.ts` and classes declared `abstract`.
+
+- `.piston/worker.ts` exports each class under its own name.
+- Development and builds add `{ type: 'durable-object', storage: 'sqlite' }` to `worker.exports` for each live class, with no binding.
+- Entries you write in `cloudflare.config.ts`, such as `{ type: 'durable-object', state: 'deleted' }` or `{ type: 'durable-object', state: 'renamed', renamedTo: 'Shop' }`, stay in `worker.exports`. Marking a class as `deleted`, `renamed` or `transferred` while its file still exists fails the build.
+- `.piston/names.ts` types `exports` from `cloudflare:workers` through `Cloudflare.GlobalProps`.
+- In tests, `pistonTest()` configures the test Worker with the same SQLite Durable Object classes.
+
 ## Application settings
 
-Add [settings, secrets and service bindings](/docs/design/foundations/configuration) in `cloudflare.config.ts`. Piston uses the file's Worker settings and adds its entrypoint, the default `DB` binding and the queues and triggers described above. You can set `DB` to your own D1 binding. When Piston adds the jobs queues, use other names for application queue bindings.
+Add [settings, secrets and service bindings](/docs/design/foundations/configuration) in `cloudflare.config.ts`. Piston uses the file's Worker settings and adds its entrypoint, the default `DB` binding, Durable Object exports and the queues and triggers described above. You can set `DB` to your own D1 binding. When Piston adds the jobs queues, use other names for application queue bindings.
 
 Piston reads the config's binding types into `Cloudflare.Env` and keeps its own types for `DB`, `JOBS` and `FAILED_JOBS` when their packages are installed. Inferring service bindings from application classes is still open.
 

@@ -1,14 +1,5 @@
-import {
-  ApplicationError,
-  InvalidInput,
-  RouteNotFound,
-  routes,
-} from '@pistonjs/core'
-import {
-  RecordHasChildren,
-  RecordInvalid,
-  RecordNotFound,
-} from '@pistonjs/database'
+import * as core from '@pistonjs/core'
+import * as database from '@pistonjs/database'
 import { Counter as CounterClass } from './counter.js'
 import { Library as LibraryClass, LimitReached, fail } from './library.js'
 import {
@@ -16,20 +7,12 @@ import {
   registerObjectErrors,
 } from '@pistonjs/objects/worker'
 
-registerObjectErrors([
-  ApplicationError,
-  InvalidInput,
-  RouteNotFound,
-  RecordHasChildren,
-  RecordInvalid,
-  RecordNotFound,
-  LimitReached,
-])
+registerObjectErrors(core, database, { LimitReached })
 
 export const Counter = exportDurableObject(CounterClass)
 export const Library = exportDurableObject(LibraryClass)
 
-const app = routes((r) => {
+const app = core.routes((r) => {
   r.get('/binding', async (c) =>
     c.json({
       hasEnvBinding: 'Counter' in c.env || 'Library' in c.env,

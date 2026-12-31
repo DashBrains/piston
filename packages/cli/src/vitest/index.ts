@@ -8,8 +8,11 @@ import {
   applicationPackages,
   databasePackage,
   jobsPackage,
+  objectsPackage,
 } from '../application-packages.js'
+import { findAppClasses } from '../autoload/app-classes.js'
 import { autoload, workerEntry } from '../autoload/index.js'
+import { findObjectClasses } from '../autoload/objects.js'
 import { databaseBinding } from '../database/binding.js'
 import { migrationsDirectory } from '../migrations/directory.js'
 import { workerSettings } from '../worker-settings.js'
@@ -22,6 +25,8 @@ export function pistonTest(): PluginOption[] {
   let root = process.cwd()
   let database = false
   let jobs = false
+  let objects = false
+  let objectNames: string[] = []
   let bindings: Awaited<ReturnType<typeof readTestBindings>>
 
   return [
@@ -32,6 +37,11 @@ export function pistonTest(): PluginOption[] {
         const dependencies = applicationPackages(root)
         database = dependencies.has(databasePackage)
         jobs = dependencies.has(jobsPackage)
+        objects = dependencies.has(objectsPackage)
+
+        objectNames = [
+          ...findObjectClasses(root, findAppClasses(root), dependencies).keys(),
+        ]
 
         const reserved = new Set([
           ...(database ? [databaseBinding] : []),
@@ -39,7 +49,7 @@ export function pistonTest(): PluginOption[] {
         ])
 
         bindings = await readTestBindings(root, mode, reserved)
-        await writeStorageSetup(root, { database, jobs })
+        await writeStorageSetup(root, { database, jobs, objects })
 
         return {
           test: {
@@ -90,7 +100,7 @@ export function pistonTest(): PluginOption[] {
           if (!isMigration && !isSchedule) return
 
           pending = pending
-            .then(() => writeStorageSetup(root, { database, jobs }))
+            .then(() => writeStorageSetup(root, { database, jobs, objects }))
             .catch((error: unknown) => {
               server.config.logger.error(String(error))
             })
@@ -98,7 +108,7 @@ export function pistonTest(): PluginOption[] {
       },
     },
     autoload({ tests: true }),
-    // A function, because `database` is known only after the config hook.
+    // A function, because bindings and classes are known only after config.
     cloudflareTest(() => ({
       main: workerEntry,
       miniflare: {
@@ -106,6 +116,12 @@ export function pistonTest(): PluginOption[] {
         ...(bindings !== undefined && { bindings }),
         ...(database && {
           d1Databases: { [databaseBinding]: databaseBinding },
+        }),
+        ...(objectNames.length > 0 && {
+          additionalUnboundDurableObjects: objectNames.map((className) => ({
+            className,
+            useSQLite: true,
+          })),
         }),
       },
     })),

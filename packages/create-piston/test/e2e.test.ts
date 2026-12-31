@@ -58,6 +58,10 @@ test('a new application passes its own scripts outside the workspace, also with 
       true,
     )
 
+    expect(
+      existsSync(path.join(appDir, 'app/objects/application_object.ts')),
+    ).toBe(true)
+
     expect(existsSync(path.join(appDir, 'eslint.config.mjs'))).toBe(true)
 
     const run = (...args: readonly string[]) => runChecked('pnpm', args, appDir)
@@ -170,6 +174,16 @@ test('the test Worker uses declared settings without dev secrets', async () => {
       'FetchFeed',
       'feedId:integer:required',
       'url:string:max=500',
+    )
+
+    await run(
+      'exec',
+      'piston',
+      'generate',
+      'object',
+      'LiveScores',
+      'today',
+      'refresh',
     )
 
     await writeFile(

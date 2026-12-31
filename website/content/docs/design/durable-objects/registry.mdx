@@ -7,9 +7,10 @@ features:
   Listing objects: designed
 ---
 
-<Callout title="Draft">
-  Tracking every created object is agreed. The rest is a proposal. Nothing on
-  this page is built.
+<Callout title="Agreed, not built">
+  The registry and `static models` are agreed and not built yet. Piston owns the
+  registry logic, and the registry table's migration goes into the application's
+  `db/migrate/`. Addressing objects with `get()` and `named()` is built.
 </Callout>
 
 This is the shape for one object per customer, such as a store with its own database.
@@ -36,7 +37,7 @@ Inside the object, `Product` reads and writes that store's own database. A model
 
 ## The registry
 
-Cloudflare has no documented way to list objects by name. An object also exists for any name you ask for, so a mistyped domain would silently open an empty store. Piston keeps a registry in the application's main database that solves both problems. Every object made with `create` is in it. `RegisteredObject` is a normal model, so an application can query the entries for its own admin page.
+Cloudflare has no documented way to list objects by name. An object also exists for any name you ask for, so a mistyped domain would silently open an empty store. Piston owns the registry logic and keeps the entries in the application's main database, with the table's migration in `db/migrate/`. Every object made with `create` is in it. `RegisteredObject` is a normal model, so an application can query the entries for its own admin page.
 
 `static lookup` adds a unique key, such as a domain. An object without one is found by its ID.
 

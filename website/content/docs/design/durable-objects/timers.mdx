@@ -7,8 +7,9 @@ features:
   Cancelling and repeating: not designed
 ---
 
-<Callout title="Draft">
-  This is a first proposal. Nothing on this page is agreed or built.
+<Callout title="Agreed, not built">
+  `this.laterIn` with independent per-timer retries is agreed and not built yet.
+  Cancelling and repeating timers are not designed yet.
 </Callout>
 
 Cloudflare gives each object [one alarm](https://developers.cloudflare.com/durable-objects/api/alarms/). `this.laterIn('1 hour', 'closeCart', cartId)` stores any number of timers and sets the alarm to the earliest one.

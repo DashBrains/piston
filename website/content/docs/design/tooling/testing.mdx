@@ -7,16 +7,17 @@ features:
   Factories: built
   Clean storage for each test: built
   Recorded jobs: built
+  Durable Object tests and runInObject: built
   Response checks: built
   Fake services and HTTP answers: designed
 ---
 
 <Callout title="Draft">
   Tests in the Workers runtime with a local `DB` binding, automatic D1
-  migrations before each test attempt, recorded jobs, factories, request
-  helpers, response checks, schedules and `piston test` are built. R2 and
-  Durable Object helpers, fake services and the other helpers on this page are
-  planned proposals.
+  migrations before each test attempt, recorded jobs, Durable Object resets and
+  `runInObject`, factories, request helpers, response checks, schedules and
+  `piston test` are built. R2, object timer and room helpers, fake services and
+  the other helpers on this page are planned proposals.
 </Callout>
 
 Add `pistonTest()` from `@pistonjs/cli/vitest` to the plugins in `vitest.config.ts`. Run `piston test` to run the suite once inside the Workers runtime. Add a file name, `-t`, or `--watch` to select tests or rerun them after edits. For `--coverage`, install the version of `@vitest/coverage-istanbul` that matches your Vitest version.
@@ -88,7 +89,7 @@ export const CommentFactory = factory(Comment, async ({ index, values }) => ({
 
 `PostFactory.create({ title: 'Mine' })` returns a `Post`. `PostFactory.createMany(3)` creates three posts. Each factory starts its index at 1 in every test file and keeps counting from test to test, so check the values that a test passes itself rather than `Post 1`. A supplied value overrides the default, including `null` for a nullable field. An `undefined` value leaves the default in place. The comment factory reads `values.postId` to use an existing post when one is supplied.
 
-Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. In an application with `@pistonjs/jobs`, `assertEnqueued`, `assertNotEnqueued`, `runJobs` and `runSchedule` are autoloaded in `test/` as well. You can also import these helpers from `@pistonjs/cli/testing`. When two factories create each other, TypeScript needs the type of one of them. Import `Factory` from there and write `export const PostFactory: Factory<typeof Post> = factory(…)`.
+Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. In an application with `@pistonjs/jobs`, `assertEnqueued`, `assertNotEnqueued`, `runJobs` and `runSchedule` are autoloaded in `test/` as well. In an application with `@pistonjs/objects`, `runInObject` is autoloaded in `test/`. You can also import these helpers from `@pistonjs/cli/testing`. When two factories create each other, TypeScript needs the type of one of them. Import `Factory` from there and write `export const PostFactory: Factory<typeof Post> = factory(…)`.
 
 The generated `test/tsconfig.json` extends the application config. It includes the tests, Piston's declarations for the application and tests, `lib/`, and the application's own `.d.ts` files. The application config also includes `lib/` and its own declarations. Running the tests or `piston types` writes Piston's declarations.
 
@@ -111,6 +112,22 @@ In an application with `@pistonjs/jobs`, `pistonTest()` installs a fresh job rec
 - `await runJobs()` runs recorded jobs in order, including follow-up jobs they enqueue, up to 1,000 jobs per call.
 
 `runJobs()` drops `RecordNotFound` errors just like production. It does not retry other errors, so any other error thrown in `perform` fails the test directly with its original stack trace.
+
+## Durable Objects
+
+In an application with `@pistonjs/objects`, `pistonTest()` configures the test Worker with every concrete Durable Object class in `app/objects/` (with SQLite storage), and resets all Durable Objects before each test so both storage and in-memory state start empty.
+
+Use `runInObject` to run a callback inside an object instance with its class type and `ctx.storage`:
+
+```ts title="test/objects/live_scores_test.ts"
+const keys = await runInObject(LiveScores, (object) =>
+  Array.from(object.ctx.storage.kv.list(), ([key]) => key),
+)
+
+const roomCount = await runInObject(Counter, 'room-a', (object) =>
+  object.ctx.storage.kv.get<number>('count'),
+)
+```
 
 ## Other helpers
 

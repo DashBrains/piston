@@ -1,21 +1,23 @@
 ---
 title: Durable Objects
-description: Planned API to address, find, list and migrate Durable Objects, from one shared instance to one per customer.
+description: Address, call, cache and test Durable Objects in Cloudflare Workers.
 features:
-  Calling methods from any code: designed
-  One object for everyone: designed
-  Cached answers inside an object: designed
-  Records and errors across the call: designed
-  Choosing a region: designed
+  Calling methods from any code: built
+  One object for everyone: built
+  Cached answers inside an object: built
+  Records and errors across the call: built
+  Choosing a region: built
 ---
 
-<Callout title="Draft">
-  This is a first proposal. Nothing on this page is agreed or built.
-</Callout>
+A Durable Object is a class whose instances live on Cloudflare, each with its own SQLite storage. Calling a method on a Piston object runs it inside that instance over Cloudflare RPC.
 
-A Durable Object is a class whose instances live on Cloudflare, each with its own SQLite database. In Piston's planned API, calling a method on an object runs it inside that instance.
+## Defining an object
 
-## One object for everyone
+Put `ApplicationObject` in `app/objects/application_object.ts` and each Durable Object class in `app/objects/` or one of its subfolders. Piston autoloads `DurableObject` from `@pistonjs/objects` and exports every concrete class in `app/objects/` except `application_object.ts`. Mark a shared base class `abstract` so Piston does not export it as its own Durable Object.
+
+```ts title="app/objects/application_object.ts"
+export class ApplicationObject extends DurableObject {}
+```
 
 ```ts title="app/objects/live_scores.ts"
 export class LiveScores extends ApplicationObject {
@@ -23,33 +25,98 @@ export class LiveScores extends ApplicationObject {
     return this.cached('today', '30 seconds', () => fetchScores())
   }
 }
-
-await LiveScores.get().today()
 ```
 
-`get()` with no name returns the single instance. `this.cached` stores the answer, and requests that arrive during a refresh wait for that refresh.
+Every class extends Cloudflare's `DurableObject`, so `this.ctx`, `this.env` and Cloudflare's storage API stay reachable. An explicit `import { DurableObject } from 'cloudflare:workers'` still refers to Cloudflare's class.
 
-One object handles about [1,000 requests per second](https://developers.cloudflare.com/durable-objects/platform/limits/). Use this shape for coordination, such as being the only caller of an API, and put a cache in front of it.
+## Addressing an object
 
-## Other shapes
+Controllers, jobs and other objects call an object's methods through `get()` or `named()`.
 
-- [One object per customer](/docs/design/durable-objects/registry), found by a domain or another key.
-- [One object per room](/docs/design/durable-objects/rooms), for chat and shared documents.
+```ts
+await LiveScores.get().today()
+await RateLimiter.named(address).hit()
+```
 
-Controllers, jobs, commands and other objects can call the methods of any of them.
+- `LiveScores.get()` returns the single shared instance of that class.
+- `RateLimiter.named(name)` returns the instance for that name. Passing an empty name or Piston's reserved shared name throws a `TypeError`.
+
+Both return an object with the public methods of your class, and each method returns a promise. Cloudflare calls handlers such as `fetch`, `alarm` and `webSocketMessage` itself, so they are left out. A method cannot be named `name`, `id`, `dup` or `then`, because Cloudflare uses those names.
+
+One object handles about [1,000 requests per second](https://developers.cloudflare.com/durable-objects/platform/limits/). Use a single shared object for coordination, such as being the only caller of an upstream API, and put a cache in front of it.
+
+## Private methods
+
+TypeScript refuses a call to a `private` or `protected` method from outside the object. That check does not exist when the code runs. A JavaScript private method, such as `#helper()`, cannot be called from outside at all.
 
 ## What crosses the boundary
 
-A call to an object is a remote call, and Cloudflare [does not pass class instances](https://developers.cloudflare.com/workers/runtime-apis/rpc/#class-instances) through it. Piston converts a returned record to plain data, so the caller of a method gets the columns without the model's methods. The return type says the same.
+A call to an object is a remote call, and Cloudflare [does not pass class instances](https://developers.cloudflare.com/workers/runtime-apis/rpc/#class-instances) through it. Piston converts a returned model record to plain data with the same fields as its JSON, so `hidden()` fields stay out. The same holds for a query, and for records inside arrays and plain objects. The return type says so too. Native values that Cloudflare can pass, such as `Date`, `Map`, `Set` and streams, stay as they are.
 
-Errors also [lose their class](https://developers.cloudflare.com/workers/runtime-apis/rpc/error-handling/) on the way. Piston rebuilds its own errors on the caller's side, so a `RecordNotFound` from inside an object still becomes a 404.
+Errors also [lose their class](https://developers.cloudflare.com/workers/runtime-apis/rpc/error-handling/) across RPC. Piston gives its own errors and every error class in `app/` their class back on the caller's side. A `RecordNotFound` from inside an object still answers 404, and `instanceof` works in `rescue`. Any other error arrives as a plain `Error` and answers 500 without details.
+
+## Caching inside an object
+
+`this.cached(key, duration, load)` stores the result in `this.ctx.storage.kv`, so cached answers survive when the object leaves memory.
+
+- Durations use whole numbers of seconds, minutes, hours or days, such as `'30 seconds'`, `'1 hour'` or `'2 days'`.
+- Concurrent calls for the same key wait for one refresh and share its result or error.
+- Failures are not stored.
+- `undefined` is stored like any other value until it expires.
+- Piston keeps its keys apart from yours, and deletes expired answers at most once a minute.
 
 ## Location
 
-Cloudflare creates an object [near the first request for it](https://developers.cloudflare.com/durable-objects/reference/data-location/) and does not move it later. `static location = 'weur'` asks for a region instead.
+Cloudflare creates an object [near the first request for it](https://developers.cloudflare.com/durable-objects/reference/data-location/) and does not move it later. Set `static readonly location` to ask for a Cloudflare location hint instead.
+
+```ts title="app/objects/live_scores.ts"
+export class LiveScores extends ApplicationObject {
+  static readonly location = 'weur'
+
+  async today() {
+    return this.cached('today', '30 seconds', () => fetchScores())
+  }
+}
+```
+
+## Generator
+
+Generate a new object class and passing test with `piston generate object`.
+
+```sh
+piston generate object LiveScores today refresh
+```
+
+This creates `app/objects/live_scores.ts`, `test/objects/live_scores_test.ts`, and `app/objects/application_object.ts` when it is missing. It refuses Cloudflare handler names and reserved stub or internal names.
+
+## Testing
+
+`pistonTest()` gives the test Worker the application's concrete Durable Object classes with SQLite storage and resets all Durable Objects before each test. Tests can inspect an object's instance and storage with the autoloaded `runInObject` helper.
+
+```ts title="test/objects/live_scores_test.ts"
+import { expect, test } from 'vitest'
+
+test('caches scores in object storage', async () => {
+  await LiveScores.get().today()
+
+  const keys = await runInObject(LiveScores, (object) =>
+    Array.from(object.ctx.storage.kv.list(), ([key]) => key),
+  )
+
+  expect(keys).toEqual(['~piston:cache:today'])
+})
+```
+
+Pass a name as the second argument to inspect a named instance, as in `runInObject(RateLimiter, '127.0.0.1', (object) => ...)`.
 
 ## Storage stays inside
 
 Code outside an object cannot reach its storage. Each access would be a separate network call, and another request could change the data between two of them. A method runs in one place, next to the data.
 
-Piston plans a separate read-only query helper for scripts and admin pages.
+## Planned shapes and features
+
+- [One object per customer](/docs/design/durable-objects/registry), found by a domain or another key (agreed, not built).
+- [Tenants with `r.inside`](/docs/design/durable-objects/tenants), running a whole request inside an object (agreed, not built).
+- [One object per room](/docs/design/durable-objects/rooms), with WebSocket channels (agreed, not built).
+- [Object migrations](/docs/design/durable-objects/migrations), for `static models` inside an object (agreed, not built) and renaming or deleting classes in `cloudflare.config.ts` (built).
+- [Object timers](/docs/design/durable-objects/timers), with `this.laterIn` (agreed, not built).

@@ -69,6 +69,7 @@ describe('name, version, template and Windows helpers', () => {
 
     const paths = files.map((file) => file.path)
     expect(paths).toContain('app/jobs/application_job.ts')
+    expect(paths).toContain('app/objects/application_object.ts')
     expect(paths).toContain('eslint.config.mjs')
     expect(paths).not.toContain('pnpm-workspace.yaml')
 
@@ -82,6 +83,7 @@ describe('name, version, template and Windows helpers', () => {
     expect(manifest.scripts.lint).toBe('eslint .')
     expect(manifest.dependencies['@pistonjs/core']).toBe('^0.2.0')
     expect(manifest.dependencies['@pistonjs/jobs']).toBe('^0.2.0')
+    expect(manifest.dependencies['@pistonjs/objects']).toBe('^0.2.0')
 
     expect(
       files.find((file) => file.path === '.gitignore')?.content,
@@ -89,7 +91,7 @@ describe('name, version, template and Windows helpers', () => {
 
     const unbuilt = makeTempDir()
 
-    for (const pkg of ['core', 'database', 'jobs', 'cli']) {
+    for (const pkg of ['core', 'database', 'jobs', 'objects', 'cli']) {
       mkdirSync(path.join(unbuilt, 'packages', pkg), { recursive: true })
       writeFileSync(path.join(unbuilt, 'packages', pkg, 'package.json'), '')
     }

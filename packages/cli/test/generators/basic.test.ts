@@ -485,3 +485,169 @@ test('the failed-jobs generator requires @pistonjs/jobs and behaves like other g
     'test/factories/failed_job_factory.ts',
   )
 })
+
+test('the object generator requires @pistonjs/objects, writes methods and tests, and refuses invalid names', async () => {
+  const missingPackage = await run('g', 'object', 'LiveScores', 'today')
+  expect(missingPackage).toMatchObject({ status: 1, stdout: '' })
+  expect(missingPackage.stderr).toContain('@pistonjs/objects')
+  expect(has('app/objects')).toBe(false)
+
+  expect((await run('--help')).stdout).toContain('piston generate object')
+
+  write(
+    'package.json',
+    '{ "type": "module", "dependencies": { "@pistonjs/core": "workspace:*", "@pistonjs/database": "workspace:*", "@pistonjs/objects": "workspace:*" } }',
+  )
+
+  const preview = await run(
+    'g',
+    'object',
+    'LiveScores',
+    'today',
+    'refresh',
+    '--dry-run',
+  )
+
+  expect(preview).toMatchObject({ status: 0, stderr: '' })
+  expect(preview.stdout).toContain('create  app/objects/application_object.ts')
+  expect(preview.stdout).toContain('create  app/objects/live_scores.ts')
+  expect(preview.stdout).toContain('create  test/objects/live_scores_test.ts')
+  expect(has('app/objects')).toBe(false)
+
+  const created = await run('g', 'object', 'LiveScores', 'today', 'refresh')
+  expect(created).toMatchObject({ status: 0, stderr: '' })
+
+  expect(read('app/objects/application_object.ts')).toBe(
+    'export class ApplicationObject extends DurableObject {}\n',
+  )
+
+  expect(read('app/objects/live_scores.ts')).toBe(
+    [
+      'export class LiveScores extends ApplicationObject {',
+      '  async today() {}',
+      '',
+      '  async refresh() {}',
+      '}',
+      '',
+    ].join('\n'),
+  )
+
+  expect(read('test/objects/live_scores_test.ts')).toContain(
+    'const object = LiveScores.get()',
+  )
+
+  expect(read('test/objects/live_scores_test.ts')).toContain(
+    'expect(await object.today()).toBeUndefined()',
+  )
+
+  expect(read('test/objects/live_scores_test.ts')).toContain(
+    'expect(await object.refresh()).toBeUndefined()',
+  )
+
+  // Customizing ApplicationObject stays untouched when generating another object.
+  write(
+    'app/objects/application_object.ts',
+    "export class ApplicationObject extends DurableObject {\n  static readonly location = 'weur'\n}\n",
+  )
+
+  const empty = await run('g', 'object', 'RateLimiter')
+  expect(empty).toMatchObject({ status: 0, stderr: '' })
+  expect(empty.stdout).not.toContain('application_object.ts')
+
+  expect(read('app/objects/application_object.ts')).toContain(
+    "location = 'weur'",
+  )
+
+  expect(read('app/objects/rate_limiter.ts')).toBe(
+    'export class RateLimiter extends ApplicationObject {}\n',
+  )
+
+  expect(read('test/objects/rate_limiter_test.ts')).toContain(
+    'runInObject(\n    RateLimiter,',
+  )
+
+  // Conflict handling matches other generators.
+  write('app/objects/live_scores.ts', '// Custom object\n')
+
+  const conflict = await run('g', 'object', 'LiveScores', 'today', 'refresh')
+  expect(conflict).toMatchObject({ status: 1, stdout: '' })
+  expect(conflict.stderr).toContain('app/objects/live_scores.ts')
+
+  const skipped = await run(
+    'g',
+    'object',
+    'LiveScores',
+    'today',
+    'refresh',
+    '--skip',
+  )
+
+  expect(skipped).toMatchObject({ status: 0, stderr: '' })
+  expect(skipped.stdout).toContain('skip  app/objects/live_scores.ts')
+  expect(read('app/objects/live_scores.ts')).toBe('// Custom object\n')
+
+  const forced = await run(
+    'g',
+    'object',
+    'LiveScores',
+    'today',
+    'refresh',
+    '--force',
+  )
+
+  expect(forced).toMatchObject({ status: 0, stderr: '' })
+  expect(forced.stdout).toContain('overwrite  app/objects/live_scores.ts')
+  expect(read('app/objects/live_scores.ts')).toContain('async today()')
+
+  expect(await run('g', 'object', 'ApplicationObject')).toMatchObject({
+    status: 1,
+    stderr: expect.stringContaining('ApplicationObject'),
+  })
+
+  for (const method of [
+    'fetch',
+    'connect',
+    'alarm',
+    'webSocketMessage',
+    'webSocketClose',
+    'webSocketError',
+    'name',
+    'id',
+    'dup',
+    'then',
+    'constructor',
+    'cached',
+    'ctx',
+    'env',
+  ]) {
+    const rejected = await run('g', 'object', 'BadMethods', method)
+    expect(rejected, method).toMatchObject({ status: 1, stdout: '' })
+    expect(rejected.stderr, method).toContain(method)
+  }
+
+  expect(
+    await run('g', 'object', 'BadMethods', 'today', 'today'),
+  ).toMatchObject({
+    status: 1,
+    stderr: expect.stringContaining('already in use'),
+  })
+
+  expect(has('app/objects/bad_methods.ts')).toBe(false)
+
+  await expectFormat(
+    'app/objects/application_object.ts',
+    'app/objects/live_scores.ts',
+    'test/objects/live_scores_test.ts',
+    'app/objects/rate_limiter.ts',
+    'test/objects/rate_limiter_test.ts',
+  )
+
+  // Both generated tests pass in workerd as written.
+  write(
+    'vitest.config.ts',
+    `import { pistonTest } from ${JSON.stringify(path.join(cli, 'dist/vitest/index.js'))}\nexport default { plugins: [pistonTest()], resolve: { alias: { '@pistonjs/cli/testing': ${JSON.stringify(path.join(cli, 'dist/testing/index.js'))} } } }\n`,
+  )
+
+  const testRun = await run('test', 'test/objects/')
+  expect(testRun.status, `${testRun.stdout}\n${testRun.stderr}`).toBe(0)
+})
