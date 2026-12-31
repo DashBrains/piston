@@ -13,9 +13,14 @@ export function runAction(
 
   return async (c) => {
     const controller = new controllerClass(c)
-    const result = await invoke(controller, action, hooks)
 
-    return toResponse(c, result, create ? 201 : 200)
+    try {
+      const result = await invoke(controller, action, hooks)
+
+      return toResponse(c, result, create ? 201 : 200)
+    } catch (error) {
+      return controller.rescue(error)
+    }
   }
 }
 

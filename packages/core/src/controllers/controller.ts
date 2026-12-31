@@ -8,6 +8,7 @@ import {
   type Layout,
   type RenderOptions,
   type View,
+  answerError,
   json,
   render,
 } from '../responses/index.js'
@@ -68,6 +69,14 @@ export abstract class Controller {
 
   json(data: unknown, status?: ContentfulStatusCode): Response {
     return json(this.c, data, status)
+  }
+
+  /**
+   * Answers an error that a hook, an action or a view threw. Override it in
+   * `ApplicationController` and return `super.rescue(error)` for the rest.
+   */
+  rescue(error: unknown): Response | Promise<Response> {
+    return answerError(error, this.c)
   }
 }
 

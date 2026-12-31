@@ -10,7 +10,10 @@ export function routeNotFound(c: Context): Response {
   )
 }
 
-export function answerError(error: Error, c: Context): Response {
+export function answerError(error: unknown, c: Context): Response {
+  // Hono only handles instances of Error, so anything else is thrown again.
+  if (!(error instanceof Error)) throw error
+
   if (isHttpException(error)) {
     const response = error.getResponse()
 
