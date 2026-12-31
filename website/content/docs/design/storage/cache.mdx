@@ -1,0 +1,24 @@
+---
+title: Application cache
+description: Keeping the result of slow work for a while.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+An application cache stores the result of slow work so one call either returns the cached value or computes and saves it.
+
+## To settle
+
+- Which backing store Piston uses by default
+- How one refresh serves many waiting requests
+- How a changed record invalidates its cached values
+- How the cache isolates values for each tenant
+- Whether `cache.fetch(key, { expiresIn: '10 minutes' }, load)` is the main call
+
+## References
+
+- [Rails: Low-level caching](https://guides.rubyonrails.org/caching_with_rails.html)
+- [Cruz: Caching](https://www.cruzjs.dev/advanced/caching/)
+- [Stratal: Caching](https://stratal.dev/integrations/caching/)

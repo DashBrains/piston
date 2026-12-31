@@ -1,4 +1,17 @@
 {
   "title": "Design",
-  "pages": ["conventions", "models", "controllers", "jobs", "durable-objects"]
+  "pages": [
+    "foundations",
+    "controllers",
+    "models",
+    "durable-objects",
+    "jobs",
+    "storage",
+    "auth",
+    "messaging",
+    "ai",
+    "integrations",
+    "tooling",
+    "operations"
+  ]
 }

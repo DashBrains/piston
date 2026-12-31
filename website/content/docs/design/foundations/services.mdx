@@ -1,0 +1,55 @@
+---
+title: Services
+description: Planned classes for logic that does not belong in a controller, model or job.
+---
+
+<Callout title="Draft">
+  Services and `use()` are agreed. The rest is a proposal. Nothing on this page
+  is built.
+</Callout>
+
+A service is a plain class in `app/services/`. Controllers, jobs, objects and other services share it.
+
+```ts title="app/services/publishing.ts"
+export class Publishing {
+  mailer = use(Mailer)
+
+  async publish(post: Post) {
+    await post.update({ status: 'published' })
+    await this.mailer.announce(post)
+  }
+}
+```
+
+```ts title="app/controllers/posts_controller.ts"
+export class PostsController extends ApplicationController {
+  publishing = use(Publishing)
+}
+```
+
+`use(Publishing)` returns the instance and its type. There are no decorators and nothing to register.
+
+## How long an instance lives
+
+`use()` returns the same instance for the whole request, job or object call, and the next one gets a new instance. Laravel calls this a [scoped binding](https://laravel.com/docs/12.x/container).
+
+Piston does not keep an instance across requests by default. Workers [reuse one process for many visitors](https://developers.cloudflare.com/workers/best-practices/workers-best-practices/), so data kept in it can reach the wrong person. A Worker also runs in many places at once, so such an instance would not be the only one. When the application needs exactly one, use a [Durable Object](/docs/design/durable-objects).
+
+## In tests
+
+A test can replace a service with a fake that has the same methods.
+
+```ts
+fake(Mailer, { announce: async () => {} })
+```
+
+## Open questions
+
+- How does a service ask for an instance that is safe to keep, such as a parsed price list?
+- What does Piston report when two services use each other?
+- How does an application choose between two versions of a service, such as two payment providers?
+
+## References
+
+- [Laravel: Service container](https://laravel.com/docs/12.x/container)
+- [Angular: Dependency injection](https://angular.dev/guide/di)

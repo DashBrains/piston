@@ -3,7 +3,7 @@ title: Introduction
 description: Piston is a Rails-style framework for Cloudflare Workers, built on Hono and Drizzle.
 ---
 
-Piston lets you write a Workers backend as plain classes in an `app/` folder. It covers models, controllers, jobs, scheduled work, file storage and Durable Objects. It has no frontend layer.
+Piston is a planned framework for writing a Workers backend as plain classes in an `app/` folder. Its design covers models, controllers, jobs, scheduled work, file storage and Durable Objects.
 
 <Callout type="warn" title="Nothing to install yet">
   Every page in these docs describes planned behavior. The API can change until
@@ -14,16 +14,32 @@ Piston lets you write a Workers backend as plain classes in an `app/` folder. It
 
 A Workers app that uses D1, Queues, cron triggers, R2 and Durable Objects needs a lot of wiring. You write a queue dispatcher, retry delays, a database connection per request, binding types and matching entries in the Wrangler config. That code is nearly the same in every project.
 
-Rails solved this for servers with conventions. A class with the right name in the right folder needs no further setup. Piston applies that idea to Workers.
+Rails solved this for servers with conventions. A class with the right name in the right folder needs no further setup. Piston plans to apply that idea to Workers.
 
 ## Status
 
-| Part                                                       | Status                |
-| ---------------------------------------------------------- | --------------------- |
-| [Conventions and project layout](/docs/design/conventions) | Proposed              |
-| [Models](/docs/design/models)                              | Proposed              |
-| [Controllers and routes](/docs/design/controllers)         | Proposed              |
-| [Jobs and schedules](/docs/design/jobs)                    | Proposed              |
-| [Durable Objects](/docs/design/durable-objects)            | Proposed              |
-| File storage on R2                                         | Planned, not designed |
-| Authentication                                             | Planned, not designed |
+Each feature has a page, marked in one of two ways.
+
+- **Draft** pages hold a first proposal with code.
+- **Not designed yet** pages list what the design must settle, and how other frameworks handle it.
+
+| Area                                                          | What it covers                                    |
+| ------------------------------------------------------------- | ------------------------------------------------- |
+| [Foundations](/docs/design/foundations/conventions)           | Conventions, services, config and errors          |
+| [Controllers and HTTP](/docs/design/controllers)              | Routing, input, responses, views and API features |
+| [Models and databases](/docs/design/models)                   | Queries, associations, validations and migrations |
+| [Durable Objects](/docs/design/durable-objects)               | Tenants, rooms, timers and the registry           |
+| [Jobs and events](/docs/design/jobs)                          | Retries, schedules, workflows and events          |
+| [Files, KV and cache](/docs/design/storage/attachments)       | Attachments, uploads, images and caching          |
+| [Authentication and access](/docs/design/auth/authentication) | Sign-in, tokens, permissions and teams            |
+| [Email and notifications](/docs/design/messaging/mailers)     | Sending, receiving and notifying                  |
+| [AI and isolated code](/docs/design/ai/models)                | Models, agents, search and sandboxes              |
+| [Integrations](/docs/design/integrations/http-clients)        | Other services, flags and analytics               |
+| [Tooling](/docs/design/tooling/command-line)                  | Commands, console, testing and upgrades           |
+| [Operations](/docs/design/operations/deployment)              | Deploys, logs, health and costs                   |
+
+## Not planned
+
+- Running on platforms other than Cloudflare Workers.
+- Decorators or module registration. [Services](/docs/design/foundations/services) are shared without them.
+- A hosting platform. You deploy to your own Cloudflare account.

@@ -1,0 +1,24 @@
+---
+title: Transactions
+description: How each database commits several writes together.
+---
+
+<Callout title="Draft">
+  This is a first proposal. Nothing on this page is agreed or built.
+</Callout>
+
+The three databases differ, and Piston does not hide it.
+
+| Database               | How to commit several writes together  |
+| ---------------------- | -------------------------------------- |
+| D1                     | `batch()`                              |
+| Postgres               | `transaction()`                        |
+| Durable Object storage | `this.transaction()` inside the object |
+
+D1 [rejects `BEGIN` and `COMMIT`](https://developers.cloudflare.com/d1/sql-api/sql-statements/), and commits several statements together only through a batch. Drizzle's D1 client still has a `transaction()` method that fails when it runs, so Piston removes it from the type that `db()` returns.
+
+Inside a Durable Object, Piston calls [`ctx.storage.transaction()`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#transaction), which accepts an async callback. The Drizzle driver's own `transaction()` accepts only a synchronous one, so model calls that you `await` do not work inside it.
+
+## Open questions
+
+- How does an application lock a record, or detect that someone else changed it?

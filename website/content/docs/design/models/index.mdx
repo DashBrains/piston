@@ -1,0 +1,63 @@
+---
+title: Models
+description: Planned Active Record style classes on top of Drizzle, for D1, Postgres and Durable Object storage.
+---
+
+<Callout title="Draft">
+  The `fields` syntax, custom methods and types without generated code are
+  agreed. The rest is a proposal. Nothing on this page is built.
+</Callout>
+
+A model names its columns in `fields` and keeps its behavior in the class body.
+
+```ts title="app/models/feed.ts"
+export class Feed extends ApplicationModel.fields({
+  url: string().required().unique().check(z.url()),
+  title: string().max(120),
+}) {
+  articles = hasMany(() => Article)
+
+  static untitled() {
+    return this.where({ title: null })
+  }
+
+  get host() {
+    return new URL(this.url).host
+  }
+
+  async rename(title: string) {
+    await this.update({ title })
+  }
+}
+```
+
+Each field sets the column type, the default and the validation rules. `check` adds any Zod type, so an application can write its own rules.
+
+Methods work as they do in Rails. A static method such as `Feed.untitled()` builds a query, and an instance method such as `feed.rename()` works on one record. Methods in `ApplicationModel` are available in every model.
+
+## Types
+
+TypeScript works out the types from the fields, without generated code. `feed.title` is `string | null`, and `Feed.create({ title: 'News' })` fails to compile because `url` is missing. Zod checks the same rules when the code runs.
+
+## Reading and writing
+
+```ts
+const feed = await Feed.create({ url: 'https://example.com/rss' })
+const same = await Feed.find(feed.id)
+const news = await Feed.where({ title: 'News' })
+
+feed.title = 'Example'
+await feed.save()
+await feed.destroy()
+```
+
+`find` throws `RecordNotFound`, which a controller turns into a 404. IDs are whole numbers. `find` also accepts the text form that a URL carries, and treats any other text as a missing record. For a query that these methods do not cover, use Drizzle with `Feed.table`.
+
+## Table names
+
+Piston takes the table name from the class, so `Feed` uses `feeds`. Set `static table` for an existing table or an irregular plural.
+
+## Open questions
+
+- Which plural forms does Piston know, and does the build print the table name that it chose?
+- Does a field name such as `publishedAt` become a `published_at` column?

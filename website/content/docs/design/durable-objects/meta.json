@@ -1,0 +1,13 @@
+{
+  "title": "Durable Objects",
+  "pages": [
+    "registry",
+    "tenants",
+    "migrations",
+    "rooms",
+    "timers",
+    "scaling",
+    "backups",
+    "inspection"
+  ]
+}

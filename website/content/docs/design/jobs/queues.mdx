@@ -1,0 +1,22 @@
+---
+title: Raw queues
+description: Consuming and sending queue messages without a job class.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+A Worker can handle messages from another system, or process a whole batch in one call.
+
+## To settle
+
+- How a class consumes a queue that Piston did not create
+- How a consumer acknowledges part of a batch
+- How a consumer validates incoming message bodies
+- How R2 event notifications reach a class
+
+## References
+
+- [Void: Queues](https://void.cloud/guide/queues)
+- [Cloudflare: How Queues works](https://developers.cloudflare.com/queues/reference/how-queues-works/)

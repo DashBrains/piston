@@ -1,0 +1,20 @@
+---
+title: Idempotency keys
+description: Requests that are safe to send twice.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+Idempotency keys let a client retry a payment or order request and receive the first result without running the action twice.
+
+## To settle
+
+- Where Piston stores keys and results, and for how long
+- What happens when a duplicate request arrives while the first is still running
+- Which actions require a key
+
+## References
+
+- [Cruz: Idempotency](https://www.cruzjs.dev/advanced/idempotency/)

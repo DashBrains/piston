@@ -5,18 +5,18 @@ Piston is a Rails-style framework for Cloudflare Workers, built on [Hono](https:
 **Piston is in design. There is no package to install yet.** The npm package `@pistonjs/core` is an older Express framework and is not related to this version.
 
 ```ts
-export class Feed extends Model('feeds', (t) => ({
-  url: t.text().notNull().unique(),
-  title: t.text(),
-})) {}
+export class Feed extends ApplicationModel.fields({
+  url: string().required().unique(),
+  title: string(),
+}) {}
 
-export class FetchFeed extends Job {
-  async perform(feedId: number) {
-    const feed = await Feed.find(feedId)
+export class FetchFeedJob extends ApplicationJob.args({ feedId: number() }) {
+  async perform() {
+    const feed = await Feed.find(this.args.feedId)
   }
 }
 
-await FetchFeed.performLater(feed.id)
+await FetchFeedJob.later({ feedId: feed.id })
 ```
 
 The planned API is in [the design docs](website/content/docs/design).

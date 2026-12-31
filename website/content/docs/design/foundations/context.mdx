@@ -1,0 +1,25 @@
+---
+title: Context and lifecycle
+description: What exists during a request, job, cron run or object call.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+Each entry point opens a context that holds the bindings, the current user and the current tenant.
+
+## To settle
+
+- Which values the context holds, and how an application adds its own
+- What a job or a Durable Object call inherits from its caller
+- Where startup code runs
+- How an application schedules work after the response through `waitUntil`
+- What happens when code runs outside any context
+
+## References
+
+- [Rails: Initialization process](https://guides.rubyonrails.org/initialization.html)
+- [Void: Request state](https://void.cloud/guide/request-state)
+- [Cruz: Request lifecycle](https://www.cruzjs.dev/architecture/request-lifecycle/)
+- [Stratal: Lifecycle hooks](https://stratal.dev/core-concepts/lifecycle-hooks/)

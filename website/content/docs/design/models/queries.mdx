@@ -1,0 +1,24 @@
+---
+title: Queries and scopes
+description: Filtering, ordering, paging and named scopes.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+Common queries read well on the model, and complex ones stay in Drizzle.
+
+## To settle
+
+- Whether `where` returns a chainable query
+- How a model names and types reusable queries (scopes)
+- How cursor and page-number paging work
+- How an application loads records in batches
+- Where the model API stops and Drizzle begins
+
+## References
+
+- [Rails: Query interface](https://guides.rubyonrails.org/active_record_querying.html)
+- [Cruz: Queries](https://www.cruzjs.dev/database/queries/)
+- [Drizzle: select](https://orm.drizzle.team/docs/select)

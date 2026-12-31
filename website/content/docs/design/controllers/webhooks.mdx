@@ -1,0 +1,22 @@
+---
+title: Webhooks
+description: Receiving signed events and sending your own.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+Piston checks an incoming signature before the action runs, and delivers outgoing events through jobs.
+
+## To settle
+
+- How an application declares a provider signature and how Piston verifies it
+- How Piston detects and ignores duplicate deliveries
+- How Piston signs, retries and logs outgoing webhook deliveries
+- How a customer registers an endpoint safely
+
+## References
+
+- [Cruz: Webhooks](https://www.cruzjs.dev/advanced/webhooks/)
+- [Standard Webhooks](https://www.standardwebhooks.com/)

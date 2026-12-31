@@ -1,0 +1,23 @@
+---
+title: HTTP caching
+description: ETags, cache headers and cached responses at the edge.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+HTTP caching lets a Worker reuse or skip rebuilding a response when its underlying data has not changed.
+
+## To settle
+
+- How an action declares how long its response is fresh
+- How a record supplies an ETag
+- How a write clears cached responses
+- How private responses stay out of a shared cache
+
+## References
+
+- [Rails: Caching](https://guides.rubyonrails.org/caching_with_rails.html)
+- [Void: Revalidation](https://void.cloud/guide/edge/revalidation)
+- [Cloudflare: Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/)

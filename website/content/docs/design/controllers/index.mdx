@@ -1,0 +1,54 @@
+---
+title: Controllers
+description: Planned controller classes that answer HTTP requests.
+---
+
+<Callout title="Draft">
+  Returning plain data as JSON, typed input and the `static before` list are
+  agreed. The rest is a proposal. Nothing on this page is built.
+</Callout>
+
+In this planned API, a controller groups the actions for one resource. An action that returns a record or a list sends it as JSON.
+
+```ts title="app/controllers/feeds_controller.ts"
+export class FeedsController extends ApplicationController {
+  index() {
+    return Feed.all()
+  }
+
+  show() {
+    return Feed.find(this.params.id)
+  }
+
+  async create() {
+    const input = await this.params.permit(Feed, 'url', 'title')
+    return Feed.create(input)
+  }
+}
+```
+
+`permit` checks the input against the model and returns it with types. For input that is not a model, use a [form](/docs/design/controllers/parameters#forms).
+
+## Other responses
+
+Use `this.render()` for a page and `this.redirect()` to send the visitor elsewhere. `this.json(data, 201)` sends JSON with another status.
+
+A field marked `string().hidden()` never appears in JSON, so an action cannot return a password hash by accident.
+
+## Before actions
+
+`static before` lists what runs before the actions, and which actions skip it.
+
+```ts
+export class PostsController extends ApplicationController {
+  static before: Before<PostsController> = [
+    [authenticate, { except: ['index', 'show'] }],
+  ]
+}
+```
+
+Returning a `Response` from one of these functions stops the request. An action name that does not exist fails to compile.
+
+## Open questions
+
+- How does a list in `ApplicationController` combine with the list in another controller?

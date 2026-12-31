@@ -1,0 +1,23 @@
+---
+title: Streaming and server-sent events
+description: Responses that arrive in parts, and live event streams.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+An action can send a long response as it is produced, or push events to a browser.
+
+## To settle
+
+- How an action returns a stream
+- How a client reconnects and resumes
+- How a job or model publishes an event to connected clients
+- When an application should use server-sent events instead of a [WebSocket room](/docs/design/durable-objects/rooms)
+
+## References
+
+- [Void: Server-sent events](https://void.cloud/guide/sse)
+- [Void: Live event streams](https://void.cloud/guide/live)
+- [Stratal: Streaming](https://stratal.dev/guides/streaming/)

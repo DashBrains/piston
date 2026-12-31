@@ -1,6 +1,6 @@
 # Piston
 
-Piston is a public, Rails-style framework for Cloudflare Workers, built on Hono. It targets Workers only and has no frontend layer.
+Piston is a public, Rails-style framework for Cloudflare Workers, built on Hono. It targets Workers only. It renders views on the server and has no layer for browser code.
 
 ## Sources of truth
 
@@ -11,10 +11,15 @@ Piston is a public, Rails-style framework for Cloudflare Workers, built on Hono.
 ## Design rules
 
 - Prefer a default over an option. Every class must work with only its name and its body. Add an option when a real application needs a different value.
-- Use plain classes with static fields. Do not add decorators, a dependency injection container or module registration.
-- Keep Drizzle, Hono and Cloudflare types reachable. A user must be able to drop to the platform API without leaving Piston.
-- Read and write a Durable Object's storage only from its own methods. Expose behavior to other code as methods.
-- Never hide a platform limit that changes results, such as D1 having no interactive transactions. Fail with an error that names the limit.
+- Publish `@pistonjs/*` packages on one shared version. New applications start with `core`, `database`, `jobs`, `objects` and `storage`. `mail`, `auth` and `ai` are optional. Ask before adding one.
+- Autoload application classes and Piston's names at build time. Explicit imports still work.
+- Type everything with TypeScript and check outside data with Zod. Infer types from code. Generate only the autoload name list.
+- Name a class's data in the call it extends, as in `ApplicationModel.fields({})` and `ApplicationJob.args({})`. Use static fields for options. Do not add decorators or module registration.
+- Share services with `use(Service)`, one instance per request, job or object call. Never keep request data in module state.
+- Design test helpers with each feature. Its generator writes a test.
+- Keep Drizzle, Hono and Cloudflare types reachable. Users can drop to the platform API without leaving Piston.
+- Touch a Durable Object's storage only from code inside it: its methods, its channel and controllers under `r.inside`. Other code calls its methods.
+- Never hide a platform limit that changes results. Fail with an error that names the limit.
 
 ## Working commands and validation
 

@@ -1,0 +1,13 @@
+{
+  "title": "Operations",
+  "pages": [
+    "deployment",
+    "environments",
+    "logging",
+    "observability",
+    "error-reporting",
+    "health-checks",
+    "dashboard",
+    "costs"
+  ]
+}

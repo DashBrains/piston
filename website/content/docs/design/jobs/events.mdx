@@ -1,0 +1,23 @@
+---
+title: Events
+description: Telling other parts of the application that something happened.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+A model or job announces an event, and several listeners react without knowing each other.
+
+## To settle
+
+- How an application declares and types an event
+- Whether a listener runs in the request or as a job
+- What happens when one listener fails
+- How an application records an event in the same commit as the database write
+
+## References
+
+- [Rails: Active Support instrumentation](https://guides.rubyonrails.org/active_support_instrumentation.html)
+- [Cruz: Events](https://www.cruzjs.dev/advanced/events/)
+- [Stratal: Events](https://stratal.dev/core-concepts/events/)

@@ -1,0 +1,17 @@
+---
+title: Object timers
+description: Planned timers that wake an object later.
+---
+
+<Callout title="Draft">
+  This is a first proposal. Nothing on this page is agreed or built.
+</Callout>
+
+Cloudflare gives each object [one alarm](https://developers.cloudflare.com/durable-objects/api/alarms/). `this.laterIn('1 hour', 'closeCart', cartId)` stores any number of timers and sets the alarm to the earliest one.
+
+Each timer retries on its own, with the same retries and waits as a job. Cloudflare [stops retrying an alarm](https://developers.cloudflare.com/durable-objects/api/alarms/) after six failed retries, so Piston catches each timer's error and always sets the next alarm. One broken timer cannot stop the others.
+
+## Open questions
+
+- How is a timer cancelled or moved?
+- How does a timer repeat?

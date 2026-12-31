@@ -1,0 +1,23 @@
+---
+title: Scaling and sharding
+description: What to do when one object receives too much work.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+One object runs on one thread, so a busy one needs a cache, a split or a different design.
+
+## To settle
+
+- How an object shares work across several instances
+- How a caller picks a shard
+- How a caller serves reads from a cache in front of an object
+- What a caller sees when an object is overloaded
+- How Piston retries failed calls safely
+
+## References
+
+- [Cloudflare: Limits](https://developers.cloudflare.com/durable-objects/platform/limits/)
+- [Cloudflare: Error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/)
