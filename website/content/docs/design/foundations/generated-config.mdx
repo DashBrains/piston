@@ -3,16 +3,23 @@ title: Generated config
 description: The Cloudflare configuration and binding types that Piston works out.
 features:
   Worker settings without a config file: built
+  D1 binding from installed package: built
   Bindings worked out from classes: not designed
   Your own Cloudflare settings: not designed
   Resource names for each environment: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Worker settings without a config file and an automatic D1 binding named `DB`
+  when `@pistonjs/database` is in `package.json` are agreed and built, for
+  development, builds and tests. Deriving other bindings from classes, custom
+  Cloudflare settings and resource names for each environment are not designed
+  yet.
 </Callout>
 
-Piston reads the classes in `app/` and works out the bindings, triggers and types that they need. It gives them to Cloudflare's build tools directly, so there is no config file to commit.
+An application with `@pistonjs/database` in its `package.json` gets a D1 database named `DB` without a config file, in development, builds and tests.
+
+Beyond D1, Piston will read the classes in `app/` and work out the bindings, triggers and types that they need, passing them to Cloudflare's build tools directly so there is no config file to commit. That part is not designed yet.
 
 ## To settle
 

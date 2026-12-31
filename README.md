@@ -37,12 +37,13 @@ pnpm build:packages
 pnpm --filter blog dev
 ```
 
-| Folder          | What it holds                                       |
-| --------------- | --------------------------------------------------- |
-| `packages/core` | Controllers and routes, which run in the Worker     |
-| `packages/cli`  | Autoloading, builds and tests, which run in Node.js |
-| `examples/blog` | An example application that grows with each feature |
-| `website`       | The documentation and home page                     |
+| Folder              | What it holds                                                   |
+| ------------------- | --------------------------------------------------------------- |
+| `packages/core`     | Controllers and routes, which run in the Worker                 |
+| `packages/database` | Models, typed fields and D1 access, which run in the Worker     |
+| `packages/cli`      | Autoloading, builds, migrations and tests, which run in Node.js |
+| `examples/blog`     | An example application that grows with each feature             |
+| `website`           | The documentation and home page                                 |
 
 | Command               | What it does                                     |
 | --------------------- | ------------------------------------------------ |

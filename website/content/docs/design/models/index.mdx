@@ -1,33 +1,43 @@
 ---
 title: Models
-description: Planned Active Record style classes on top of Drizzle, for D1, Postgres and Durable Object storage.
+description: Active Record style classes on top of Drizzle for D1, with Postgres and Durable Object storage planned.
 features:
-  Typed fields: designed
-  Custom methods: designed
-  Create, find, update and delete: designed
-  Reading one table with Drizzle: designed
+  Typed fields: built
+  Custom methods: built
+  Create, find, update and delete: built
+  Reading one table with Drizzle: built
 ---
 
 <Callout title="Draft">
-  The `fields` syntax, custom methods and types without generated code are
-  agreed. The rest is a proposal. Nothing on this page is built.
+  The `fields` syntax, custom methods, types without generated code,
+  `RecordInvalid` on invalid saves, `await post.comments` with `include` and
+  `onDelete: 'delete'` on `hasMany` are agreed. Typed fields, `required`,
+  `unique` and `default`, automatic `id` and timestamps, table and column names
+  with `static tableName`, `create`, `find`, `save`, `update`, `reload`,
+  `destroy`, `RecordNotFound`, `Post.table` and `db()` are built on D1. Queries
+  such as `where`, associations, validation rules (`max`, `check` and
+  `RecordInvalid`), turning `RecordNotFound` into a 404 in controllers, Postgres
+  and Durable Object storage are planned.
 </Callout>
 
-A model names its columns in `fields` and keeps its behavior in the class body.
+An application defines `ApplicationModel extends Model` in `app/models/application_model.ts`, and each model extends `ApplicationModel.fields({ ... })` to declare its columns and keep its behavior in the class body.
 
-```ts title="app/models/feed.ts"
-export class Feed extends ApplicationModel.fields({
-  url: string().required().unique().check(z.url()),
-  title: string().max(120),
+```ts title="app/models/post.ts"
+export class Post extends ApplicationModel.fields({
+  slug: string().required().unique(),
+  title: string().required(),
+  body: text(),
+  published: boolean().default(false),
+  publishedAt: datetime(),
 }) {
-  articles = hasMany(() => Article)
+  comments = hasMany(() => Comment, { onDelete: 'delete' })
 
-  static untitled() {
-    return this.where({ title: null })
+  static published() {
+    return this.where({ published: true })
   }
 
-  get host() {
-    return new URL(this.url).host
+  get excerpt() {
+    return this.body ? this.body.slice(0, 140) : ''
   }
 
   async rename(title: string) {
@@ -36,33 +46,71 @@ export class Feed extends ApplicationModel.fields({
 }
 ```
 
-Each field sets the column type, the default and the validation rules. `check` adds any Zod type, so an application can write its own rules.
+The `fields` call, the field types and rules shown above, getters such as `excerpt` and instance methods such as `rename` are built. Methods on `ApplicationModel` are available in every model. `hasMany`, `onDelete: 'delete'` and `this.where` in the sample are planned and not built yet.
 
-Methods work as they do in Rails. A static method such as `Feed.untitled()` builds a query, and an instance method such as `feed.rename()` works on one record. Methods in `ApplicationModel` are available in every model.
+## Field types and rules
+
+Six field types are built for D1.
+
+| Field type   | TypeScript type | Column in D1              |
+| ------------ | --------------- | ------------------------- |
+| `string()`   | `string`        | `text`                    |
+| `text()`     | `string`        | `text`                    |
+| `integer()`  | `number`        | `integer`                 |
+| `float()`    | `number`        | `real`                    |
+| `boolean()`  | `boolean`       | `integer` in boolean mode |
+| `datetime()` | `Date`          | `integer` in milliseconds |
+
+Three column rules are built. `required()` adds `NOT NULL`, `unique()` adds a unique constraint, and `default(value)` or `default(() => value)` sets the value for a new record that leaves the field out. A field with `default()` is never empty, and a function runs once for each new record.
+
+Every record also gets `id` (an auto-incrementing integer primary key), `createdAt` and `updatedAt`. Piston rejects a field that reuses `id`, `createdAt`, `updatedAt` or the name of a method that every model has.
+
+Validation rules such as `max` and `check` with Zod are planned and not built yet. Once validations are built, saving an invalid record will throw `RecordInvalid`.
 
 ## Types
 
-TypeScript works out the types from the fields, without generated code. `feed.title` is `string | null`, and `Feed.create({ title: 'News' })` fails to compile because `url` is missing. Zod checks the same rules when the code runs.
+TypeScript infers every field type from `ApplicationModel.fields`, without generated code. `post.body` is `string | null`, `post.published` is `boolean` because it has a default, `post.id`, `post.createdAt` and `post.updatedAt` are read-only, and `Post.create({ title: 'Hello' })` fails to compile because `slug` is missing. Runtime validation with Zod is planned and not built yet.
 
 ## Reading and writing
 
 ```ts
-const feed = await Feed.create({ url: 'https://example.com/rss' })
-const same = await Feed.find(feed.id)
-const news = await Feed.where({ title: 'News' })
+const post = await Post.create({ slug: 'hello', title: 'Hello' })
+const same = await Post.find(post.id)
 
-feed.title = 'Example'
-await feed.save()
-await feed.destroy()
+post.title = 'Updated'
+await post.save()
+await post.update({ published: true })
+await post.reload()
+await post.destroy()
 ```
 
-`find` throws `RecordNotFound`, which a controller turns into a 404. IDs are whole numbers. `find` also accepts the text form that a URL carries, and treats any other text as a missing record. For a query that these methods do not cover, use Drizzle with `Feed.table`.
+- `Post.create` builds a record and inserts it into the table.
+- `Post.find` loads a record by its whole-number ID or the text form of that ID (such as from a URL) and throws `RecordNotFound` for a missing ID or any non-numeric text. Turning `RecordNotFound` into a 404 in controllers is planned and not built yet.
+- `post.save` inserts a new record or updates only the fields that changed since the last save, skipping the query when nothing changed.
+- `post.update` assigns the given fields and calls `save`.
+- `post.reload` reads the record from the database again and drops unsaved changes.
+- `post.destroy` deletes the record by ID.
 
-## Table names
+Saving a change to a record that is no longer in the table, reloading it or deleting it throws `RecordNotFound`.
 
-Piston takes the table name from the class, so `Feed` uses `feeds`. Set `static table` for an existing table or an irregular plural.
+A constructor that you write also runs each time `find` loads a record, so keep it free of side effects.
+
+Every model also implements `toJSON`, which returns `id`, the model's fields and the timestamps so a controller can send a record as JSON.
+
+Query builders (`where`, `order`, `limit`, `include`) and associations are planned and not built yet. Once associations are built, `await post.comments` will run the query or return what `include` loaded, and deleting a parent with children will fail unless `hasMany` sets `onDelete: 'delete'`.
+
+For a query that these methods do not cover, drop down to Drizzle with `db()` and `Post.table`. Both are built. `db()` returns the Drizzle D1 client without `transaction()`, because D1 rejects `BEGIN`. Use `db().batch()` to commit several writes together.
+
+```ts
+const rows = await db().select().from(Post.table)
+```
+
+## Table and column names
+
+Piston converts the class name to snake case and pluralizes the last word, so `Post` uses `posts` and `BlogPost` uses `blog_posts`. It knows common English plurals, such as `categories` and `people`. Set `static tableName = 'staff'` to override the derived table name. `Post.table` holds the Drizzle table itself.
+
+Piston converts camel case field names to snake case columns, so `publishedAt` becomes `published_at`.
 
 ## Open questions
 
-- Which plural forms does Piston know, and does the build print the table name that it chose?
-- Does a field name such as `publishedAt` become a `published_at` column?
+- Does the build print the table name that it chose for each model?

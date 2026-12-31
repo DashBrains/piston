@@ -1,20 +1,24 @@
 ---
 title: Conventions
-description: Planned defaults Piston derives from a class name and its folder, and how to change them.
+description: Defaults Piston derives from a class name and its folder, and how to change them.
 features:
   Classes without imports: built
   Class names from file names: built
-  Table, queue and route names from class names: designed
-  Bindings without passing env: designed
+  Table names from class names: built
+  Queue and route names from class names: designed
+  D1 binding without passing env: built
+  Other bindings without passing env: designed
 ---
 
 <Callout title="Draft">
-  The packages, autoloading, project layout and file names are agreed. The rest
-  is a proposal. Autoloading, one route and JSON responses work in the
-  repository and have no release yet. Nothing else on this page is built.
+  The packages, autoloading, project layout and file names are agreed.
+  Autoloading, one route, JSON responses, models on D1, automatic `DB` binding,
+  table and column names with `static tableName`, `Post.table`, `db()`,
+  `db/migrate/` and `db/schema.json` work in the repository and have no release
+  yet. Everything else on this page is planned.
 </Callout>
 
-In this planned design, every class works with only its name and its body. You add an option only when an application needs a different value.
+Every class works with only its name and its body. You add an option only when an application needs a different value.
 
 ## Project layout
 
@@ -22,10 +26,10 @@ In this planned design, every class works with only its name and its body. You a
 app/
   controllers/
     application_controller.ts
-    feeds_controller.ts
+    posts_controller.ts
   models/
     application_model.ts
-    feed.ts
+    post.ts
   jobs/
     application_job.ts
     fetch_feed_job.ts
@@ -38,25 +42,28 @@ app/
   forms/login_form.ts
   errors/plan_limit_reached.ts
   services/publishing.ts
-  views/feeds/index.tsx
+  views/posts/index.tsx
 config/
   routes.ts
   schedule.ts
 db/
   migrate/
+  schema.json
   objects/store/
   objects.json
 ```
 
-A file name is the class name in snake case, so `feeds_controller.ts` holds `FeedsController`. The build fails when the two do not match.
+`app/controllers/`, `app/models/`, `config/routes.ts`, `db/migrate/` and `db/schema.json` are built. Jobs, objects, channels, forms, errors, services, views, `config/schedule.ts`, `db/objects/` and `piston.config.ts` are planned.
+
+A file name is the class name in snake case, so `posts_controller.ts` holds `PostsController`. The build fails when the two do not match.
 
 A new application gets a base class for each folder, such as `ApplicationController` and `ApplicationModel`. Put behavior there when every class of that kind needs it.
 
-You do not maintain a Cloudflare config file. Piston works out the configuration from these files when it runs or builds the application. An optional `piston.config.ts` holds settings that have no default, such as a custom domain or a Hyperdrive ID. It also accepts any Cloudflare setting that Piston does not cover.
+You do not maintain a Cloudflare config file. Piston works out the configuration from these files and installed packages when it runs, builds or tests the application. An optional `piston.config.ts` (planned) will hold settings that have no default, such as a custom domain or a Hyperdrive ID, and accept any Cloudflare setting that Piston does not cover.
 
 ## Packages
 
-Piston is split into packages that share one version number.
+Piston is split into packages that share one version number. `@pistonjs/core`, `@pistonjs/database` and `@pistonjs/cli` exist in the repository today. The other packages and `piston add` are planned.
 
 | Package                 | What it holds                                           | In a new application |
 | ----------------------- | ------------------------------------------------------- | -------------------- |
@@ -69,7 +76,7 @@ Piston is split into packages that share one version number.
 | `@pistonjs/mail`        | Sending and receiving email                             | No                   |
 | `@pistonjs/better-auth` | Social login, passkeys and teams, through Better Auth   | No                   |
 
-`piston add mail` installs an optional package. Piston finds the installed packages itself, so there is nothing to register.
+`piston add mail` (planned) will install an optional package. Piston finds installed packages such as `@pistonjs/database` in `package.json`, so there is nothing to register.
 
 ## Autoloading
 
@@ -100,25 +107,27 @@ The same applies to code in another file that runs at that moment, such as the c
 
 ## Defaults
 
-| You write                                   | Piston assumes                                                                    | Change it with                                  |
-| ------------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `class Feed extends ApplicationModel`       | A `feeds` table in D1, plus `id`, `created_at` and `updated_at` columns           | `static table`, or a Hyperdrive ID for Postgres |
-| `class FetchFeedJob extends ApplicationJob` | The `default` queue, five retries, growing delays and a record of each failed job | `static queue`, `retries`                       |
-| `extends ApplicationObject`                 | SQLite storage near the first caller, a binding and a class export                | `static location`                               |
-| `Store.create()`                            | An entry in the registry, so `Store.find` and `Store.all` reach the object        | `static lookup` adds a unique key               |
-| `extends ApplicationController`             | JSON responses, a 404 for missing records and a 422 for invalid input             | Return a Hono `Response`                        |
+In the table below, the model defaults on D1 (`static tableName`, `posts`, `id`, `created_at` and `updated_at`) and JSON controller responses are built. Postgres, jobs, Durable Objects and turning missing records or invalid input into 404 and 422 responses are planned.
+
+| You write                                           | Piston assumes                                                                    | Change it with                                      |
+| --------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `class Post extends ApplicationModel.fields({ … })` | A `posts` table in D1, plus `id`, `created_at` and `updated_at` columns           | `static tableName`, or a Hyperdrive ID for Postgres |
+| `class FetchFeedJob extends ApplicationJob`         | The `default` queue, five retries, growing delays and a record of each failed job | `static queue`, `retries`                           |
+| `extends ApplicationObject`                         | SQLite storage near the first caller, a binding and a class export                | `static location`                                   |
+| `Store.create()`                                    | An entry in the registry, so `Store.find` and `Store.all` reach the object        | `static lookup` adds a unique key                   |
+| `extends ApplicationController`                     | JSON responses, a 404 for missing records and a 422 for invalid input             | Return a Hono `Response`                            |
 
 ## No decorators
 
-A class names its data in the call that it extends, as in `ApplicationModel.fields({ … })`, `ApplicationJob.args({ … })` and `ApplicationForm.fields({ … })`. TypeScript reads the types from there, and Zod checks the same rules when the code runs. Decorators cannot add types to the class they decorate, so `feed.title` would need a second declaration.
+A class names its data in the call that it extends, as in `ApplicationModel.fields({ … })` (built), `ApplicationJob.args({ … })` (planned) and `ApplicationForm.fields({ … })` (planned). TypeScript reads the types from there. Runtime Zod checks on those rules are planned. Decorators cannot add types to the class they decorate, so `post.title` would need a second declaration.
 
 ## Bindings without passing `env`
 
-`Feed.find(1)` takes no `env` argument. Piston opens a context for each request, message, cron run and object call, and reads bindings from it. Piston stores that context in `AsyncLocalStorage`, which Workers provides through the [`nodejs_compat` or `nodejs_als` flag](https://developers.cloudflare.com/workers/runtime-apis/nodejs/asynclocalstorage/).
+`Post.find(1)` takes no `env` argument. In `@pistonjs/database`, `db()` reads the `DB` binding from `env` exported by `cloudflare:workers`, which is built. Opening a context per request, message, cron run and object call in `AsyncLocalStorage` (through the [`nodejs_compat` or `nodejs_als` flag](https://developers.cloudflare.com/workers/runtime-apis/nodejs/asynclocalstorage/)) for other bindings and request state is planned.
 
 ## Dropping down
 
-Each layer exposes the one below it. `Feed.table` is a Drizzle table, `db()` is the Drizzle client, and a controller's `this.c` is the Hono context.
+Each layer exposes the one below it. `Post.table` is a Drizzle table and `db()` is the Drizzle D1 client without `transaction()`, and both are built. A controller's `this.c` exposes the Hono context.
 
 ## Open questions
 

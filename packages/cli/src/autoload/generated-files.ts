@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { databasePackage } from '../application-packages.js'
 import { type AppClasses } from './app-classes.js'
-import { pistonNames } from './piston-names.js'
 import { renderRuntimeTypes } from './runtime-types.js'
 
 const folder = '.piston'
@@ -16,13 +16,18 @@ export const classesFile = `${folder}/classes.js`
 export const loadedClassesFile = `${folder}/loaded-classes.js`
 
 /** Writes the files that Vite, the editor and `tsc` read. */
-export function writeGeneratedFiles(root: string, classes: AppClasses): void {
+export function writeGeneratedFiles(
+  root: string,
+  classes: AppClasses,
+  packages: ReadonlySet<string>,
+  pistonNames: ReadonlyMap<string, string>,
+): void {
   const files = {
     [workerEntry]: renderWorker(),
     [classesFile]: renderClasses(classes),
     [loadedClassesFile]: renderLoadedClasses(classes),
     // Not a .d.ts file, because skipLibCheck hides errors in those.
-    [`${folder}/names.ts`]: renderNames(classes),
+    [`${folder}/names.ts`]: renderNames(classes, packages, pistonNames),
     [`${folder}/runtime.d.ts`]: renderRuntimeTypes(new Set(classes.keys())),
   }
 
@@ -79,11 +84,19 @@ function renderLoadedClasses(classes: AppClasses): string {
  * type parameters, so nothing else about the class is generated. `GlobalProps`
  * gives `exports.default` its type in `cloudflare:workers`.
  */
-function renderNames(classes: AppClasses): string {
+function renderNames(
+  classes: AppClasses,
+  packages: ReadonlySet<string>,
+  pistonNames: ReadonlyMap<string, string>,
+): string {
   const sources = new Map<string, string>(pistonNames)
   for (const [name, file] of classes) sources.set(name, importPath(file))
 
   const modules = [...new Set(sources.values())]
+
+  const databaseType = classes.has('D1Database')
+    ? 'CloudflareD1Database'
+    : 'D1Database'
 
   return [
     notice,
@@ -97,6 +110,9 @@ function renderNames(classes: AppClasses): string {
         `  export import ${name} = module${modules.indexOf(from)}.${name}`,
     ),
     '  namespace Cloudflare {',
+    ...(packages.has(databasePackage)
+      ? ['    interface Env {', `      DB: ${databaseType}`, '    }']
+      : []),
     '    interface GlobalProps {',
     `      mainModule: typeof import('./worker.js')`,
     '    }',

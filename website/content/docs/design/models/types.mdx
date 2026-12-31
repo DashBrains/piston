@@ -1,22 +1,27 @@
 ---
 title: Attribute types
-description: Enums, JSON, money, dates and custom column types.
+description: Built-in column types, plus planned enums, JSON, money, calendar dates and custom types.
 features:
+  Built-in field types and datetime: built
   Enums: not designed
   JSON columns: not designed
-  Money and dates: not designed
+  Money and calendar dates: not designed
   Your own types: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  The six built-in field types (`string`, `text`, `integer`, `float`, `boolean`
+  and `datetime`) are agreed and built on D1. Enums, JSON columns, money,
+  calendar dates and custom attribute types are not designed yet.
 </Callout>
 
-Custom attribute types let a model expose richer TypeScript values, such as enums, money or parsed JSON, on top of raw database columns.
+Six field types are built on D1 today. `string()` and `text()` store text, `integer()` stores whole numbers, `float()` stores decimals in `real` columns, `boolean()` stores booleans in `integer` columns and `datetime()` exposes JavaScript `Date` values stored in milliseconds.
+
+Custom attribute types will let a model expose richer TypeScript values, such as enums, money, calendar dates or parsed JSON, on top of raw database columns. That layer is not designed yet.
 
 ## To settle
 
-- Which attribute types ship by default
+- Which richer attribute types ship beyond the six built-in field types
 - How an application declares enums and how Piston stores them
 - How an application types and validates JSON columns
 - How an application defines its own type

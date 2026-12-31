@@ -1,31 +1,61 @@
 ---
 title: Migrations
-description: Planned commands that change the database when models change.
+description: Commands that generate SQL migrations from models and apply them to D1, with deploy-time migrations planned.
 features:
-  Migrations generated from models: designed
-  Migrations written by hand: designed
+  Migrations generated from models: built
+  Migrations written by hand: built
+  Applying migrations locally and in tests: built
+  Applying migrations on deploy: designed
 ---
 
 <Callout title="Draft">
-  Migrations that you generate or write by hand are agreed. The rest is a
-  proposal. Nothing on this page is built.
+  Generating migrations from models, writing empty migrations by hand and
+  applying pending migrations to the local D1 database and in tests are agreed
+  and built. Applying migrations on deploy and Durable Object migrations are
+  proposals. Undoing a migration is not designed yet.
 </Callout>
 
-You can generate a migration or write it by hand. Both kinds are SQL files in `db/migrate/`, and Piston applies them in order.
+You can generate a migration from your models or write one by hand. Both kinds are SQL files in `db/migrate/`, named `<time>_<name>.sql` (for example, `20261231101500_create_posts.sql`), and Piston applies them in order.
 
 ```sh
-piston generate migration            # writes SQL for what changed in the models
-piston generate migration --empty    # creates a blank file for you to fill in
-piston db migrate                    # applies every pending migration
+piston generate migration [name]           # writes SQL for what changed in the models
+piston generate migration --empty <name>   # creates a blank file for you to fill in
+piston db migrate                          # applies every pending migration locally
 ```
 
-Drizzle Kit compares the models with the last migration to write the SQL. Its [custom migrations](https://orm.drizzle.team/docs/kit-custom-migrations) provide the blank file. You can edit a generated file before you apply it. Models that belong to a Durable Object get [their own migrations](/docs/design/durable-objects/migrations).
+`piston generate migration` compares your models with `db/schema.json`, writes a new SQL file to `db/migrate/` and updates `db/schema.json`. Commit both `db/migrate/` and `db/schema.json`. When you omit the name, Piston derives it from the change. Passing `--empty` writes a blank SQL file and requires a name. You can edit any generated file before you apply it. Do not edit it afterwards, because `piston db migrate` runs each file once.
 
-`piston deploy` applies them to production and [stops when one is unsafe](/docs/design/operations/deployment#unsafe-migrations).
+When a change removes a table or field and adds another, Piston asks in the terminal whether the old one has a new name:
+
+```text
+The models no longer have the column posts.body. What happened to it?
+  1. It is now content. Keep its values.
+  2. It was removed. Delete its values.
+Type a number from 1 to 2:
+```
+
+A renamed table or field keeps its data. When a change deletes a table or a field, the command names it, so read the file before you apply it. Outside a terminal, such as in CI, the command fails instead of asking.
+
+Before it writes a file, Piston runs every migration and the new SQL on a blank database. If something fails, it writes nothing and prints the reason. Every migration must therefore run on a blank database. Tests and new machines start with one too. The command does not see your rows. When they break a new rule, such as two equal values in a field that becomes `unique()`, `piston db migrate` fails and changes nothing.
+
+SQLite cannot change some columns in place, so Piston builds a new table and copies the rows. It keeps the rows, the records that belong to them and the IDs of deleted records. When an optional field gets a default that is not a function, records without a value get that default.
+
+The command refuses a change that would lose something, and says what to do instead:
+
+- A rebuild or a rename would undo something that you changed by hand, such as a column, an index, a trigger, a `CHECK` or a `COLLATE`. Piston prints the SQL that takes it out, so that you can put it back after the change.
+- A rebuilt table has another table that refers to it with a rule such as `ON DELETE CASCADE`, which would delete or change that table's rows.
+- A removed table still has another table that refers to it.
+- A view, or a trigger on another table, uses a column that the change removes.
+- The type of a column changes, such as text to integer, which would turn `007` into `7`.
+- A new field in an existing table is unique and has a default, so every record would get the same value.
+- A new required field in an existing table has no default. Either give the field a default that is not a function, or add the field as optional, fill the existing rows and then require it.
+
+`piston db migrate` applies pending files to the local D1 database and records them in `d1_migrations`, the table that Wrangler uses. Tests apply pending migrations on their own before each test file runs.
+
+Models that belong to a Durable Object will get [their own migrations](/docs/design/durable-objects/migrations), which is planned and not built yet. `piston deploy` will apply migrations to production and [stop when one is unsafe](/docs/design/operations/deployment#unsafe-migrations), which is planned too.
 
 ## Open questions
 
-- How does Piston tell a renamed field from a removed one and a new one?
 - Does a data change that needs TypeScript run as a job, or as a second kind of migration?
 - How does an application undo a migration?
 - How does Piston warn when a migration written by hand no longer matches the models?
