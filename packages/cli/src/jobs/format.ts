@@ -1,52 +1,56 @@
-export interface FailedJobRecord {
-  readonly id: number
-  readonly messageId: string
-  readonly job: string
-  readonly args: unknown
-  readonly errorName: string
-  readonly errorMessage: string
-  readonly errorStack: string | null
-  readonly attempts: number
-  readonly failedAt: string
-}
+/** One row with the property names of the model. */
+export type FailedJobRecord = Readonly<Record<string, unknown>>
 
 export interface FormatFailedJobsOptions {
   readonly json: boolean
 }
+
+const maxErrorLength = 200
 
 /** Formats local failed job records as aligned one-line rows or JSON. */
 export function formatFailedJobs(
   records: readonly FailedJobRecord[],
   { json }: FormatFailedJobsOptions,
 ): string {
-  if (json) {
-    return `${JSON.stringify(records, null, 2)}\n`
-  }
-
+  if (json) return `${JSON.stringify(records, null, 2)}\n`
   if (records.length === 0) return 'No failed jobs.\n'
 
-  const rows = records.map((record) => ({
-    id: String(record.id),
-    job: record.job,
-    attempts: `${record.attempts} ${record.attempts === 1 ? 'attempt' : 'attempts'}`,
-    time: record.failedAt.replace(/\.\d{3}Z$/, 'Z'),
-    error: oneLineError(record.errorName, record.errorMessage),
-  }))
+  const rows = records.map(
+    ({ id, job, attempts, failedAt, errorName, errorMessage }) => [
+      cell(id),
+      cell(job),
+      attempts === 1 ? '1 attempt' : `${cell(attempts)} attempts`,
+      cell(failedAt).replace(/\.\d{3}Z$/, 'Z'),
+      [cell(errorName), cell(errorMessage)]
+        .filter((text) => text !== '')
+        .join(': ')
+        .slice(0, maxErrorLength),
+    ],
+  )
 
-  const idWidth = Math.max(...rows.map(({ id }) => id.length))
-  const jobWidth = Math.max(...rows.map(({ job }) => job.length))
-  const attemptsWidth = Math.max(...rows.map(({ attempts }) => attempts.length))
+  const widths = [0, 1, 2, 3].map((column) =>
+    rows.reduce((width, row) => Math.max(width, row[column]?.length ?? 0), 0),
+  )
 
-  const lines = rows.map(
-    ({ id, job, attempts, time, error }) =>
-      `${id.padStart(idWidth)}  ${job.padEnd(jobWidth)}  ${attempts.padEnd(attemptsWidth)}  ${time}  ${error}`,
+  const lines = rows.map((row) =>
+    row
+      .map((text, column) =>
+        column === 0
+          ? text.padStart(widths[0] ?? 0)
+          : text.padEnd(widths[column] ?? 0),
+      )
+      .join('  ')
+      .trimEnd(),
   )
 
   return `${lines.join('\n')}\n`
 }
 
-function oneLineError(name: string, message: string): string {
-  const singleLine = message.replace(/\r?\n+/g, ' ').trim()
-
-  return singleLine === '' ? name : `${name}: ${singleLine}`
+/** Errors can hold line breaks and codes that change the terminal. */
+function cell(value: unknown): string {
+  return value === null || value === undefined
+    ? ''
+    : String(value)
+        .replace(/\p{Cc}+/gu, ' ')
+        .trim()
 }

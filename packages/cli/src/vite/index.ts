@@ -104,6 +104,17 @@ export function piston(): PluginOption[] {
             )
           }
 
+          for (const trigger of worker.triggers ?? []) {
+            if (
+              trigger.type === 'queue' &&
+              [queue, failedQueue].includes(trigger.name)
+            ) {
+              throw new Error(
+                `Piston sets the consumer of the queue ${trigger.name}. Remove its trigger from cloudflare.config.ts.`,
+              )
+            }
+          }
+
           worker.env = {
             ...worker.env,
             JOBS: { type: 'queue', name: queue },

@@ -87,7 +87,7 @@ When `@pistonjs/jobs` is in `package.json`, Piston adds two queue bindings and a
 - `JOBS` points to `<worker-name>-jobs`, where `<worker-name>` is the Worker name. Cloudflare allows 63 characters in a queue name, so the Worker name can have at most 51.
 - `FAILED_JOBS` points to `<worker-name>-jobs-failed`. Cloudflare moves an original message there without an error record only when every one of its 101 deliveries fails. When the application defines `FailedJob`, Piston adds a consumer for this queue and calls `FailedJob.record`.
 
-An application cannot use these two names for its own bindings.
+An application cannot use these two names for its own bindings, or add its own consumer for these two queues.
 
 All jobs share the single `<worker-name>-jobs` queue for now. Named queues (`static queue`) and per-queue concurrency (`static concurrency`) are planned.
 

@@ -8,18 +8,6 @@ import {
   formatFailedJobs,
 } from './format.js'
 
-interface StoredFailedJobRow {
-  readonly id: number
-  readonly message_id: string
-  readonly job: string
-  readonly args: string
-  readonly error_name: string
-  readonly error_message: string
-  readonly error_stack: string | null
-  readonly attempts: number
-  readonly failed_at: number | string
-}
-
 /** Lists records from the local `failed_jobs` table. */
 export async function listFailedJobs(
   root: string,
@@ -48,15 +36,15 @@ export async function listFailedJobs(
   }
 }
 
+type Row = Readonly<Record<string, unknown>>
+
 async function readRows(
   database: Awaited<ReturnType<typeof openDatabase>>['database'],
-): Promise<StoredFailedJobRow[]> {
+): Promise<readonly Row[]> {
   try {
     const { results } = await database
-      .prepare(
-        'SELECT id, message_id, job, args, error_name, error_message, error_stack, attempts, failed_at FROM failed_jobs ORDER BY id ASC',
-      )
-      .all<StoredFailedJobRow>()
+      .prepare('SELECT * FROM failed_jobs ORDER BY id')
+      .all<Row>()
 
     return results
   } catch (cause) {
@@ -74,18 +62,26 @@ async function readRows(
   }
 }
 
-function toRecord(row: StoredFailedJobRow): FailedJobRecord {
-  return {
-    id: row.id,
-    messageId: row.message_id,
-    job: row.job,
-    args: parseStoredArgs(row.args),
-    errorName: row.error_name,
-    errorMessage: row.error_message,
-    errorStack: row.error_stack,
-    attempts: row.attempts,
-    failedAt: formatTimestamp(row.failed_at),
+/** The table belongs to the application, so it can have other columns. */
+function toRecord(row: Row): FailedJobRecord {
+  return Object.fromEntries(
+    Object.entries(row).map(([column, value]) => [
+      column.replace(/_([a-z0-9])/g, (_match, letter: string) =>
+        letter.toUpperCase(),
+      ),
+      readValue(column, value),
+    ]),
+  )
+}
+
+function readValue(column: string, value: unknown): unknown {
+  if (column === 'args' && typeof value === 'string') {
+    return parseStoredArgs(value)
   }
+
+  return column.endsWith('_at') && typeof value === 'number'
+    ? new Date(value).toISOString()
+    : value
 }
 
 function parseStoredArgs(raw: string): unknown {
@@ -94,10 +90,4 @@ function parseStoredArgs(raw: string): unknown {
   } catch {
     return raw
   }
-}
-
-function formatTimestamp(value: number | string): string {
-  const date = new Date(value)
-
-  return Number.isNaN(date.getTime()) ? String(value) : date.toISOString()
 }

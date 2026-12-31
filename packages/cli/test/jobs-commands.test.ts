@@ -115,6 +115,7 @@ async function setupJobsApp(): Promise<void> {
       '}) {',
       '  async perform(): Promise<void> {',
       "    if (this.args.fail) throw new Error('Post job exploded')",
+      "    if (this.args.title === 'odd') throw Object.create(null)",
       '',
       '    await Post.create({ title: this.args.title })',
       '',
@@ -155,7 +156,7 @@ test('jobs failed reports missing FailedJob, empty state, one-line rows without 
     job: 'CreatePostJob',
     args: { title: 'secret-token-value' },
     errorName: 'Error',
-    errorMessage: 'Line one\nLine two',
+    errorMessage: `Line one\nLine \u001b[31mtwo\r${'x'.repeat(500)}`,
     errorStack: 'Error: Line one\n  at app/jobs/create_post_job.ts:9',
     attempts: 6,
     failedAt: new Date('2026-01-02T03:04:05.000Z'),
@@ -181,7 +182,8 @@ test('jobs failed reports missing FailedJob, empty state, one-line rows without 
   expect(lines[0]).toContain('CreatePostJob')
   expect(lines[0]).toContain('6 attempts')
   expect(lines[0]).toContain('2026-01-02T03:04:05Z')
-  expect(lines[0]).toContain('Error: Line one Line two')
+  expect(lines[0]).toContain('Error: Line one Line  [31mtwo xxx')
+  expect(lines[0]?.length).toBeLessThan(300)
   expect(lines[1]).toContain(String(secondId))
   expect(lines[1]).toContain('CleanupJob')
   expect(lines[1]).toContain('1 attempt')
@@ -193,14 +195,14 @@ test('jobs failed reports missing FailedJob, empty state, one-line rows without 
   const json = await run('jobs', 'failed', '--json')
   expect(json.status, json.stderr).toBe(0)
 
-  expect(JSON.parse(json.stdout)).toEqual([
+  expect(JSON.parse(json.stdout)).toMatchObject([
     {
       id: firstId,
       messageId: 'msg-1',
       job: 'CreatePostJob',
       args: { title: 'secret-token-value' },
       errorName: 'Error',
-      errorMessage: 'Line one\nLine two',
+      errorMessage: expect.stringMatching(/^Line one\nLine .*x{500}$/s),
       errorStack: 'Error: Line one\n  at app/jobs/create_post_job.ts:9',
       attempts: 6,
       failedAt: '2026-01-02T03:04:05.000Z',
@@ -215,8 +217,27 @@ test('jobs failed reports missing FailedJob, empty state, one-line rows without 
       errorStack: null,
       attempts: 1,
       failedAt: '2026-01-02T04:05:06.000Z',
+      createdAt: expect.stringMatching(/Z$/),
     },
   ])
+
+  // The application owns the table and can change its columns.
+  write(
+    'db/migrate/29991231000000_change_failed_jobs.sql',
+    [
+      'ALTER TABLE failed_jobs DROP COLUMN error_stack;',
+      '--> statement-breakpoint',
+      "ALTER TABLE failed_jobs ADD COLUMN region text DEFAULT 'eu';",
+    ].join('\n'),
+  )
+
+  const migrated = await run('db', 'migrate')
+  expect(migrated.status, migrated.stderr).toBe(0)
+  expect(await run('jobs', 'failed')).toEqual(listed)
+  const changed = await run('jobs', 'failed', '--json')
+  const [first] = JSON.parse(changed.stdout) as Record<string, unknown>[]
+  expect(first).toMatchObject({ messageId: 'msg-1', region: 'eu' })
+  expect(first).not.toHaveProperty('errorStack')
 })
 
 test('jobs retry runs selected and --all failed jobs with follow-ups and keeps failing records', async () => {
@@ -274,6 +295,17 @@ test('jobs retry runs selected and --all failed jobs with follow-ups and keeps f
     await queryAll<{ id: number }>('SELECT id FROM failed_jobs ORDER BY id'),
   ).toEqual([{ id: badId }])
 
+  const oddId = await insertFailedJob({
+    messageId: 'msg-odd',
+    job: 'CreatePostJob',
+    args: { title: 'odd' },
+    errorName: 'Error',
+    errorMessage: 'temporary',
+    errorStack: null,
+    attempts: 1,
+    failedAt: new Date('2026-01-02T03:06:05.000Z'),
+  })
+
   const secondGoodId = await insertFailedJob({
     messageId: 'msg-good-2',
     job: 'CreatePostJob',
@@ -294,9 +326,13 @@ test('jobs retry runs selected and --all failed jobs with follow-ups and keeps f
 
   expect(allWithFailure.stderr).toContain(`Failed #${badId} (CreatePostJob):`)
 
+  expect(allWithFailure.stderr).toContain(
+    `Failed #${oddId} (CreatePostJob): Something that is not an Error was thrown.`,
+  )
+
   expect(
     await queryAll<{ id: number }>('SELECT id FROM failed_jobs ORDER BY id'),
-  ).toEqual([{ id: badId }])
+  ).toEqual([{ id: badId }, { id: oddId }])
 
   expect(
     await queryAll<{ title: string }>('SELECT title FROM posts ORDER BY id'),

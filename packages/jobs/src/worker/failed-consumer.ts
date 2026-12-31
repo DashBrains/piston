@@ -35,25 +35,20 @@ export async function consumeFailedBatch(
   )
 }
 
-function findFailedJob(classes: LoadedClasses): FailedJobRecorder | undefined {
-  for (const [key, value] of Object.entries(classes)) {
-    const matches =
-      key === 'FailedJob' ||
-      (typeof value === 'function' && value.name === 'FailedJob')
+function findFailedJob({
+  FailedJob,
+}: LoadedClasses): FailedJobRecorder | undefined {
+  if (FailedJob === undefined) return undefined
 
-    if (!matches) continue
-
-    if (
-      typeof value !== 'function' ||
-      typeof (value as { record?: unknown }).record !== 'function'
-    ) {
-      throw new Error('FailedJob must define a static record(failure) method.')
-    }
-
-    return value as unknown as FailedJobRecorder
+  if (
+    typeof FailedJob !== 'function' ||
+    !('record' in FailedJob) ||
+    typeof FailedJob.record !== 'function'
+  ) {
+    throw new Error('FailedJob must define a static record(failure) method.')
   }
 
-  return undefined
+  return FailedJob as unknown as FailedJobRecorder
 }
 
 async function consumeFailed(
