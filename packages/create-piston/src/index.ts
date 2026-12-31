@@ -1,15 +1,14 @@
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import { type CreateOptions, createApplication } from './create.js'
-import { type CommandRunner } from './exec.js'
-import { type packLocalPackages } from './local.js'
+import { type CommandRunner, InterruptedError } from './exec.js'
 import { type TargetApplication } from './name.js'
 import {
   type PackageManager,
   detectPackageManager,
   parsePackageManager,
 } from './package-manager.js'
-import { type ReleaseVersions, readVersions } from './versions.js'
+import { readVersions } from './versions.js'
 
 export { createApplication }
 export type { CreateOptions, PackageManager, TargetApplication }
@@ -20,13 +19,7 @@ export interface RunEnvironment {
   readonly stdin?: NodeJS.ReadableStream
   readonly stdout?: NodeJS.WritableStream
   readonly stderr?: NodeJS.WritableStream
-  readonly isTTY?: boolean
-  readonly prompt?: (question: string) => Promise<string>
   readonly runCommand?: CommandRunner
-  readonly versions?: ReleaseVersions
-  readonly localWorkspace?: string | null
-  readonly packLocal?: typeof packLocalPackages
-  readonly inheritInstallStdio?: boolean
 }
 
 interface ParsedCli {
@@ -40,6 +33,8 @@ interface ParsedCli {
   readonly yes: boolean
 }
 
+const defaultDirectory = 'my-app'
+
 /** Runs the create-piston command and returns the exit code. */
 export async function run(
   args: readonly string[],
@@ -50,8 +45,7 @@ export async function run(
   const stdin = runtime.stdin ?? process.stdin
   const stdout = runtime.stdout ?? process.stdout
   const stderr = runtime.stderr ?? process.stderr
-
-  const isTTY = runtime.isTTY ?? (isTerminal(stdin) && isTerminal(stdout))
+  const isTTY = isTerminal(stdin) && isTerminal(stdout)
 
   let parsed: ParsedCli
 
@@ -71,8 +65,7 @@ export async function run(
   }
 
   if (parsed.version) {
-    const versions = runtime.versions ?? readVersions()
-    stdout.write(`${versions.piston}\n`)
+    stdout.write(`${readVersions().piston}\n`)
 
     return 0
   }
@@ -83,16 +76,12 @@ export async function run(
         ? parsePackageManager(parsed.pm)
         : detectPackageManager(env.npm_config_user_agent)
 
-    const ask = runtime.prompt ?? createTerminalPrompt(stdin, stdout)
-
-    const directory = await resolveDirectory(
-      parsed.directory,
-      parsed.yes,
+    const { directory, eslint } = await resolveInputs(
+      parsed,
       isTTY,
-      ask,
+      stdin,
+      stdout,
     )
-
-    const eslint = await resolveEslint(parsed.eslint, parsed.yes, isTTY, ask)
 
     await createApplication({
       directory,
@@ -106,18 +95,22 @@ export async function run(
       ...(runtime.runCommand !== undefined && {
         runCommand: runtime.runCommand,
       }),
-      ...(runtime.versions !== undefined && { versions: runtime.versions }),
-      ...(runtime.localWorkspace !== undefined && {
-        localWorkspace: runtime.localWorkspace,
-      }),
-      ...(runtime.packLocal !== undefined && { packLocal: runtime.packLocal }),
-      ...(runtime.inheritInstallStdio !== undefined && {
-        inheritInstallStdio: runtime.inheritInstallStdio,
-      }),
     })
 
     return 0
   } catch (error) {
+    if (error instanceof InterruptedError) {
+      stderr.write(`${error.message.trimEnd()}\n`)
+
+      return error.exitCode
+    }
+
+    if (isAbortError(error)) {
+      stderr.write('\nCancelled.\n')
+
+      return 130
+    }
+
     const message = error instanceof Error ? error.message : String(error)
     stderr.write(`${message.trimEnd()}\n`)
 
@@ -160,51 +153,54 @@ function parseCliArgs(args: readonly string[]): ParsedCli {
   }
 }
 
-async function resolveDirectory(
-  directory: string | undefined,
-  yes: boolean,
+async function resolveInputs(
+  parsed: ParsedCli,
   isTTY: boolean,
-  ask: (question: string) => Promise<string>,
-): Promise<string> {
-  if (directory !== undefined) return directory
+  stdin: NodeJS.ReadableStream,
+  stdout: NodeJS.WritableStream,
+): Promise<{ readonly directory: string; readonly eslint: boolean }> {
+  const needsDirectory = parsed.directory === undefined && !parsed.yes
+  const needsEslint = parsed.eslint === undefined && !parsed.yes && isTTY
 
-  if (!isTTY || yes) {
+  if (needsDirectory && !isTTY) {
     throw new Error(
-      'Missing application directory. Pass a directory name, such as "create-piston my-app".',
+      `Missing application directory. Pass a directory name, such as "create-piston ${defaultDirectory}", or pass --yes to use "${defaultDirectory}".`,
     )
   }
 
-  const answer = (await ask('Application directory (my-app): ')).trim()
-
-  return answer.length > 0 ? answer : 'my-app'
-}
-
-async function resolveEslint(
-  eslint: boolean | undefined,
-  yes: boolean,
-  isTTY: boolean,
-  ask: (question: string) => Promise<string>,
-): Promise<boolean> {
-  if (eslint !== undefined) return eslint
-  if (!isTTY || yes) return false
-
-  const answer = (await ask('Add ESLint? (y/N) ')).trim().toLowerCase()
-
-  return answer === 'y' || answer === 'yes'
-}
-
-function createTerminalPrompt(
-  input: NodeJS.ReadableStream,
-  output: NodeJS.WritableStream,
-): (question: string) => Promise<string> {
-  return async (question: string): Promise<string> => {
-    const rl = createInterface({ input, output })
-
-    try {
-      return await rl.question(question)
-    } finally {
-      rl.close()
+  if (!needsDirectory && !needsEslint) {
+    return {
+      directory: parsed.directory ?? defaultDirectory,
+      eslint: parsed.eslint ?? false,
     }
+  }
+
+  const rl = createInterface({ input: stdin, output: stdout })
+
+  try {
+    let directory = parsed.directory ?? defaultDirectory
+
+    if (needsDirectory) {
+      const answer = (
+        await rl.question(`Application directory (${defaultDirectory}): `)
+      ).trim()
+
+      directory = answer.length > 0 ? answer : defaultDirectory
+    }
+
+    let eslint = parsed.eslint ?? false
+
+    if (needsEslint) {
+      const answer = (await rl.question('Add ESLint? (y/N) '))
+        .trim()
+        .toLowerCase()
+
+      eslint = answer === 'y' || answer === 'yes'
+    }
+
+    return { directory, eslint }
+  } finally {
+    rl.close()
   }
 }
 
@@ -212,9 +208,17 @@ function isTerminal(stream: object): boolean {
   return 'isTTY' in stream && stream.isTTY === true
 }
 
+function isAbortError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === 'AbortError' ||
+      ('code' in error && error.code === 'ABORT_ERR'))
+  )
+}
+
 function helpText(): string {
   return [
-    'Usage: create-piston <directory> [options]',
+    'Usage: create-piston [directory] [options]',
     '',
     'Options:',
     '  --pm <npm|pnpm|yarn|bun>  Package manager to use for install and next steps',

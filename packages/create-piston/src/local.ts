@@ -1,11 +1,15 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type CommandRunner, runChildCommand } from './exec.js'
+import {
+  type CommandRunner,
+  InterruptedError,
+  runChildCommand,
+} from './exec.js'
 
 /**
  * Local checkout support before @pistonjs/* packages are published to npm.
- * Remove this file and its two calls in create.ts once releases ship on npm.
+ * Remove this file and its calls in create.ts once releases ship on npm.
  */
 
 export const localTarballsDirectory = '.piston-local'
@@ -14,6 +18,11 @@ export interface PistonDependencies {
   readonly core: string
   readonly database: string
   readonly cli: string
+}
+
+export interface StagedTarball {
+  readonly fileName: string
+  readonly sourcePath: string
 }
 
 const localPackages = ['core', 'database', 'cli'] as const
@@ -56,31 +65,46 @@ export function assertLocalPackagesBuilt(workspaceRoot: string): void {
   )
 }
 
-/** Packs core, database and cli into the new application so workspace:* resolves outside the repo. */
+/** Dependency specifiers pointing at locally packed tarballs inside the application. */
+export function localDependencies(version: string): PistonDependencies {
+  return {
+    core: `file:./${localTarballsDirectory}/pistonjs-core-${version}.tgz`,
+    database: `file:./${localTarballsDirectory}/pistonjs-database-${version}.tgz`,
+    cli: `file:./${localTarballsDirectory}/pistonjs-cli-${version}.tgz`,
+  }
+}
+
+/** Dependency specifiers for published @pistonjs/* releases. */
+export function publishedDependencies(version: string): PistonDependencies {
+  const range = `^${version}`
+
+  return { core: range, database: range, cli: range }
+}
+
+/** Packs core, database and cli into a private temporary directory before touching the target. */
 export async function packLocalPackages(
   workspaceRoot: string,
-  targetDir: string,
+  stagingDir: string,
   version: string,
   runCommand: CommandRunner = runChildCommand,
-): Promise<PistonDependencies> {
-  const destination = path.join(targetDir, localTarballsDirectory)
-  mkdirSync(destination, { recursive: true })
-
-  const tarballs: Record<(typeof localPackages)[number], string> = {
-    core: '',
-    database: '',
-    cli: '',
-  }
+): Promise<readonly StagedTarball[]> {
+  const staged: StagedTarball[] = []
 
   for (const name of localPackages) {
     const fileName = `pistonjs-${name}-${version}.tgz`
-    const outPath = path.join(destination, fileName)
+    const outPath = path.join(stagingDir, fileName)
     const packageDir = path.join(workspaceRoot, 'packages', name)
 
     const result = await runCommand('pnpm', ['pack', '--out', outPath], {
       cwd: packageDir,
       stdio: 'pipe',
     })
+
+    if (result.signal === 'SIGINT') {
+      throw new InterruptedError(
+        'Cancelled before writing any application files.',
+      )
+    }
 
     if (result.errorCode === 'ENOENT') {
       throw new Error(
@@ -97,8 +121,8 @@ export async function packLocalPackages(
       )
     }
 
-    tarballs[name] = `file:./${localTarballsDirectory}/${fileName}`
+    staged.push({ fileName, sourcePath: outPath })
   }
 
-  return tarballs
+  return staged
 }

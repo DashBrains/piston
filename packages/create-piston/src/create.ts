@@ -1,30 +1,36 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { styleText } from 'node:util'
-import { type CommandRunner, runChildCommand } from './exec.js'
 import {
-  type PistonDependencies,
+  type CommandRunner,
+  InterruptedError,
+  runChildCommand,
+} from './exec.js'
+import {
   assertLocalPackagesBuilt,
   findLocalWorkspace,
-  localTarballsDirectory,
+  localDependencies,
   packLocalPackages,
+  publishedDependencies,
 } from './local.js'
 import { type TargetApplication, resolveTarget } from './name.js'
 import {
   type PackageManager,
   installArgs,
   installCommand,
+  quoteShellPath,
+  resumeInstallCommand,
   scriptCommand,
 } from './package-manager.js'
+import {
+  assertAvailableDirectory,
+  findParentGitRepository,
+  findParentPnpmWorkspace,
+  writeApplicationFiles,
+} from './target-fs.js'
 import { renderFiles } from './template.js'
-import { type ReleaseVersions, readVersions } from './versions.js'
+import { readVersions } from './versions.js'
 
 export interface CreateOptions {
   readonly directory: string
@@ -36,77 +42,87 @@ export interface CreateOptions {
   readonly stdout: NodeJS.WritableStream
   readonly stderr: NodeJS.WritableStream
   readonly runCommand?: CommandRunner
-  readonly versions?: ReleaseVersions
-  readonly localWorkspace?: string | null
-  readonly packLocal?: typeof packLocalPackages
-  readonly inheritInstallStdio?: boolean
 }
 
-/** Creates a new Piston application in the target directory. */
+/** Creates a new Piston application in the target directory without ever deleting existing files. */
 export async function createApplication(
   options: CreateOptions,
 ): Promise<TargetApplication> {
   const target = resolveTarget(options.directory, options.cwd)
-  const createdDir = assertEmptyDirectory(target.targetDir, target.displayDir)
-  const versions = options.versions ?? readVersions()
+  assertAvailableDirectory(target.targetDir, target.displayDir)
 
-  const localWorkspace =
-    options.localWorkspace === undefined
-      ? findLocalWorkspace(versions.piston)
-      : (options.localWorkspace ?? undefined)
+  const versions = readVersions()
+  const localWorkspace = findLocalWorkspace(versions.piston)
 
   if (localWorkspace !== undefined) assertLocalPackagesBuilt(localWorkspace)
 
+  const parentWorkspace =
+    options.pm === 'pnpm'
+      ? findParentPnpmWorkspace(target.targetDir)
+      : undefined
+
+  const inGitRepo =
+    options.git && findParentGitRepository(target.targetDir) !== undefined
+
+  const piston =
+    localWorkspace !== undefined
+      ? localDependencies(versions.piston)
+      : publishedDependencies(versions.piston)
+
+  const files = renderFiles({
+    packageName: target.packageName,
+    piston,
+    peers: versions.peers,
+    eslint: options.eslint,
+    local: localWorkspace !== undefined,
+    pnpmWorkspace: options.pm === 'pnpm' && parentWorkspace === undefined,
+  })
+
   const runCommand = options.runCommand ?? runChildCommand
-  const packLocal = options.packLocal ?? packLocalPackages
 
   options.stdout.write(
     `Creating Piston application in ${target.displayDir}...\n`,
   )
 
-  const writtenRoots = new Set<string>()
+  if (localWorkspace !== undefined) {
+    const stagingDir = mkdtempSync(path.join(os.tmpdir(), 'create-piston-'))
 
-  try {
-    if (createdDir) mkdirSync(target.targetDir, { recursive: true })
-    if (localWorkspace !== undefined) writtenRoots.add(localTarballsDirectory)
+    try {
+      const tarballs = await packLocalPackages(
+        localWorkspace,
+        stagingDir,
+        versions.piston,
+        runCommand,
+      )
 
-    const piston: PistonDependencies =
-      localWorkspace !== undefined
-        ? await packLocal(
-            localWorkspace,
-            target.targetDir,
-            versions.piston,
-            runCommand,
-          )
-        : publishedDependencies(versions.piston)
-
-    const files = renderFiles({
-      packageName: target.packageName,
-      pm: options.pm,
-      piston,
-      peers: versions.peers,
-      eslint: options.eslint,
-      local: localWorkspace !== undefined,
-    })
-
-    for (const file of files) {
-      const topEntry = file.path.split('/', 1)[0]
-
-      if (topEntry !== undefined) writtenRoots.add(topEntry)
-
-      const fullPath = path.join(target.targetDir, file.path)
-      mkdirSync(path.dirname(fullPath), { recursive: true })
-      writeFileSync(fullPath, file.content)
+      assertAvailableDirectory(target.targetDir, target.displayDir)
+      writeApplicationFiles(target, files, tarballs)
+    } finally {
+      rmSync(stagingDir, { recursive: true, force: true })
     }
-  } catch (error) {
-    const cleanup = rollback(target.targetDir, createdDir, writtenRoots)
-    const message = error instanceof Error ? error.message : String(error)
+  } else {
+    writeApplicationFiles(target, files, [])
+  }
 
-    throw new Error(`${message} ${cleanup}`)
+  if (parentWorkspace !== undefined) {
+    options.stdout.write(
+      formatParentWorkspaceNote(options.cwd, parentWorkspace),
+    )
   }
 
   if (options.git) {
-    await initGit(target.targetDir, options.stderr, runCommand)
+    if (inGitRepo) {
+      options.stdout.write(
+        'Skipped git init because this folder is inside a Git repository.\n',
+      )
+    } else {
+      await initGit(
+        target.targetDir,
+        target.displayDir,
+        options.stderr,
+        runCommand,
+      )
+    }
   }
 
   if (options.install) {
@@ -116,7 +132,6 @@ export async function createApplication(
       target.targetDir,
       target.displayDir,
       options.pm,
-      options.inheritInstallStdio ?? true,
       runCommand,
     )
   }
@@ -134,54 +149,22 @@ export async function createApplication(
   return target
 }
 
-function assertEmptyDirectory(targetDir: string, displayDir: string): boolean {
-  if (!existsSync(targetDir)) return true
+function formatParentWorkspaceNote(cwd: string, workspaceFile: string): string {
+  const displayPath = path.relative(cwd, workspaceFile) || workspaceFile
 
-  const stats = statSync(targetDir)
-
-  if (!stats.isDirectory()) {
-    throw new Error(
-      `"${displayDir}" is a file, not a directory. Choose another directory name.`,
-    )
-  }
-
-  if (readdirSync(targetDir).length > 0) {
-    throw new Error(
-      `Directory "${displayDir}" is not empty. Choose another directory name or empty it first.`,
-    )
-  }
-
-  return false
-}
-
-function publishedDependencies(version: string): PistonDependencies {
-  const range = `^${version}`
-
-  return { core: range, database: range, cli: range }
-}
-
-function rollback(
-  targetDir: string,
-  createdDir: boolean,
-  writtenRoots: ReadonlySet<string>,
-): string {
-  try {
-    if (createdDir) {
-      rmSync(targetDir, { recursive: true, force: true })
-    } else {
-      for (const entry of writtenRoots) {
-        rmSync(path.join(targetDir, entry), { recursive: true, force: true })
-      }
-    }
-
-    return 'Removed partial files, so nothing was left behind.'
-  } catch {
-    return `Could not clean up partial files in "${targetDir}". Remove that folder before trying again.`
-  }
+  return [
+    `Found a parent pnpm workspace at ${displayPath}.`,
+    'Skipped pnpm-workspace.yaml. Add these lines to that file so esbuild and workerd can run their install scripts:',
+    '  allowBuilds:',
+    '    esbuild: true',
+    '    workerd: true',
+    '',
+  ].join('\n')
 }
 
 async function initGit(
   targetDir: string,
+  displayDir: string,
   stderr: NodeJS.WritableStream,
   runCommand: CommandRunner,
 ): Promise<void> {
@@ -189,6 +172,12 @@ async function initGit(
     cwd: targetDir,
     stdio: 'pipe',
   })
+
+  if (result.signal === 'SIGINT') {
+    throw new InterruptedError(
+      `Stopped during git init. Your application files are in "${displayDir}".`,
+    )
+  }
 
   if (result.exitCode === 0) return
 
@@ -205,26 +194,33 @@ async function installPackages(
   targetDir: string,
   displayDir: string,
   pm: PackageManager,
-  inheritStdio: boolean,
   runCommand: CommandRunner,
 ): Promise<void> {
   const result = await runCommand(pm, installArgs(), {
     cwd: targetDir,
-    stdio: inheritStdio ? 'inherit' : 'pipe',
+    stdio: 'inherit',
   })
 
   if (result.exitCode === 0) return
 
-  const cdStep = displayDir === '.' ? '' : `cd ${displayDir} && `
+  const resume = resumeInstallCommand(displayDir, pm)
+
+  if (result.signal === 'SIGINT') {
+    throw new InterruptedError(
+      `Installation stopped. Your application files are in "${displayDir}". Resume with:\n  ${resume}`,
+    )
+  }
 
   if (result.errorCode === 'ENOENT') {
+    const fallback = resumeInstallCommand(displayDir, 'npm')
+
     throw new Error(
-      `Could not run "${pm}": command not found. Your application files were written to "${displayDir}". Install ${pm} or run another package manager inside that folder (for example, "${cdStep}npm install").`,
+      `Could not run "${pm}": command not found. Your application files are in "${displayDir}". Install ${pm}, or run another package manager inside that folder:\n  ${fallback}`,
     )
   }
 
   throw new Error(
-    `Installing packages with "${installCommand(pm)}" failed. Check your network connection and package manager setup. Your application files were written to "${displayDir}"; run "${cdStep}${installCommand(pm)}" once the problem is fixed, or remove the folder.`,
+    `Installing packages with "${installCommand(pm)}" failed. Check your network connection and package manager setup. Your application files are in "${displayDir}". Resume with:\n  ${resume}`,
   )
 }
 
@@ -238,7 +234,7 @@ function formatSuccess(
   const heading = styleText('green', `Created ${displayDir}.`, { stream })
   const steps: string[] = []
 
-  if (displayDir !== '.') steps.push(`  cd ${displayDir}`)
+  if (displayDir !== '.') steps.push(`  cd ${quoteShellPath(displayDir)}`)
   if (!installed) steps.push(`  ${installCommand(pm)}`)
 
   steps.push(`  ${scriptCommand(pm, 'dev')}`)

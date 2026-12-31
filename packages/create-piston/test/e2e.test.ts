@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -27,7 +28,7 @@ async function runChecked(
   })
 }
 
-test('scaffolds, installs, builds, tests, migrates, lints and typechecks outside the workspace', async () => {
+test('a new application passes its own scripts outside the workspace, also with a model', async () => {
   const scratchRoot = mkdtempSync(path.join(os.tmpdir(), 'create-piston-e2e-'))
   const appDir = path.join(scratchRoot, 'starter-app')
 
@@ -42,27 +43,34 @@ test('scaffolds, installs, builds, tests, migrates, lints and typechecks outside
     expect(existsSync(path.join(appDir, '.git'))).toBe(true)
     expect(existsSync(path.join(appDir, 'eslint.config.mjs'))).toBe(true)
 
-    const testResult = await runChecked(
-      'pnpm',
-      ['exec', 'vitest', 'run'],
-      appDir,
+    const run = (...args: readonly string[]) => runChecked('pnpm', args, appDir)
+
+    await run('test')
+    await run('typecheck')
+    await run('lint', '--max-warnings', '0')
+    await run('build')
+    expect((await run('routes')).stdout).toContain('HomeController#index')
+
+    await run(
+      'exec',
+      'piston',
+      'generate',
+      'model',
+      'Post',
+      'title:string:required',
     )
 
-    expect(testResult.stdout).toContain(
-      'test/controllers/home_controller_test.ts',
+    await writeFile(
+      path.join(appDir, 'db/seeds.ts'),
+      "await Post.create({ title: 'First post' })\n",
     )
 
-    expect(testResult.stdout).toContain('1 passed')
-
-    await runChecked('pnpm', ['exec', 'vite', 'build'], appDir)
-    await runChecked('pnpm', ['exec', 'tsc', '--noEmit'], appDir)
-    await runChecked('pnpm', ['exec', 'piston', 'db', 'migrate'], appDir)
-
-    await runChecked(
-      'pnpm',
-      ['exec', 'eslint', '.', '--max-warnings', '0'],
-      appDir,
-    )
+    await run('db:migrate')
+    await run('db:seed')
+    await run('db:reset')
+    await run('test')
+    await run('typecheck')
+    await run('lint', '--max-warnings', '0')
   } finally {
     rmSync(scratchRoot, { recursive: true, force: true })
   }

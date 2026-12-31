@@ -14,31 +14,33 @@ features:
 
 ## New application
 
-`create-piston <directory>` creates a minimal Piston application, initializes Git, installs its packages and prints the next commands for the active package manager. It refuses to write into a folder that already holds files.
+`create-piston [directory]` creates a minimal Piston application, initializes Git, installs its packages and prints the next commands for the active package manager. It refuses to write into a folder that already holds files, never deletes files in the target folder, and creates each file exclusively (`wx`) so existing files and broken symbolic links are never replaced.
 
 ```sh
 npm create piston@latest my-app
 ```
 
-| Flag                          | What it does                                             |
-| ----------------------------- | -------------------------------------------------------- |
-| `--pm <npm\|pnpm\|yarn\|bun>` | Uses the named package manager instead of detecting one  |
-| `--eslint`                    | Adds ESLint with a flat config for Piston without asking |
-| `--no-install`                | Skips installing packages                                |
-| `--no-git`                    | Skips running `git init`                                 |
-| `-y`, `--yes`                 | Skips prompts and uses the defaults                      |
+| Flag                          | What it does                                              |
+| ----------------------------- | --------------------------------------------------------- |
+| `--pm <npm\|pnpm\|yarn\|bun>` | Uses the named package manager instead of detecting one   |
+| `--eslint`                    | Adds ESLint with a flat config for Piston without asking  |
+| `--no-install`                | Skips installing packages                                 |
+| `--no-git`                    | Skips running `git init`                                  |
+| `-y`, `--yes`                 | Skips prompts and uses the defaults (`my-app`, no ESLint) |
 
 In an interactive terminal without `--eslint` or `--yes`, `create-piston` asks `Add ESLint?` with no as the default. Choosing ESLint adds `@eslint/js`, `eslint`, `typescript-eslint`, a `lint` script and `eslint.config.mjs` with `no-undef` off for autoloaded application files.
+
+Inside an existing Git repository, `create-piston` skips `git init` and notes why in one line. Stopping installation with Ctrl+C reports where the application files are and how to resume installation, then exits with status 130.
 
 A new application contains:
 
 - `package.json` with scripts for `piston dev`, `vite build`, `vite preview`, `piston test`, `tsc --noEmit`, `piston routes`, `piston db migrate`, `piston db seed` and `piston db reset`
-- `.gitignore`, `tsconfig.json`, `vite.config.ts` and `vitest.config.ts` (plus `pnpm-workspace.yaml` allowing `esbuild` and `workerd` build scripts when created with pnpm)
+- `.gitignore`, `tsconfig.json`, `test/tsconfig.json`, `vite.config.ts` and `vitest.config.ts` (plus `pnpm-workspace.yaml` allowing `esbuild` and `workerd` build scripts when created with pnpm outside an existing pnpm workspace; inside a parent pnpm workspace, it omits `pnpm-workspace.yaml` and prints the `allowBuilds` lines to add to the workspace root)
 - `config/routes.ts` pointing `r.root` at `HomeController`
 - `app/controllers/application_controller.ts`, `app/controllers/home_controller.ts`, `app/models/application_model.ts`, `app/views/application_layout.tsx` and `app/views/home/index.tsx`
 - `db/seeds.ts` and `test/controllers/home_controller_test.ts`
 
-Before `@pistonjs/*` packages are published to npm, running `create-piston` from a local checkout packs `@pistonjs/core`, `@pistonjs/database` and `@pistonjs/cli` into `.piston-local/` inside the new application so it installs outside the monorepo.
+Before `@pistonjs/*` packages are published to npm, running `create-piston` from a local checkout packs `@pistonjs/core`, `@pistonjs/database` and `@pistonjs/cli` into a private temporary directory first and writes them into `.piston-local/` inside the new application so it installs outside the monorepo.
 
 ## Models, forms and errors
 

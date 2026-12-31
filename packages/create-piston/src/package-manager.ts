@@ -38,6 +38,29 @@ export function scriptCommand(pm: PackageManager, script: string): string {
   return `${pm} run ${script}`
 }
 
+/** Quotes a path when printing shell commands if it contains spaces or shell characters. */
+export function quoteShellPath(value: string): string {
+  const safePattern =
+    process.platform === 'win32'
+      ? /^[a-zA-Z0-9._/@:+\\-]+$/
+      : /^[a-zA-Z0-9._/@:+-]+$/
+
+  if (safePattern.test(value)) return value
+
+  return `"${value.replace(/(["\\$`])/g, '\\$1')}"`
+}
+
+export function resumeInstallCommand(
+  displayDir: string,
+  pm: PackageManager,
+): string {
+  const command = installCommand(pm)
+
+  if (displayDir === '.') return command
+
+  return `cd ${quoteShellPath(displayDir)} && ${command}`
+}
+
 function isPackageManager(value: string): value is PackageManager {
   return (packageManagers as readonly string[]).includes(value)
 }

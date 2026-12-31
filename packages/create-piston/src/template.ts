@@ -1,14 +1,13 @@
 import { type PistonDependencies, localTarballsDirectory } from './local.js'
-import { type PackageManager } from './package-manager.js'
 import { type PeerVersions } from './versions.js'
 
 export interface TemplateOptions {
   readonly packageName: string
-  readonly pm: PackageManager
   readonly piston: PistonDependencies
   readonly peers: PeerVersions
   readonly eslint: boolean
   readonly local: boolean
+  readonly pnpmWorkspace: boolean
 }
 
 export interface TemplateFile {
@@ -22,6 +21,7 @@ export function renderFiles(options: TemplateOptions): readonly TemplateFile[] {
     { path: 'package.json', content: renderPackageJson(options) },
     { path: '.gitignore', content: renderGitignore(options.local) },
     { path: 'tsconfig.json', content: tsconfigJson },
+    { path: 'test/tsconfig.json', content: testTsconfigJson },
     { path: 'vite.config.ts', content: viteConfigTs },
     { path: 'vitest.config.ts', content: vitestConfigTs },
     { path: 'config/routes.ts', content: routesTs },
@@ -43,7 +43,7 @@ export function renderFiles(options: TemplateOptions): readonly TemplateFile[] {
     },
   ]
 
-  if (options.pm === 'pnpm') {
+  if (options.pnpmWorkspace) {
     files.push({ path: 'pnpm-workspace.yaml', content: pnpmWorkspaceYaml })
   }
 
@@ -62,7 +62,7 @@ function renderPackageJson(options: TemplateOptions): string {
     build: 'vite build',
     preview: 'vite preview',
     test: 'piston test',
-    typecheck: 'tsc --noEmit',
+    typecheck: 'tsc --noEmit && tsc --noEmit -p test',
     ...(eslint && { lint: 'eslint .' }),
     routes: 'piston routes',
     'db:migrate': 'piston db migrate',
@@ -141,11 +141,18 @@ const tsconfigJson = `{
     "jsx": "react-jsx",
     "jsxImportSource": "hono/jsx",
     "module": "Preserve",
+    "moduleDetection": "force",
     "isolatedModules": true,
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["app", "config", "db", "test", ".piston/**/*"]
+  "include": ["app", "config", "db", ".piston/**/*"]
+}
+`
+
+const testTsconfigJson = `{
+  "extends": "../tsconfig.json",
+  "include": ["./**/*", ".piston/names.ts", "../.piston/**/*"]
 }
 `
 
@@ -221,11 +228,10 @@ const homeIndexTsx = `export function HomeIndex() {
 const seedsTs = `// Add starting records for development here, then run \`piston db seed\`.
 `
 
-const homeControllerTestTs = `import { exports } from 'cloudflare:workers'
-import { expect, test } from 'vitest'
+const homeControllerTestTs = `import { expect, test } from 'vitest'
 
 test('GET / renders the home page', async () => {
-  const response = await exports.default.fetch('https://app.test/')
+  const response = await request.get('/')
   const page = await response.text()
 
   expect(response.status).toBe(200)
