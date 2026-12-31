@@ -356,7 +356,7 @@ test('forwards a body that middleware or the selector already read', async () =>
 test('keeps the cookies, headers and status text of both sides', async () => {
   const app = routes((r) => {
     r.use('/leave', async (c, next) => {
-      c.res.headers.append('set-cookie', 'outer=1')
+      c.res.headers.append('set-cookie', 'mode=old')
       c.res.headers.set('vary', 'Origin')
       c.header('x-outer', 'yes')
       await next()
@@ -368,8 +368,8 @@ test('keeps the cookies, headers and status text of both sides', async () => {
       (r) => {
         r.get('/leave', () => {
           const headers = new Headers({ location: '/', vary: 'Accept' })
-          headers.append('set-cookie', 'first=1')
-          headers.append('set-cookie', 'second=1')
+          headers.append('set-cookie', 'mode=new')
+          headers.append('set-cookie', 'mode=old')
 
           return new Response(null, {
             status: 303,
@@ -389,10 +389,10 @@ test('keeps the cookies, headers and status text of both sides', async () => {
   expect(response.headers.get('x-outer')).toBe('yes')
   expect(response.headers.get('vary')).toBe('Origin, Accept')
 
-  expect(response.headers.getSetCookie().toSorted()).toEqual([
-    'first=1',
-    'outer=1',
-    'second=1',
+  expect(response.headers.getSetCookie()).toEqual([
+    'mode=old',
+    'mode=new',
+    'mode=old',
   ])
 })
 

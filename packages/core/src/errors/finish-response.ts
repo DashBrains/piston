@@ -26,6 +26,9 @@ export function finishResponse(c: Context, response: Response): Response {
   headers.delete('cache-control')
   headers.set('vary', combineVary([headers.get('vary'), 'Accept']))
 
+  // An action and its rescue can both send the cookies of this request.
+  setCookies(headers, new Set(headers.getSetCookie()))
+
   return replaceResponse(c, response, headers)
 }
 
@@ -43,21 +46,23 @@ function combineHeaders(before: Headers, response: Headers): Headers {
   const headers = new Headers(before)
   const vary = combineVary([before.get('vary'), response.get('vary')])
 
-  const cookies = new Set([
-    ...before.getSetCookie(),
-    ...response.getSetCookie(),
-  ])
+  // The last cookie of a name wins in a browser, so keep them all in order.
+  const cookies = [...before.getSetCookie(), ...response.getSetCookie()]
 
   headers.delete('content-type')
 
   for (const [name, value] of response) headers.set(name, value)
 
-  headers.delete('set-cookie')
-  for (const cookie of cookies) headers.append('set-cookie', cookie)
+  setCookies(headers, cookies)
 
   if (vary !== '') headers.set('vary', vary)
 
   return headers
+}
+
+function setCookies(headers: Headers, cookies: Iterable<string>): void {
+  headers.delete('set-cookie')
+  for (const cookie of cookies) headers.append('set-cookie', cookie)
 }
 
 function replaceResponse(
