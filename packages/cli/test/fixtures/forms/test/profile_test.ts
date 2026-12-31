@@ -12,6 +12,9 @@ function send(path: string, body?: FormData): Promise<Response> {
 test('a new form asks only for what the rules need', async () => {
   const page = await (await send('/profiles/new')).text()
 
+  expect(page).toContain('name="name" required=""')
+  expect(page).toContain('name="motto" type="text"')
+  expect(page).toContain('name="alias" type="text"')
   expect(page).toContain('name="nickname" type="text"')
   expect(page).toContain('name="newsletter" required=""')
   expect(page).toContain('<option value="" selected="">Choose</option>')
