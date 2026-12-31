@@ -1,5 +1,5 @@
 export { RecordHasChildren, belongsTo, hasMany } from './associations/index.js'
-export { db } from './connection/index.js'
+export { MigrationFailed, db } from './connection/index.js'
 export {
   boolean,
   datetime,

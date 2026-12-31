@@ -255,7 +255,7 @@ export abstract class Model extends Queryable {
     const { table } = model
     const names = includedNames(model, this)
 
-    const [row] = await runQuery((database) =>
+    const [row] = await runQuery(model, (database) =>
       database.select().from(table).where(eq(table.id, id)),
     )
 

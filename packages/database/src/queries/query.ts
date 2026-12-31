@@ -133,7 +133,7 @@ export class Query<Model, Row = Model> implements PromiseLike<Model[]> {
   async count(): Promise<number> {
     const { conditions, limit = Infinity } = this.#parts
 
-    const [row] = await runQuery((database) =>
+    const [row] = await runQuery(this.#source, (database) =>
       database
         .select({ total: count() })
         .from(this.#source.table)

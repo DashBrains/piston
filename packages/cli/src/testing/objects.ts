@@ -31,10 +31,11 @@ export interface ObjectRunner {
     callback: (instance: object) => Result | Promise<Result>,
   ) => Promise<Result>
   readonly durableObjectStub: (object: ObjectType, name?: string) => unknown
-  readonly objectInstance: <T extends object>(
+  readonly runWithObjectInstance: <T extends object, Result>(
     object: ObjectType<T>,
     entrypoint: object,
-  ) => T
+    callback: (instance: T) => Result,
+  ) => Result
 }
 
 let runner: ObjectRunner | undefined
@@ -81,6 +82,8 @@ export async function runInObject<C extends ObjectType, Result>(
   const stub = active.durableObjectStub(object, name)
 
   return active.runInDurableObject(stub, (entrypoint) =>
-    callback(active.objectInstance(object, entrypoint) as InObject<C>),
+    active.runWithObjectInstance(object, entrypoint, (instance) =>
+      callback(instance as InObject<C>),
+    ),
   )
 }

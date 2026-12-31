@@ -11,6 +11,10 @@ export default defineConfig({
         additionalUnboundDurableObjects: [
           { className: 'Counter', useSQLite: true },
           { className: 'Library', useSQLite: true },
+          { className: 'Empty', useSQLite: true },
+          { className: 'Outlet', useSQLite: true },
+          { className: 'Store', useSQLite: true },
+          { className: 'WakeStore', useSQLite: true },
         ],
         d1Databases: ['DB'],
       },
