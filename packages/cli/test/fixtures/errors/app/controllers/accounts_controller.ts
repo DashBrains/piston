@@ -15,6 +15,15 @@ export class AccountsController extends ApplicationController {
       return this.redirect('/billing')
     }
 
+    if (error instanceof PlanLimitReached && error.plan === 'cookies') {
+      this.c.header('set-cookie', 'context=1')
+
+      return new Response('Upgrade first.', {
+        status: 402,
+        headers: { 'set-cookie': 'rescue=2', 'x-account-rescue': 'replaced' },
+      })
+    }
+
     if (
       error instanceof ApplicationError &&
       error.message === 'Break rescue.'

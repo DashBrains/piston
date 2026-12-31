@@ -20,7 +20,9 @@ export function piston(): PluginOption[] {
       return {
         define: {
           'import.meta.PISTON_DEV_ERROR_PAGES':
-            command === 'serve' && isPreview === false && mode !== 'test',
+            command === 'serve' &&
+            isPreview === false &&
+            mode === 'development',
         },
       }
     },

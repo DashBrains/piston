@@ -11,6 +11,20 @@ export default routes((r) => {
     throw new PlanLimitReached('middleware')
   })
 
+  r.use('/late-failure', async (c, next) => {
+    c.header('x-middleware', 'kept')
+    await next()
+    throw new Error('Failed after the answer.')
+  })
+
+  r.get('/late-failure', (c) =>
+    c.body('Report', 200, {
+      etag: '"report"',
+      'content-encoding': 'identity',
+      'content-disposition': 'attachment; filename="report.csv"',
+    }),
+  )
+
   r.root(AccountsController, 'show')
   r.get('/plan/:plan', AccountsController, 'plan')
   r.get('/hook', AccountsController, 'hookError')
@@ -38,6 +52,10 @@ export default routes((r) => {
     throw new HTTPException(401, { message: 'Sign in again.' })
   })
 
+  r.get('/http-unavailable', () => {
+    throw new HTTPException(503, { message: 'Come back later.' })
+  })
+
   r.get('/http-empty', () => {
     throw new HTTPException(418)
   })
@@ -45,6 +63,7 @@ export default routes((r) => {
   r.get('/http-custom', (c) => {
     c.header('x-exception-context', 'kept')
     c.header('set-cookie', 'context=1')
+    c.header('retry-after', '10')
     throw new HTTPException(503, {
       res: new Response('Try again later.', {
         status: 429,

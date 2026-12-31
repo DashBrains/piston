@@ -119,7 +119,7 @@ test('the cross-site form block goes through the application rescue', async () =
   expect(response.headers.get('x-action-hook')).toBeNull()
 })
 
-test('a failed rescue is logged once and returns the built-in 500 page', async () => {
+test('a failed rescue is logged with the error it handled and returns the built-in 500 page', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   const response = await request('/bad-rescue', { headers: browser })
 
@@ -129,14 +129,62 @@ test('a failed rescue is logged once and returns the built-in 500 page', async (
   expect(page).not.toContain('id="application"')
   expect(page).not.toContain('Rescue failed.')
 
-  expect(log).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ message: 'Rescue failed.' }),
-  )
+  expect(log.mock.calls).toEqual([
+    [expect.objectContaining({ message: 'Break rescue.' })],
+    [expect.objectContaining({ message: 'Rescue failed.' })],
+  ])
+})
+
+test('the headers of a rescue win over those of the request, and both send cookies', async () => {
+  const response = await request('/plan/cookies')
+
+  expect(response.status).toBe(402)
+  expect(await response.text()).toBe('Upgrade first.')
+  expect(response.headers.get('x-account-rescue')).toBe('replaced')
+  expect(response.headers.get('x-rescue')).toBeNull()
+  expect(response.headers.getSetCookie()).toEqual(['context=1', 'rescue=2'])
+})
+
+test('an error after the answer does not keep what described that answer', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const response = await request('/late-failure', { headers: browser })
+
+  expect(response.status).toBe(500)
+  expect(await response.text()).toContain('Application error 500')
+  expect(response.headers.get('content-type')).toContain('text/html')
+  expect(response.headers.get('x-middleware')).toBe('kept')
+  expect(response.headers.get('etag')).toBeNull()
+  expect(response.headers.get('content-encoding')).toBeNull()
+  expect(response.headers.get('content-disposition')).toBeNull()
+})
+
+test('a rescue sets headers in an application without middleware', async () => {
+  class ApplicationController extends Controller {
+    override rescue(): Response {
+      this.c.header('x-rescue', 'application')
+
+      return new Response('Blocked', { status: 403 })
+    }
+  }
+
+  class HomeController extends ApplicationController {
+    index(): void {}
+  }
+
+  const app = routes((r) => {
+    r.root(HomeController, 'index')
+  })
+
+  const response = await app.request('/missing', { method: 'DELETE' })
+
+  expect(response.status).toBe(403)
+  expect(response.headers.get('x-rescue')).toBe('application')
 })
 
 test.each([
   ['/thrown-value', 'A thrown value.'],
-  ['/handler-value', 42],
+  // Hono wraps what is not an error and keeps it as the cause.
+  ['/handler-value', expect.objectContaining({ cause: 42 })],
 ])(
   '%s logs the original thrown value and responds with 500',
   async (path, value) => {

@@ -10,7 +10,6 @@ import { RouteNotFound, runRescue } from '../errors/index.js'
 import { formMethod } from './form-method.js'
 import { type ActionRoute, rememberPaths } from './path-to.js'
 import { parentId, resourceName } from './resource-name.js'
-import { ThrownValue, preserveThrownValue } from './thrown-value.js'
 
 interface RouteMethod {
   <P extends string>(
@@ -100,7 +99,7 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
         ...target: [Handler] | [ControllerClass<Controller>, PropertyKey]
       ): void => {
         if (target.length === 1) {
-          app[method](fullPath(path), preserveThrownValue(target[0]))
+          app[method](fullPath(path), target[0])
 
           return
         }
@@ -119,12 +118,9 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
       delete: verb('delete'),
       use(path: string | MiddlewareHandler, ...handlers: MiddlewareHandler[]) {
         if (typeof path === 'string') {
-          app.use(fullPath(path), ...handlers.map(preserveThrownValue))
+          app.use(fullPath(path), ...handlers)
         } else {
-          app.use(
-            prefix ? `${prefix}/*` : '*',
-            ...[path, ...handlers].map(preserveThrownValue),
-          )
+          app.use(prefix ? `${prefix}/*` : '*', path, ...handlers)
         }
       },
       resources(controller, nested) {
@@ -170,12 +166,7 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
     return runRescue(c, error, () => new errorController(c))
   }
 
-  app.onError((error, c) =>
-    rescueApplicationError(
-      error instanceof ThrownValue ? error.cause : error,
-      c,
-    ),
-  )
+  app.onError(rescueApplicationError)
 
   app.notFound((c) => rescueApplicationError(new RouteNotFound(), c))
 
