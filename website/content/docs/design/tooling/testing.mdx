@@ -14,9 +14,9 @@ features:
 <Callout title="Draft">
   Tests in the Workers runtime with a local `DB` binding, automatic D1
   migrations before each test attempt, recorded jobs, factories, request
-  helpers, response checks and `piston test` are built. R2 and Durable Object
-  helpers, fake services and the other helpers on this page are planned
-  proposals.
+  helpers, response checks, schedules and `piston test` are built. R2 and
+  Durable Object helpers, fake services and the other helpers on this page are
+  planned proposals.
 </Callout>
 
 Add `pistonTest()` from `@pistonjs/cli/vitest` to the plugins in `vitest.config.ts`. Run `piston test` to run the suite once inside the Workers runtime. Add a file name, `-t`, or `--watch` to select tests or rerun them after edits. For `--coverage`, install the version of `@vitest/coverage-istanbul` that matches your Vitest version.
@@ -88,7 +88,7 @@ export const CommentFactory = factory(Comment, async ({ index, values }) => ({
 
 `PostFactory.create({ title: 'Mine' })` returns a `Post`. `PostFactory.createMany(3)` creates three posts. Each factory starts its index at 1 in every test file and keeps counting from test to test, so check the values that a test passes itself rather than `Post 1`. A supplied value overrides the default, including `null` for a nullable field. An `undefined` value leaves the default in place. The comment factory reads `values.postId` to use an existing post when one is supplied.
 
-Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. In an application with `@pistonjs/jobs`, `assertEnqueued`, `assertNotEnqueued` and `runJobs` are autoloaded in `test/` as well. You can also import these helpers from `@pistonjs/cli/testing`. When two factories create each other, TypeScript needs the type of one of them. Import `Factory` from there and write `export const PostFactory: Factory<typeof Post> = factory(…)`. For TypeScript, keep `test/` outside the application's `tsconfig.json` and give it a `test/tsconfig.json` that extends the application config. Include `./**/*`, `../.piston/**/*` and `.piston/names.ts` from that folder. Running the tests or `piston types` writes the declarations.
+Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. In an application with `@pistonjs/jobs`, `assertEnqueued`, `assertNotEnqueued`, `runJobs` and `runSchedule` are autoloaded in `test/` as well. You can also import these helpers from `@pistonjs/cli/testing`. When two factories create each other, TypeScript needs the type of one of them. Import `Factory` from there and write `export const PostFactory: Factory<typeof Post> = factory(…)`. For TypeScript, keep `test/` outside the application's `tsconfig.json` and give it a `test/tsconfig.json` that extends the application config. Include `./**/*`, `../.piston/**/*` and `.piston/names.ts` from that folder. Running the tests or `piston types` writes the declarations.
 
 ## A clean start
 
@@ -103,6 +103,7 @@ In an application with `@pistonjs/jobs`, `pistonTest()` installs a fresh job rec
 - `assertEnqueued(JobClass)` checks that any job of that class was recorded.
 - `assertEnqueued(JobClass, args)` compares all arguments with deep strict equality.
 - `assertNotEnqueued(JobClass)` and `assertNotEnqueued(JobClass, args)` check that no matching job was recorded.
+- `await runSchedule('0 6 * * *')` calls the Worker's scheduled handler and records what it enqueues. Use the cron expression for the [configured time](/docs/design/jobs/schedules). An unknown expression fails with the list of known crons.
 - `await runJobs()` runs recorded jobs in order, including follow-up jobs they enqueue, up to 1,000 jobs per call.
 
 `runJobs()` drops `RecordNotFound` errors just like production. It does not retry other errors, so any other error thrown in `perform` fails the test directly with its original stack trace.
@@ -111,7 +112,6 @@ In an application with `@pistonjs/jobs`, `pistonTest()` installs a fresh job rec
 
 | To test                | The test can                                            |
 | ---------------------- | ------------------------------------------------------- |
-| A schedule             | Run what `config/schedule.ts` would run at a given time |
 | A Durable Object timer | Fire the next timer without waiting for it              |
 | A chat room            | Connect several clients and read what each one receives |
 | Email and AI           | Check what was sent, with a set answer for each AI call |

@@ -1,33 +1,49 @@
 ---
 title: Schedules
-description: Planned cron support that enqueues a job at set times.
+description: Enqueue jobs at recurring UTC times.
 features:
-  Intervals and daily times: designed
-  Cron expressions: designed
+  Intervals and daily times: built
+  Cron expressions: built
+  Schedule test helper: built
   Schedules for each tenant: not designed
   Time zones: not designed
+  Schedules stored by users: not designed
 ---
 
-<Callout title="Draft">
-  This is a first proposal. Nothing on this page is agreed or built.
-</Callout>
-
-`config/schedule.ts` lists every recurring job, so one file answers what runs and when.
+In an application with `@pistonjs/jobs`, write recurring jobs in `config/schedule.ts`. Piston autoloads `schedule` and the application's job classes. You can also import a job directly from `app/`.
 
 ```ts title="config/schedule.ts"
 export default schedule((every) => {
   every.minutes(15).run(FetchFeedsJob)
-  every.day({ at: '06:00' }).run(DigestJob)
+  every.hours(6).run(CleanupJob)
+  every.day({ at: '06:00' }).run(DigestJob, { kind: 'daily' })
+  every.cron('0 9 * * mon').run(ReportJob)
 })
 ```
 
-The cron trigger enqueues the job instead of running it. A failed run then retries like any other job. An interval must divide evenly into an hour or a day. The build rejects `every.minutes(45)`, because cron would run it at minutes 0 and 45 of each hour.
+Pass the same arguments as you would to `later()`. They must round-trip through JSON.
 
-For any other time, use `every.cron('0 9 * * MON')`. Cloudflare reads cron expressions in UTC and [counts days from Sunday as 1](https://developers.cloudflare.com/workers/configuration/cron-triggers/), so prefer day names to numbers.
+Piston runs this file in Node.js at build time to find the cron triggers, and the Worker runs it again when it starts. The file can use constants, loops, `import.meta.env` and helper files. At build time, each class from `app/` is an empty class with the same name, and nothing from `cloudflare:workers` is available. Read bindings and call the static methods of your classes in `perform()` instead.
 
-## Open questions
+## Times
 
-- What happens when the previous run has not finished?
-- How does a schedule run once for each tenant?
-- How does an application store schedules that its users create?
-- Can `every.day({ at })` take a time zone, since Cloudflare runs cron in UTC?
+- `minutes(n)` runs at minute 0 and every `n` minutes within each hour. Use a positive whole number that divides 60. Write `hours(1)` for an hourly job.
+- `hours(n)` runs at hour 0 and every `n` hours within each day. Use a positive whole number that divides 24.
+- `day({ at })` takes a 24-hour time in `HH:MM` form, such as `'06:00'`.
+- `cron(expression)` takes five fields and passes the expression to Cloudflare. Use weekday names such as `mon` or `mon-fri`. [Cloudflare counts Sunday as 1 and runs all cron triggers in UTC.](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+
+Piston adds one trigger per cron expression alongside any triggers in `cloudflare.config.ts`. Jobs that use the same expression share its trigger. Listing the same job and arguments twice for one trigger fails the build. An invocation that matches no jobs writes one line to the Worker log.
+
+Cloudflare allows [5 cron triggers per account on Free and 1,000 on Paid](https://developers.cloudflare.com/workers/platform/limits/). Account limits also cover triggers from other Workers.
+
+## Delivery
+
+A cron invocation enqueues each matching job. The queue consumer runs `perform()` and applies the usual retry rules. If an enqueue fails, Piston still attempts the other enqueues and reports the error after they finish.
+
+Cloudflare gives each cron invocation up to [15 minutes of elapsed time](https://developers.cloudflare.com/workers/platform/limits/#wall-time-limits-by-invocation-type).
+
+A new invocation enqueues the job even if a previous run is still in progress. More than one run can be active at the same time. Write `perform()` to handle overlap and repeated delivery.
+
+## Testing
+
+In an application test, call `await runSchedule('0 6 * * *')` and use `assertEnqueued(DigestJob, { kind: 'daily' })` to check the result. `runSchedule` calls the Worker handler and lists the known crons when the expression is unknown. See [Testing](/docs/design/tooling/testing#jobs) and [Local development](/docs/design/tooling/local-development) for the test helper and the local HTTP endpoint.

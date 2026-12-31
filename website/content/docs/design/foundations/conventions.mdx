@@ -23,8 +23,8 @@ features:
   tableName`, `Post.table`, `db()`, `db/migrate/`, `db/schema.json` and jobs on
   Cloudflare Queues (`@pistonjs/jobs`, `Job`, `ApplicationJob.args()`, `later`,
   `laterIn`, `laterAll`, `now`, `static retries`, automatic `JOBS` and
-  `FAILED_JOBS` bindings) work in the repository and have no release yet.
-  Everything else on this page is planned.
+  `FAILED_JOBS` bindings and `schedule`) work in the repository and have no
+  release yet. Everything else on this page is planned.
 </Callout>
 
 Every class works with only its name and its body. You add an option only when an application needs a different value.
@@ -66,7 +66,7 @@ test/
   models/post_test.ts
 ```
 
-`app/controllers/`, `app/models/`, `app/jobs/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `db/migrate/` and `db/schema.json` are built. Objects, channels, services, `config/schedule.ts`, `db/objects/` and `piston.config.ts` are planned.
+`app/controllers/`, `app/models/`, `app/jobs/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `config/schedule.ts`, `db/migrate/` and `db/schema.json` are built. Objects, channels, services, `db/objects/` and `piston.config.ts` are planned.
 
 For `.ts` files outside `app/views/`, the file name is the class name in snake case, so `posts_controller.ts` holds `PostsController`. Subfolders only group those files and are not part of the class name.
 
@@ -101,7 +101,7 @@ Application code uses its own classes, its views in `app/views/` and Piston's na
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                   | `Before`, `Form`   |
 | `@pistonjs/database` | `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates` |
-| `@pistonjs/jobs`     | `Job`                                                                                                                                                      |                    |
+| `@pistonjs/jobs`     | `Job`, `schedule`                                                                                                                                          |                    |
 
 Piston also writes `.piston/names.ts`, which lists the names for the editor and `tsc`. Git ignores the `.piston` folder, and running, building or testing the application writes it again. `piston types` writes it without starting anything, and also writes `test/.piston/names.ts` for the tests. The list holds no column or argument types, because TypeScript works those out from the classes and views.
 

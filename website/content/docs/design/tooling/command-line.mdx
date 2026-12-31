@@ -63,7 +63,7 @@ npm create piston@latest blog
 
 `piston routes` loads `config/routes.ts` from the application root without starting a server or opening a database. It prints aligned rows in matching order, including routes added directly on the returned Hono app, mounted sub-apps and `app.all` handlers, while omitting middleware. Like Hono, it counts a handler that declares a second parameter as middleware. It pairs `PATCH` and `PUT` for one action on one line as `PATCH|PUT`, and prints a plain Hono handler's name or `(handler)`. Pass text such as `piston routes posts` to filter matching lines, or `--json` to print an array for scripts.
 
-`piston dev` starts Vite's development server from the application's `vite.config.ts`, prints the server addresses, runs local jobs when `@pistonjs/jobs` is installed, and checks local D1 for pending migrations without applying them. When migrations are waiting on start or when a new SQL file appears in `db/migrate/`, it prints a short notice to run `piston db migrate`. Support for local cron and storage in `piston dev` is planned.
+`piston dev` starts Vite's development server from the application's `vite.config.ts`, prints the server addresses, runs local jobs when `@pistonjs/jobs` is installed, and checks local D1 for pending migrations without applying them. When migrations are waiting on start or when a new SQL file appears in `db/migrate/`, it prints a short notice to run `piston db migrate`. [Local development](/docs/design/tooling/local-development) shows how to trigger a cron run.
 
 `piston g` is short for `piston generate`.
 

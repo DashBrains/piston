@@ -14,8 +14,9 @@ features:
   `enqueueJob`, `static retries`, the retry rules, the shared queue,
   `FAILED_JOBS`, `FailedJob`, `JobFailure`, `piston generate job`, `piston
   generate failed-jobs`, `piston jobs failed`, `piston jobs retry` and the test
-  helpers are agreed and built in `@pistonjs/jobs` and `@pistonjs/cli`. Named
-  queues, `static concurrency` and schedules are planned.
+  helpers, including `runSchedule`, are agreed and built in `@pistonjs/jobs` and
+  `@pistonjs/cli`, and so are schedules. Named queues and `static concurrency`
+  are planned.
 </Callout>
 
 A job names its arguments in `args` and does its work in `perform`. Job classes live in `app/jobs/` and extend `ApplicationJob`.
@@ -73,7 +74,7 @@ await FetchFeedJob.now({ feedId: feed.id })
 
 These calls throw when Cloudflare does not accept the message. A record that the action saved just before stays saved, so catch the error when the job matters less than the record.
 
-For delays longer than 24 hours, use a [Durable Object timer](/docs/design/durable-objects/timers) or a date column checked by a [scheduled job](/docs/design/jobs/schedules) once those features are built.
+For delays longer than 24 hours, a [scheduled job](/docs/design/jobs/schedules) can check a date column.
 
 ## Delivery
 
@@ -123,7 +124,7 @@ Piston does not log the job arguments. If the thrown error's message contains ar
 
 ## Testing
 
-In an application with `@pistonjs/jobs`, `pistonTest()` records enqueued jobs in memory for each test instead of running them. Tests can use `assertEnqueued`, `assertNotEnqueued` and `runJobs` without imports.
+In an application with `@pistonjs/jobs`, `pistonTest()` records enqueued jobs in memory for each test instead of running them. Tests can use `assertEnqueued`, `assertNotEnqueued`, `runJobs` and `runSchedule` without imports.
 
 ```ts title="test/jobs/fetch_feed_job_test.ts"
 import { test } from 'vitest'
