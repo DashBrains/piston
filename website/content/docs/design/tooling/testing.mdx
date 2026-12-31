@@ -24,6 +24,8 @@ Add `pistonTest()` from `@pistonjs/cli/vitest` to the plugins in `vitest.config.
 An application with `@pistonjs/database` in its `package.json` gets a local `DB` binding without a config file. Piston applies the SQL in `db/migrate/` before each test attempt, including retries.
 
 ```ts title="test/controllers/posts_controller_test.ts"
+import { expect, test } from 'vitest'
+
 test('publishing a post notifies followers', async () => {
   const user = await UserFactory.create()
   const post = await PostFactory.create({ authorId: user.id })
@@ -86,13 +88,13 @@ export const CommentFactory = factory(Comment, async ({ index, values }) => ({
 
 `PostFactory.create({ title: 'Mine' })` returns a `Post`. `PostFactory.createMany(3)` creates three posts. Each factory starts its index at 1 in every test file and keeps counting from test to test, so check the values that a test passes itself rather than `Post 1`. A supplied value overrides the default, including `null` for a nullable field. An `undefined` value leaves the default in place. The comment factory reads `values.postId` to use an existing post when one is supplied.
 
-Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. You can also import the four helpers from `@pistonjs/cli/testing`. When two factories create each other, TypeScript needs the type of one of them. Import `Factory` from there and write `export const PostFactory: Factory<typeof Post> = factory(…)`. For TypeScript, keep `test/` outside the application's `tsconfig.json` and give it a `test/tsconfig.json` that extends the application config. Include `./**/*`, `../.piston/**/*` and `.piston/names.ts` from that folder. Running the tests generates the declarations.
+Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. You can also import the four helpers from `@pistonjs/cli/testing`. When two factories create each other, TypeScript needs the type of one of them. Import `Factory` from there and write `export const PostFactory: Factory<typeof Post> = factory(…)`. For TypeScript, keep `test/` outside the application's `tsconfig.json` and give it a `test/tsconfig.json` that extends the application config. Include `./**/*`, `../.piston/**/*` and `.piston/names.ts` from that folder. Running the tests or `piston types` writes the declarations.
 
 ## A clean start
 
 Piston [resets local storage](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/) before each test attempt and reapplies the migrations. Rows inserted by a migration are present at the start of every test. Create other records in `beforeEach` or in the test body. Do not create records in `beforeAll`. It runs before the first migration, and the reset clears what it wrote later.
 
-Tests within a file run one at a time. In watch mode, adding, editing or removing a SQL migration reruns the tests with the updated SQL.
+Before the reset, Piston waits up to 30 seconds for work that a request passed to `waitUntil`, and a test fails when that work fails. Tests within a file run one at a time. In watch mode, adding, editing or removing a SQL migration reruns the tests with the updated SQL.
 
 ## Jobs
 

@@ -30,6 +30,8 @@ async function renderStorageSetup(
         ? `import { applyD1Migrations, env, reset } from 'cloudflare:test'`
         : `import { reset } from 'cloudflare:test'`,
       `import { aroundEach } from 'vitest'`,
+      // The plugin has no public function for this. Its version is pinned.
+      `import { waitForGlobalWaitUntil } from 'cloudflare:test-internal'`,
       '',
       'aroundEach(async (runTest) => {',
       '  await reset()',
@@ -39,6 +41,8 @@ async function renderStorageSetup(
           ]
         : []),
       '  await runTest()',
+      // Work left by a request would write into the next test's storage.
+      '  await waitForGlobalWaitUntil()',
       '})',
       '',
     ].join('\n')

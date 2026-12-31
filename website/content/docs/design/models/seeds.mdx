@@ -1,19 +1,18 @@
 ---
-title: Seeds and factories
-description: Starting data for development in db/seeds.ts, with factories and Durable Object seeds not designed yet.
+title: Seeds
+description: Starting data for development in db/seeds.ts.
 features:
   Seed file: built
-  Factories: not designed
   Seeds in Durable Objects: not designed
 ---
 
 <Callout title="Draft">
   The seed file (`db/seeds.ts`), `piston db seed` and `piston db reset` for the
-  local D1 database are agreed and built. Factories and seeds in Durable Objects
-  are not designed yet.
+  local D1 database are agreed and built. Seeds in Durable Objects are not
+  designed yet.
 </Callout>
 
-Put starting data for local development in `db/seeds.ts`. It is a plain TypeScript module with top-level `await`. Application classes and Piston's names work without imports, just as in `app/`.
+Put starting data for local development in `db/seeds.ts`. It is a plain TypeScript module with top-level `await`. Application classes and Piston's names work without imports, just as in `app/`. For records in tests, use [factories](/docs/design/tooling/testing#test-data).
 
 ```ts
 const post = await Post.create({
@@ -60,11 +59,9 @@ Include `"db"` alongside `"app"`, `"config"`, `"test"` and `".piston/**/*"` in `
 
 ## Not designed yet
 
-- Factories for building records in tests
 - How seeds reach Durable Objects
 
 ## References
 
 - [Rails: Migrations and seed data](https://guides.rubyonrails.org/active_record_migrations.html)
-- [Cruz: Factories](https://www.cruzjs.dev/database/factories/)
 - [Stratal: Seeders](https://stratal.dev/framework/seeders/)
