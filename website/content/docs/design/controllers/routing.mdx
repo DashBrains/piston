@@ -2,8 +2,8 @@
 title: Routing
 description: Planned single file that maps requests to controllers.
 features:
-  One routes file: in progress
-  Root route: in progress
+  One routes file: built
+  Root route: built
   Resource routes: designed
   Routes with a handler: designed
   Hono middleware: designed
@@ -14,7 +14,7 @@ features:
 
 <Callout title="Draft">
   One routes file and routes that take the controller class are agreed. The rest
-  is a proposal. Nothing on this page is built.
+  is a proposal. Only `r.root` and the responses of its action are built.
 </Callout>
 
 This proposal puts every route in one file that maps paths to controller actions or inline handlers.
@@ -42,6 +42,8 @@ Routes take the controller class, and autoloading finds it without an import. Ty
 `resources` takes its path from the class name, so `FeedsController` answers at `/feeds`.
 
 The builder wraps a Hono app, so any Hono middleware works with `r.use()`.
+
+An action that returns nothing answers with status 204, unless it sets a status other than 200.
 
 ## Open questions
 

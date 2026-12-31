@@ -1,0 +1,21 @@
+import { pistonTest } from './dist/vitest/index.js'
+
+export default {
+  test: {
+    projects: [
+      {
+        test: {
+          name: 'tools',
+          include: ['test/*.test.ts'],
+          // These tests build applications and start the Workers runtime.
+          testTimeout: 30_000,
+        },
+      },
+      {
+        root: './test/fixtures/app',
+        plugins: [pistonTest()],
+        test: { name: 'workers' },
+      },
+    ],
+  },
+}
