@@ -2,7 +2,6 @@ import { createRecord, inputLines, testCase } from '../controller-fixtures.js'
 import { literal } from '../field-values.js'
 import { type ParsedField } from '../fields.js'
 import { type ModelController } from '../model-controller.js'
-import { callLine } from '../template-layout.js'
 
 export function scaffoldTest(subject: ModelController): string {
   const {
@@ -33,8 +32,9 @@ export function scaffoldTest(subject: ModelController): string {
       '',
       '  expect(response.status).toBe(200)',
       '  expect(page).toContain(`<form action="${collection}" method="post">`)',
-      ...fields.flatMap(({ inputName }) =>
-        callLine('  expect(page).toContain', [literal(`name="${inputName}"`)]),
+      ...fields.map(
+        ({ inputName }) =>
+          `  expect(page).toContain(${literal(`name="${inputName}"`)})`,
       ),
     ]),
     testCase('a form creates a record and redirects to it', [
@@ -61,9 +61,7 @@ export function scaffoldTest(subject: ModelController): string {
     testCase('the edit page renders the update form', [
       createRecord(subject),
       '',
-      ...callLine('  const response = await request.get', [
-        '`${collection}/${record.id}/edit`',
-      ]),
+      '  const response = await request.get(`${collection}/${record.id}/edit`)',
       '',
       '  const page = await response.text()',
       '',
@@ -81,9 +79,7 @@ export function scaffoldTest(subject: ModelController): string {
       '',
       '  assertRedirect(response, path, 303)',
       '',
-      ...callLine(`  expect(await ${model}.find(record.id)).toMatchObject`, [
-        'input',
-      ]),
+      `  expect(await ${model}.find(record.id)).toMatchObject(input)`,
     ]),
     testCase('a delete form removes the record and redirects to the index', [
       createRecord(subject),
@@ -93,9 +89,7 @@ export function scaffoldTest(subject: ModelController): string {
       '',
       '  assertRedirect(response, collection, 303)',
       '',
-      ...callLine(`  await expect(${model}.find(record.id)).rejects.toThrow`, [
-        'RecordNotFound',
-      ]),
+      `  await expect(${model}.find(record.id)).rejects.toThrow(RecordNotFound)`,
     ]),
     ...(invalid === undefined ? [] : invalidTests(invalid, subject)),
   ].join('\n')
@@ -132,7 +126,7 @@ function invalidTests(field: ParsedField, subject: ModelController): string[] {
       `    ${input},`,
       '  })',
       '',
-      ...callLine('  await assertInvalid', ['response', key]),
+      `  await assertInvalid(response, ${key})`,
       `  expect(await ${model}.count()).toBe(0)`,
     ]),
     testCase('an invalid update shows the field error and keeps the record', [
@@ -140,12 +134,11 @@ function invalidTests(field: ParsedField, subject: ModelController): string[] {
       '',
       '  const path = `${collection}/${record.id}`',
       '',
-      '  const response = await request.post(path, {',
+      '  const response = await request.patch(path, {',
       `    ${input},`,
-      "    _method: 'PATCH',",
       '  })',
       '',
-      ...callLine('  await assertInvalid', ['response', key]),
+      `  await assertInvalid(response, ${key})`,
       `  expect(await ${model}.find(record.id)).toMatchObject(record)`,
     ]),
   ]

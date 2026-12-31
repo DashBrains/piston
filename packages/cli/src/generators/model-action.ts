@@ -1,6 +1,5 @@
 import { literal } from './field-values.js'
 import { type ParsedField } from './fields.js'
-import { callLine } from './template-layout.js'
 
 export function permit(
   model: string,
@@ -8,10 +7,9 @@ export function permit(
 ): string[] {
   if (fields.length === 0) return []
 
-  return callLine('    const input = await this.params.permit', [
-    model,
-    ...fields.map(({ inputName }) => literal(inputName)),
-  ])
+  const args = [model, ...fields.map(({ inputName }) => literal(inputName))]
+
+  return [`    const input = await this.params.permit(${args.join(', ')})`]
 }
 
 export function visible(field: ParsedField): boolean {

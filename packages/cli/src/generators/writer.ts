@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module'
+import path from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { styleText } from 'node:util'
 import { readTarget, requireUnchanged, writeFiles } from '../file-writes.js'
@@ -33,13 +35,30 @@ type Verb = keyof typeof styles
 type Pending = {
   readonly file: GeneratedFile
   readonly current: string | undefined
+  readonly content: string
 }
 type Decision = Pending & { readonly verb: Verb }
+
+interface Prettier {
+  getFileInfo(
+    file: string,
+    options: { ignorePath: string; resolveConfig: false },
+  ): Promise<{ ignored: boolean }>
+  resolveConfig(
+    file: string,
+    options: { editorconfig: true },
+  ): Promise<Record<string, unknown> | null>
+  format(
+    source: string,
+    options: { filepath: string },
+  ): string | Promise<string>
+}
 
 /** Holds approvals until every file, including any dependent edits, is ready. */
 export class FilePlan {
   readonly #entries: Decision[] = []
   #overwriteAll = false
+  #prettier: Prettier | null | undefined
 
   constructor(
     readonly root: string,
@@ -57,7 +76,9 @@ export class FilePlan {
         throw new Error(`${file.path}: The generator planned this file twice.`)
       }
 
-      pending.push({ file, current: await readTarget(this.root, file.path) })
+      const current = await readTarget(this.root, file.path)
+      const content = await this.#format(file)
+      pending.push({ file, current, content })
     }
 
     const decisions = pending.map((entry) => this.#decide(entry))
@@ -105,7 +126,7 @@ export class FilePlan {
               {
                 path: decision.file.path,
                 current: decision.current ?? '',
-                proposed: decision.file.content,
+                proposed: decision.content,
               },
               closed.signal,
             )
@@ -136,10 +157,10 @@ export class FilePlan {
     if (!this.options['dry-run']) {
       await writeFiles(
         this.root,
-        this.#entries.flatMap(({ file, verb, current }) =>
+        this.#entries.flatMap(({ file, verb, current, content }) =>
           verb === 'identical' || verb === 'skip'
             ? []
-            : [{ path: file.path, content: file.content, previous: current }],
+            : [{ path: file.path, content, previous: current }],
         ),
       )
     }
@@ -147,8 +168,47 @@ export class FilePlan {
     for (const entry of this.#entries) print(entry)
   }
 
+  async #format({ path: file, content, edit }: GeneratedFile): Promise<string> {
+    if (!/\.tsx?$/.test(file) || content === edit?.previous) return content
+
+    const filepath = path.join(this.root, file)
+
+    try {
+      if (this.#prettier === undefined) this.#prettier = loadPrettier(this.root)
+
+      const prettier = this.#prettier
+
+      if (prettier === null) return content
+
+      const { ignored } = await prettier.getFileInfo(filepath, {
+        ignorePath: path.join(this.root, '.prettierignore'),
+        resolveConfig: false,
+      })
+
+      if (ignored) return content
+
+      const config = await prettier.resolveConfig(filepath, {
+        editorconfig: true,
+      })
+
+      const options = { ...config, filepath }
+      const previous = edit?.previous
+
+      if (
+        previous !== undefined &&
+        (await prettier.format(previous, options)) !== previous
+      ) {
+        return content
+      }
+
+      return await prettier.format(content, options)
+    } catch (cause) {
+      throw new Error(`${file}: Prettier failed. ${String(cause)}`, { cause })
+    }
+  }
+
   #decide(entry: Pending): Decision {
-    const { file, current } = entry
+    const { file, current, content } = entry
 
     if (file.edit !== undefined && current !== file.edit.previous) {
       throw new Error(
@@ -156,7 +216,7 @@ export class FilePlan {
       )
     }
 
-    if (current === file.content) return { ...entry, verb: 'identical' }
+    if (current === content) return { ...entry, verb: 'identical' }
     if (current === undefined) return { ...entry, verb: 'create' }
     if (file.edit !== undefined) return { ...entry, verb: file.edit.verb }
     if (this.options.force || this.#overwriteAll)
@@ -165,6 +225,22 @@ export class FilePlan {
 
     return { ...entry, verb: 'conflict' }
   }
+}
+
+function loadPrettier(root: string): Prettier | null {
+  const require = createRequire(path.join(root, 'package.json'))
+  let entry: string
+
+  try {
+    entry = require.resolve('prettier')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'MODULE_NOT_FOUND')
+      return null
+
+    throw error
+  }
+
+  return require(entry) as Prettier
 }
 
 function print({ file, verb }: Decision): void {

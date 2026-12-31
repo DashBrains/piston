@@ -14,7 +14,26 @@ export interface GeneratorName {
 
 type Kind = 'model' | 'form' | 'error' | 'controller'
 
-export function generatorName(input: string, kind: Kind): GeneratorName {
+export function modelName(input: string, forcePlural = false): GeneratorName {
+  const name = generatorName(input, 'model', forcePlural)
+  const normalized = snakeCase(input)
+
+  if (name.stem !== normalized) {
+    const original = appNameOf(`app/models/${normalized}.ts`)
+
+    process.stdout.write(
+      `Using ${name.className} as the model name. Use --force-plural to keep ${original}.\n`,
+    )
+  }
+
+  return name
+}
+
+export function generatorName(
+  input: string,
+  kind: Kind,
+  forcePlural = false,
+): GeneratorName {
   if (!/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/i.test(input)) {
     throw new Error(
       `${input}: Give the ${kind} a name in PascalCase or snake_case.`,
@@ -24,7 +43,7 @@ export function generatorName(input: string, kind: Kind): GeneratorName {
   const normalized = snakeCase(input)
 
   const stem = {
-    model: () => singularName(normalized),
+    model: () => (forcePlural ? normalized : singularName(normalized)),
     form: () => normalized.replace(/_forms?$/, ''),
     controller: () => normalized.replace(/_controller$/, ''),
     error: () => normalized,

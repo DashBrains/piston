@@ -5,7 +5,7 @@ export const generateScaffold: Command = {
   name: 'generate scaffold',
   usage: [
     [
-      '<name> [field ...] [--no-migration]',
+      '<name> [field ...] [--no-migration] [--force-plural]',
       'Write a model, controller and HTML views',
     ],
   ],

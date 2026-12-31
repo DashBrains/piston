@@ -8,7 +8,6 @@ import {
 import { literal } from './field-values.js'
 import { permit, visible } from './model-action.js'
 import { type ModelController } from './model-controller.js'
-import { callLine } from './template-layout.js'
 import { type GeneratedFile } from './writer.js'
 
 export function resourceFiles(
@@ -105,6 +104,7 @@ function resourceTest(subject: ModelController): string {
       ...inputLines(subject, 'json'),
       '',
       '  const response = await request.json.post(collection, input)',
+      '',
       `  const record = await ${model}.order('id', 'desc').first()`,
       '',
       '  expect(response.status).toBe(201)',
@@ -117,10 +117,7 @@ function resourceTest(subject: ModelController): string {
       '',
       ...inputLines(subject, 'json'),
       '',
-      ...callLine('  const response = await request.json.patch', [
-        '`${collection}/${record.id}`',
-        'input',
-      ]),
+      '  const response = await request.json.patch(`${collection}/${record.id}`, input)',
       '',
       '  expect(response.status).toBe(200)',
       '',
@@ -129,15 +126,11 @@ function resourceTest(subject: ModelController): string {
     testCase('a JSON request deletes a record', [
       createRecord(subject),
       '',
-      ...callLine('  const response = await request.json.delete', [
-        '`${collection}/${record.id}`',
-      ]),
+      '  const response = await request.json.delete(`${collection}/${record.id}`)',
       '',
       '  expect(response.status).toBe(204)',
       '',
-      ...callLine(`  await expect(${model}.find(record.id)).rejects.toThrow`, [
-        'RecordNotFound',
-      ]),
+      `  await expect(${model}.find(record.id)).rejects.toThrow(RecordNotFound)`,
     ]),
     testCase('the resource has no edit page', [
       '  const response = await request.get(`${collection}/1/edit`)',

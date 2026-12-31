@@ -26,7 +26,7 @@ export async function generateFormFiles(
   if (fields.length === 0)
     form.content = fieldClass(name.className, 'form', fields)
 
-  const values = propertyLines(fields, sample, '    ')
+  const values = propertyLines(fields, sample)
 
   const test = [
     "import { expect, test } from 'vitest'",

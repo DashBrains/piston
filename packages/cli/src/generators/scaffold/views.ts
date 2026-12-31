@@ -118,19 +118,10 @@ ${link(route('index'), `Back to ${lowerMany}`, '        ')}
 
   const formType = `Form<${model.className}>`
   const editProps = `{ record, form }: { record: ${model.className}; form: ${formType} }`
-  const editSignature = `export function ${appNameOf(`app/views/${resource}/edit.tsx`)}(${editProps}) {`
 
   const edit = view(
     'edit',
-    editSignature.length <= 80
-      ? editProps
-      : `{
-  record,
-  form,
-}: {
-  record: ${model.className}
-  form: ${formType}
-}`,
+    editProps,
     `    <>
       <title>Edit ${lowerSingle}</title>
       <h1>Edit ${lowerSingle}</h1>
@@ -200,7 +191,7 @@ function detail(field: ParsedField): string {
 
   return [
     `          <dt>${fieldLabel(field.inputName)}</dt>`,
-    ...element('          ', 'dd', `{${value}}`),
+    `          <dd>{${value}}</dd>`,
   ].join('\n')
 }
 
@@ -231,12 +222,7 @@ function formField(field: ParsedField): string {
 
   return [
     '      <div>',
-    ...element(
-      '        ',
-      `label {...form.label(${key})}`,
-      fieldLabel(inputName),
-      'label',
-    ),
+    `        <label {...form.label(${key})}>${fieldLabel(inputName)}</label>`,
     ...(field.type === 'boolean'
       ? [
           tag(
@@ -254,20 +240,7 @@ function formField(field: ParsedField): string {
 }
 
 function link(path: string, text: string, indent: string): string {
-  return element(indent, `a href={${path}}`, text, 'a').join('\n')
-}
-
-function element(
-  indent: string,
-  opening: string,
-  text: string,
-  name = opening,
-): string[] {
-  const line = `${indent}<${opening}>${text}</${name}>`
-
-  return line.length <= 80
-    ? [line]
-    : [`${indent}<${opening}>`, `${indent}  ${text}`, `${indent}</${name}>`]
+  return `${indent}<a href={${path}}>${text}</a>`
 }
 
 function tag(
@@ -277,13 +250,6 @@ function tag(
   closed = false,
 ): string {
   const end = closed ? '/>' : '>'
-  const line = `${indent}<${name} ${props.join(' ')}${closed ? ' ' : ''}${end}`
 
-  return line.length <= 80
-    ? line
-    : [
-        `${indent}<${name}`,
-        ...props.map((prop) => `${indent}  ${prop}`),
-        `${indent}${end}`,
-      ].join('\n')
+  return `${indent}<${name} ${props.join(' ')}${closed ? ' ' : ''}${end}`
 }

@@ -3,7 +3,6 @@ import { walk } from 'oxc-walker'
 import { type ESTree, parseSync } from 'vite'
 import { readTarget } from '../file-writes.js'
 import { literal } from './field-values.js'
-import { callLine } from './template-layout.js'
 import { type GeneratedFile } from './writer.js'
 
 const file = 'config/routes.ts'
@@ -21,14 +20,7 @@ type RouteEdit =
   | { readonly file: GeneratedFile; readonly warning?: never }
   | { readonly file?: never; readonly warning: string }
 
-/** Plans a route registration in a conventional Piston route callback. */
-export function addRoute(
-  source: string | undefined,
-  addition: RouteAddition,
-): RouteEdit {
-  return addRoutes(source, [addition])
-}
-
+/** Plans route registrations in a conventional Piston route callback. */
 export async function planRoutes(
   root: string,
   additions: readonly RouteAddition[],
@@ -116,12 +108,7 @@ function addRoutes(
   )
 
   const lines = (indent: string): string[] =>
-    pending.flatMap((addition) =>
-      callLine(
-        `${indent}${router.name}.${addition.method}`,
-        routeArgs(addition),
-      ),
-    )
+    pending.map((addition) => indent + inlineRoute(router.name, addition))
 
   if (body.type === 'BlockStatement') {
     // Inserting after an early return would create an unreachable route.

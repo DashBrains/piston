@@ -4,7 +4,6 @@ import {
 } from 'hono/utils/http-status'
 import { findAppClasses } from '../autoload/app-classes.js'
 import { generatorName, requireAvailable } from './names.js'
-import { callLine } from './template-layout.js'
 import { FilePlan, type WriteOptions } from './writer.js'
 
 const errorStatuses: ReadonlySet<number> = new Set([
@@ -34,9 +33,6 @@ export async function generateErrorFiles(
   requireAvailable(name, findAppClasses(root))
 
   const declaration = `export class ${name.className} extends ApplicationError`
-  const constructor = `new ${name.className}`
-  const assign = `  const error = ${constructor}`
-  const message = "'The request failed.'"
 
   const error = {
     path: name.path,
@@ -50,13 +46,11 @@ export async function generateErrorFiles(
     "import { expect, test } from 'vitest'",
     '',
     `test('${name.className} uses HTTP status ${status}', () => {`,
-    ...(`${assign}(`.length <= 80
-      ? callLine(assign, [message])
-      : ['  const error =', ...callLine(`    ${constructor}`, [message])]),
+    `  const error = new ${name.className}('The request failed.')`,
     '',
-    ...callLine('  expect(error.name).toBe', [`'${name.className}'`]),
+    `  expect(error.name).toBe('${name.className}')`,
     "  expect(error.message).toBe('The request failed.')",
-    ...callLine('  expect', [`${name.className}.status`], `.toBe(${status})`),
+    `  expect(${name.className}.status).toBe(${status})`,
     '})',
     '',
   ].join('\n')

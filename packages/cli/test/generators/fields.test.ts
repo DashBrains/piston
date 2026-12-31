@@ -29,7 +29,12 @@ test('normalizes names, references, falsy defaults and ISO times', () => {
 })
 
 test.each([
-  ['title:json', 'Unknown field type'],
+  [
+    'title:strin',
+    'Use string, text, integer, float, boolean, datetime, references or belongs_to.',
+  ],
+  ['title:string:max=0', 'The maximum text length must be at least 1.'],
+  ['body:text:max=0', 'The maximum text length must be at least 1.'],
   ['Title:string', 'camelCase or snake_case'],
   ['title::required', 'Unknown field type'],
   ['title:string:extra', 'Unknown modifier'],

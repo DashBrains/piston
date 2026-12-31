@@ -10,6 +10,7 @@ import { type ModelOptions, modelFiles, writeModelPlan } from './model.js'
 import {
   type GeneratorName,
   generatorName,
+  modelName,
   requireGeneratedNames,
 } from './names.js'
 import { resourceFiles } from './resource.js'
@@ -53,7 +54,7 @@ async function generate(
     subject: ModelController,
   ) => readonly [GeneratedFile, ...GeneratedFile[]],
 ): Promise<void> {
-  const model = generatorName(input, 'model')
+  const model = modelName(input, options['force-plural'])
   const controller = generatorName(pluralName(model.stem), 'controller')
   const fields = parseFields(args, 'model')
   const classes = findAppClasses(root)

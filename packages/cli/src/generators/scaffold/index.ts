@@ -1,7 +1,6 @@
 import { controllerFile } from '../controller.js'
 import { permit } from '../model-action.js'
 import { type ModelController } from '../model-controller.js'
-import { callLine } from '../template-layout.js'
 import { type GeneratedFile } from '../writer.js'
 import { scaffoldTest } from './test.js'
 import { scaffoldViews } from './views.js'
@@ -23,16 +22,14 @@ export function scaffoldFiles(
   const createInput = permit(model, fields)
   const updateInput = permit('record', fields)
 
-  function redirect(action: 'show' | 'index'): readonly string[] {
+  function redirect(action: 'show' | 'index'): string {
     const args = [
       controllerName,
       `'${action}'`,
       ...(action === 'show' ? ['record.id'] : []),
     ]
 
-    const path = `pathTo(${args.join(', ')})`
-
-    return callLine('    return this.redirect', [path])
+    return `    return this.redirect(pathTo(${args.join(', ')}))`
   }
 
   const methods = [
@@ -40,15 +37,12 @@ export function scaffoldFiles(
       '  async index() {',
       `    const records = await ${model}.order('createdAt', 'desc')`,
       '',
-      ...callLine('    return this.render', [views.index.name, '{ records }']),
+      `    return this.render(${views.index.name}, { records })`,
       '  }',
     ],
     [
       '  new() {',
-      ...callLine('    return this.render', [
-        views.new.name,
-        `{ form: this.form(${model}) }`,
-      ]),
+      `    return this.render(${views.new.name}, { form: this.form(${model}) })`,
       '  }',
     ],
     [
@@ -56,24 +50,21 @@ export function scaffoldFiles(
       ...(createInput.length === 0 ? [] : [...createInput, '']),
       `    const record = await ${model}.create(${input})`,
       '',
-      ...redirect('show'),
+      redirect('show'),
       '  }',
     ],
     [
       '  async show() {',
       find,
       '',
-      ...callLine('    return this.render', [views.show.name, '{ record }']),
+      `    return this.render(${views.show.name}, { record })`,
       '  }',
     ],
     [
       '  async edit() {',
       find,
       '',
-      ...callLine('    return this.render', [
-        views.edit.name,
-        '{ record, form: this.form(record) }',
-      ]),
+      `    return this.render(${views.edit.name}, { record, form: this.form(record) })`,
       '  }',
     ],
     [
@@ -82,7 +73,7 @@ export function scaffoldFiles(
       ...(updateInput.length === 0 ? [] : ['', ...updateInput, '']),
       `    await record.update(${input})`,
       '',
-      ...redirect('show'),
+      redirect('show'),
       '  }',
     ],
     [
@@ -90,7 +81,7 @@ export function scaffoldFiles(
       find,
       '    await record.destroy()',
       '',
-      ...redirect('index'),
+      redirect('index'),
       '  }',
     ],
   ]

@@ -18,6 +18,8 @@ features:
 
 `create-piston [directory]` creates a minimal Piston application, initializes Git, installs its packages and prints the next commands for the active package manager. It refuses to write into a folder that already holds files, never deletes files in the target folder, and creates each file exclusively (`wx`) so existing files and broken symbolic links are never replaced.
 
+Piston's packages are awaiting their first npm release. To try `create-piston` today, run it from a local checkout. It packs `@pistonjs/core`, `@pistonjs/database` and `@pistonjs/cli` into `.piston-local/` in the new application so it can install outside the monorepo. After the release, use this npm command.
+
 ```sh
 npm create piston@latest my-app
 ```
@@ -42,8 +44,6 @@ A new application contains:
 - `app/controllers/application_controller.ts`, `app/controllers/home_controller.ts`, `app/models/application_model.ts`, `app/views/application_layout.tsx` and `app/views/home/index.tsx`
 - `db/seeds.ts` and `test/controllers/home_controller_test.ts`
 
-Before `@pistonjs/*` packages are published to npm, running `create-piston` from a local checkout packs `@pistonjs/core`, `@pistonjs/database` and `@pistonjs/cli` into a private temporary directory first and writes them into `.piston-local/` inside the new application so it installs outside the monorepo.
-
 ## Models, forms and errors
 
 Run these commands from the application's root. `piston g` is short for `piston generate`.
@@ -60,7 +60,7 @@ The generated factory creates records through `factory()` with defaults that var
 
 The form command creates `app/forms/login_form.ts` and a test. The error command creates `app/errors/plan_limit_reached.ts` and a test. Omit `--status` to inherit status 422.
 
-Use a class name such as `BlogPost` or a file name such as `blog_post`. The generator accepts `blog_posts` for the same model. It rejects names that conflict with Piston, TypeScript or the Workers runtime.
+Use a class name such as `BlogPost` or a file name such as `blog_post`. If the model generator changes a name to its singular form, it prints the class name it used. Pass `--force-plural` to keep a name such as `Lens`. The generator rejects names that conflict with Piston, TypeScript or the Workers runtime.
 
 ## Controllers, resources and scaffolds
 
@@ -74,7 +74,7 @@ The controller command writes `app/controllers/dashboard_controller.ts`, its tes
 
 The resource command writes the model files, a JSON controller and its test. It registers `index`, `show`, `create`, `update` and `destroy` with `r.resources`. The scaffold command registers all seven resource actions, adds HTML pages and a shared form, and writes tests for the CRUD flow. An invalid form submission returns the form with field errors. Hidden fields appear in the form and stay out of the list and detail pages. The list links and detail headings use the first visible string field, with a fallback such as `Post #1` when that field is null or absent.
 
-Both commands accept the model generator's field syntax and `--no-migration`. Run `piston db migrate` to apply the generated SQL. When the generator cannot edit a custom `config/routes.ts`, it prints the registration to add.
+Both commands accept the model generator's field syntax, `--no-migration` and `--force-plural`. Run `piston db migrate` to apply the generated SQL. When the generator cannot edit a custom `config/routes.ts`, it prints the registration to add.
 
 ## Fields
 
@@ -92,9 +92,11 @@ Each field is a separate argument of the form `name:type:modifier`. A bare name 
 
 Use `author:references=User` to refer to the existing `User` model through `author` and its `authorId` field. `post:references` takes the parent name from the field.
 
-Use `required` for a field that cannot be left out. `min=<number>` and `max=<number>` constrain numbers and text lengths. `default=<value>` sets a default and can stand on its own. Put a text default with spaces in quotes, as in `'title:string:default=Draft post'`. Models also accept `unique` and `hidden`. References accept `required` and `unique`.
+Use `required` for a field that cannot be left out. `min=<number>` and `max=<number>` constrain numbers and text lengths. For `string` and `text`, the maximum length must be at least 1. `default=<value>` sets a default and can stand on its own. Put a text default with spaces in quotes, as in `'title:string:default=Draft post'`. Models also accept `unique` and `hidden`. References accept `required` and `unique`.
 
 ## Existing files
+
+When the application has Prettier, generators use it to format TypeScript before comparing it with files on disk. They read the application's Prettier configuration, `.editorconfig` and `.prettierignore`. They format an edited `config/routes.ts` only if it already matches that formatting. Without Prettier, generators use the template text. A Prettier error stops generation before any files are written.
 
 Generators list each file and the action they took. They leave identical files alone. When a file differs, the terminal prompt lets you overwrite it, skip it, overwrite all conflicts, quit, or show a diff. Quitting leaves the files untouched.
 

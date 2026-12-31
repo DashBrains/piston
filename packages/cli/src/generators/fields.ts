@@ -2,6 +2,8 @@ import { snakeCase } from '@pistonjs/core/names'
 import { decimal, integer, type FieldValue } from './field-values.js'
 import { generatorName } from './names.js'
 
+const referenceTypes = ['references', 'belongs_to']
+
 const scalarTypes = [
   'string',
   'text',
@@ -108,11 +110,18 @@ function parseField(argument: string, kind: 'model' | 'form'): ParsedField {
     : rawName
 
   const [type, parentName] = assignment(rawType)
-  const isReference = type === 'references' || type === 'belongs_to'
+  const isReference = referenceTypes.some((name) => name === type)
   const scalar = scalarTypes.find((value) => value === type)
 
   if (!isReference && (scalar === undefined || parentName !== undefined)) {
-    throw new Error(`Unknown field type ${JSON.stringify(rawType)}.`)
+    const choices =
+      kind === 'model'
+        ? `${scalarTypes.join(', ')}, ${referenceTypes.join(' or ')}`
+        : `${scalarTypes.slice(0, -1).join(', ')} or ${scalarTypes.at(-1)}`
+
+    throw new Error(
+      `Unknown field type ${JSON.stringify(rawType)}. Use ${choices}.`,
+    )
   }
 
   if (kind === 'form' && isReference) {
@@ -160,6 +169,10 @@ function parseField(argument: string, kind: 'model' | 'form'): ParsedField {
 
   const min = limit(scalar, options.get('min'))
   const max = limit(scalar, options.get('max'))
+
+  if (max === 0 && (scalar === 'string' || scalar === 'text')) {
+    throw new Error('The maximum text length must be at least 1.')
+  }
 
   if (min !== undefined && max !== undefined && min > max) {
     throw new Error('The minimum must be at most the maximum.')

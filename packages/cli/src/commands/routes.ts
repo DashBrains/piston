@@ -31,7 +31,11 @@ function readOptions(
     if (positionals.length > 1) return undefined
 
     return { filter: positionals[0], json: values.json }
-  } catch {
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+
+    process.stderr.write(`${error.message}\n`)
+
     return undefined
   }
 }

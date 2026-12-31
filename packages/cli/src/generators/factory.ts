@@ -29,35 +29,18 @@ export function modelFactory(
   )
 
   const parameters = args.length === 0 ? '()' : `({ ${args.join(', ')} })`
-  const declaration = `export const ${className}Factory = factory(`
   const callback = `${takesValues ? 'async ' : ''}${parameters} => `
-  const opening = entries.length === 0 ? '({})' : '({'
-  const prefix = `${declaration}${className}, ${callback}${opening}`
-  const long = prefix.length + (entries.length === 0 ? 1 : 0) > 80
-  const outer = long ? '  ' : ''
 
-  const lines = long
-    ? [declaration, `  ${className},`, `  ${callback}${opening}`]
-    : [prefix]
+  const properties = entries.map(
+    ({ field, expression }) => `  ${field.inputName}: ${expression},`,
+  )
 
-  if (entries.length === 0) {
-    lines[lines.length - 1] += long ? ',' : ')'
-  } else {
-    const indent = `${outer}  `
-
-    lines.push(
-      ...entries.map((entry) => renderEntry(entry, indent)),
-      `${outer}})${long ? ',' : ')'}`,
-    )
-  }
-
-  if (long) lines.push(')')
-
-  lines.push('')
+  const values =
+    properties.length === 0 ? '{}' : `{\n${properties.join('\n')}\n}`
 
   return {
     path: `test/factories/${stem}_factory.ts`,
-    content: lines.join('\n'),
+    content: `export const ${className}Factory = factory(${className}, ${callback}(${values}))\n`,
   }
 }
 
@@ -103,7 +86,7 @@ function scalarEntry(
         return { expression: sample(field), usesIndex: false }
       }
 
-      return stringEntry(className, field, optional)
+      return stringEntry(className, field)
     case 'integer':
     case 'float':
       return unique
@@ -128,15 +111,8 @@ function scalarEntry(
 
 function stringEntry(
   className: string,
-  { min, max, unique }: ScalarField,
-  optional: boolean,
-): { expression: string; usesIndex: boolean } | undefined {
-  if (max === 0) {
-    if (unique && optional) return undefined
-
-    return { expression: "''", usesIndex: false }
-  }
-
+  { min, max }: ScalarField,
+): { expression: string; usesIndex: boolean } {
   if (max === 1)
     return { expression: 'String((index - 1) % 10)', usesIndex: true }
 
@@ -193,27 +169,4 @@ function numberEntry(
   }
 
   return { expression: 'index', usesIndex }
-}
-
-function renderEntry(
-  { field, expression }: FactoryEntry,
-  indent: string,
-): string {
-  const key = `${indent}${field.inputName}:`
-  const inline = `${key} ${expression},`
-
-  if (
-    inline.length <= 80 ||
-    (expression.startsWith('`') && expression.endsWith('`'))
-  ) {
-    return inline
-  }
-
-  const nextLine = `${indent}  ${expression},`
-
-  if (field.type === 'references' && nextLine.length > 80) {
-    return `${key}\n${indent}  values.${field.inputName} ??\n${indent}  (await ${field.parent}Factory.create()).id,`
-  }
-
-  return `${key}\n${nextLine}`
 }

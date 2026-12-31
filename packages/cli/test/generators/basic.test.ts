@@ -247,7 +247,10 @@ test.each(['Controller', 'Request', 'ReadonlyArray', '../other'])(
 )
 
 test('the form and error generators work in an application without a database', async () => {
-  write('package.json', '{"type":"module"}')
+  write(
+    'package.json',
+    '{ "type": "module", "dependencies": { "@pistonjs/core": "workspace:*" } }',
+  )
 
   expect(
     await run(
@@ -294,115 +297,5 @@ test('the form and error generators work in an application without a database', 
     'test/forms/login_form_test.ts',
     'app/errors/plan_limit_reached.ts',
     'test/errors/plan_limit_reached_test.ts',
-  )
-})
-
-test('keeps plural error and form names and checks the generated class name', async () => {
-  for (const error of ['TooManyRequests', 'InvalidCredentials']) {
-    const result = await run('g', 'error', error)
-    expect(result).toMatchObject({ status: 0, stderr: '' })
-
-    expect(result.stdout).toContain(
-      `${error === 'TooManyRequests' ? 'too_many_requests' : 'invalid_credentials'}.ts`,
-    )
-  }
-
-  for (const [name, file, declaration] of [
-    ['AccountSettings', 'account_settings_form', 'AccountSettingsForm'],
-    ['LoginForms', 'login_form', 'LoginForm'],
-    ['Request', 'request_form', 'RequestForm'],
-  ] as const) {
-    expect(await run('g', 'form', name)).toMatchObject({
-      status: 0,
-      stderr: '',
-    })
-
-    expect(read(`app/forms/${file}.ts`)).toContain(
-      `export class ${declaration} extends ApplicationForm`,
-    )
-  }
-})
-
-test('formats long class headers, reference chains, error tests and route calls', async () => {
-  const model = 'ExtremelyLongPublishingRecommendationMethod'
-  const parent = 'SubscriptionPublishingRecommendation'
-
-  const error =
-    'ExtremelyLongApplicationSpecificBadPaymentCredentialsThatWillNotFit'
-
-  expect(await run('g', 'model', parent, '--no-migration')).toMatchObject({
-    status: 0,
-    stderr: '',
-  })
-
-  expect(
-    await run(
-      'g',
-      'model',
-      model,
-      `veryLongRecommendation:references=${parent}:required`,
-      `reallyLongAssociatedRecommendation:references=${parent}:required:unique`,
-      '--no-migration',
-    ),
-  ).toMatchObject({ status: 0, stderr: '' })
-
-  expect(await run('g', 'error', error)).toMatchObject({
-    status: 0,
-    stderr: '',
-  })
-
-  expect(
-    await run(
-      'g',
-      'controller',
-      'BillingAccountingStatus',
-      'monthlyAccountReport',
-    ),
-  ).toMatchObject({ status: 0, stderr: '' })
-
-  await expectFormat(
-    'app/models/extremely_long_publishing_recommendation_method.ts',
-    'test/errors/extremely_long_application_specific_bad_payment_credentials_that_will_not_fit_test.ts',
-    'config/routes.ts',
-  )
-})
-
-test('wraps long class names and default values with the project formatter', async () => {
-  const defaultTitle = `title:string:default=${'Draft title '.repeat(8).trim()}`
-
-  expect(
-    await run(
-      'g',
-      'model',
-      'PublishingRecommendation',
-      defaultTitle,
-      '--no-migration',
-    ),
-  ).toMatchObject({ status: 0, stderr: '' })
-
-  expect(
-    await run(
-      'g',
-      'model',
-      'RecommendationReview',
-      'publishing_recommendation:references:required',
-      'very_long_required_summary_headline_for_testing_wrapping:string:required',
-      '--no-migration',
-    ),
-  ).toMatchObject({ status: 0, stderr: '' })
-
-  expect(
-    await run('g', 'form', 'PublishingRecommendation', defaultTitle),
-  ).toMatchObject({ status: 0, stderr: '' })
-
-  await expectFormat(
-    'app/models/publishing_recommendation.ts',
-    'test/models/publishing_recommendation_test.ts',
-    'test/factories/publishing_recommendation_factory.ts',
-    'app/models/recommendation_review.ts',
-    'test/models/recommendation_review_test.ts',
-    'test/factories/recommendation_review_factory.ts',
-    'app/forms/publishing_recommendation_form.ts',
-    'test/forms/publishing_recommendation_form_test.ts',
   )
 })

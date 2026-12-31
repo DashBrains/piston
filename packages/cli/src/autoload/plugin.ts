@@ -60,7 +60,8 @@ export function autoload({
     classes = findAppClasses(root)
 
     if (staged !== undefined) {
-      classes = new Map([...classes, [appNameOf(staged.path), staged.path]])
+      const files = [...classes.values(), staged.path].sort()
+      classes = new Map(files.map((file) => [appNameOf(file), file]))
 
       return
     }

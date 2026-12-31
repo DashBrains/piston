@@ -10,7 +10,7 @@ import { modelFactory } from './factory.js'
 import { parseFields, type ParsedField } from './fields.js'
 import { modelTest } from './model-test.js'
 import {
-  generatorName,
+  modelName,
   type GeneratorName,
   requireGeneratedNames,
 } from './names.js'
@@ -19,6 +19,7 @@ import { FilePlan, type GeneratedFile, type WriteOptions } from './writer.js'
 
 export interface ModelOptions extends WriteOptions {
   readonly 'no-migration'?: boolean | undefined
+  readonly 'force-plural'?: boolean | undefined
 }
 
 export async function generateModelFiles(
@@ -27,7 +28,7 @@ export async function generateModelFiles(
   arguments_: readonly string[],
   options: ModelOptions,
 ): Promise<void> {
-  const name = generatorName(input, 'model')
+  const name = modelName(input, options['force-plural'])
   const fields = parseFields(arguments_, 'model')
   const classes = findAppClasses(root)
   const factories = findFactories(root, classes)

@@ -1,13 +1,39 @@
-import { expect, test } from 'vitest'
-import { addRoute } from '../../src/generators/routes-file.js'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import {
+  planRoutes,
+  type RouteAddition,
+} from '../../src/generators/routes-file.js'
+
+let root = ''
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(import.meta.dirname, '../fixtures/copy-routes-'))
+  mkdirSync(path.join(root, 'config'))
+})
+
+afterEach(() => {
+  rmSync(root, { recursive: true })
+})
+
+function edit(
+  source: string | undefined,
+  route: RouteAddition = addition,
+): ReturnType<typeof planRoutes> {
+  if (source !== undefined)
+    writeFileSync(path.join(root, 'config/routes.ts'), source)
+
+  return planRoutes(root, [route])
+}
 
 const addition = { method: 'resources', controller: 'PostsController' } as const
 
-test('adds a resource while preserving indentation and an alternate parameter', () => {
+test('adds a resource while preserving indentation and an alternate parameter', async () => {
   const source =
     "export default routes(function (router) {\n\trouter.get('/health', health)\n})\n"
 
-  expect(addRoute(source, addition)).toEqual({
+  expect(await edit(source)).toEqual({
     file: {
       path: 'config/routes.ts',
       content: source.replace('})', '\trouter.resources(PostsController)\n})'),
@@ -17,11 +43,11 @@ test('adds a resource while preserving indentation and an alternate parameter', 
   })
 })
 
-test('leaves an equivalent registration with options untouched', () => {
+test('leaves an equivalent registration with options untouched', async () => {
   const source =
     "export default routes((r) => r.resources(PostsController, { only: ['index'] }))\n"
 
-  expect(addRoute(source, addition)).toEqual({
+  expect(await edit(source)).toEqual({
     file: {
       path: 'config/routes.ts',
       content: source,
@@ -30,11 +56,11 @@ test('leaves an equivalent registration with options untouched', () => {
   })
 })
 
-test('expands a concise arrow callback', () => {
+test('expands a concise arrow callback', async () => {
   const source =
     "export default routes((draw) => draw.root(HomeController, 'index'))\n"
 
-  expect(addRoute(source, addition).file?.content).toBe(
+  expect((await edit(source))?.file?.content).toBe(
     [
       'export default routes((draw) => {',
       "  draw.root(HomeController, 'index')",
@@ -51,31 +77,33 @@ test.each([
   'export default makeRoutes((r) => r.root(HomeController))',
   'export default routes((r) => {',
   'export default routes(function (this: RouteBuilder, r) {})',
-])('prints the manual registration for %s', (source) => {
-  expect(addRoute(source, addition)).toEqual({
+])('prints the manual registration for %s', async (source) => {
+  expect(await edit(source)).toEqual({
     warning: 'Add r.resources(PostsController) to config/routes.ts.',
   })
 })
 
-test('recognizes an existing controller action with different quote style', () => {
+test('recognizes an existing controller action with different quote style', async () => {
   const source =
     'export default routes((r) => r.get("/dashboard", DashboardController, "index"))\n'
 
   expect(
-    addRoute(source, {
-      method: 'get',
-      path: '/dashboard',
-      controller: 'DashboardController',
-      action: 'index',
-    }).file?.content,
+    (
+      await edit(source, {
+        method: 'get',
+        path: '/dashboard',
+        controller: 'DashboardController',
+        action: 'index',
+      })
+    )?.file?.content,
   ).toBe(source)
 })
 
-test('finds a matching call in the draw function body', () => {
+test('finds a matching call in the draw function body', async () => {
   const source =
     'export default routes((r) => {\n  if (enabled) r.resources(PostsController)\n})\n'
 
-  expect(addRoute(source, addition)).toEqual({
+  expect(await edit(source)).toEqual({
     file: {
       path: 'config/routes.ts',
       content: source,
@@ -84,7 +112,7 @@ test('finds a matching call in the draw function body', () => {
   })
 })
 
-test('ignores comments, strings and a nested callback with its own router', () => {
+test('ignores comments, strings and a nested callback with its own router', async () => {
   const statements = `  // r.resources(PostsController)
   r.get('/health', (c) => c.text('r.resources(PostsController)'))
   r.resources(AccountsController, (r) => {
@@ -93,12 +121,12 @@ test('ignores comments, strings and a nested callback with its own router', () =
 
   const source = `export default routes((r) => {\n${statements}\n})\n`
 
-  expect(addRoute(source, addition).file?.content).toBe(
+  expect((await edit(source))?.file?.content).toBe(
     `export default routes((r) => {\n${statements}\n  r.resources(PostsController)\n})\n`,
   )
 })
 
-test('expands an already formatted multiline concise arrow', () => {
+test('expands an already formatted multiline concise arrow', async () => {
   const expression = `  r.get(
     '/with-a-long-path/with-a-longer-path',
     BillingAccountingStatusController,
@@ -107,7 +135,7 @@ test('expands an already formatted multiline concise arrow', () => {
 
   const source = `export default routes((r) =>\n${expression},\n)\n`
 
-  expect(addRoute(source, addition).file?.content).toBe(
+  expect((await edit(source))?.file?.content).toBe(
     `export default routes((r) => {\n${expression}\n  r.resources(PostsController)\n})\n`,
   )
 })

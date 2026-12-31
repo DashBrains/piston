@@ -10,7 +10,7 @@ import {
 import path from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import { generateModelFiles } from '../../src/generators/model.js'
-import { addRoute } from '../../src/generators/routes-file.js'
+import { planRoutes } from '../../src/generators/routes-file.js'
 import { FilePlan } from '../../src/generators/writer.js'
 import { planMigration, writeChanges } from '../../src/migrations/generate.js'
 import { copyModelsFixture } from '../support/models-fixture.js'
@@ -120,19 +120,20 @@ test('an already registered route still guards its original contents', async () 
   root = mkdtempSync(path.join(import.meta.dirname, '../fixtures/copy-writer-'))
   const source = 'export default routes((r) => r.resources(PostsController))\n'
 
-  const edit = addRoute(source, {
-    method: 'resources',
-    controller: 'PostsController',
-  })
+  const file = path.join(root, 'config/routes.ts')
+  mkdirSync(path.dirname(file))
+  writeFileSync(file, source)
 
-  if (edit.file === undefined) throw new Error(edit.warning)
+  const edit = await planRoutes(root, [
+    {
+      method: 'resources',
+      controller: 'PostsController',
+    },
+  ])
 
-  mkdirSync(path.join(root, 'config'))
+  if (edit?.file === undefined) throw new Error(edit?.warning)
 
-  writeFileSync(
-    path.join(root, edit.file.path),
-    `// Added meanwhile\n${source}`,
-  )
+  writeFileSync(file, `// Added meanwhile\n${source}`)
 
   const plan = new FilePlan(root, { force: true })
 

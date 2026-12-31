@@ -13,7 +13,7 @@ import {
   requireGeneratedNames,
 } from './names.js'
 import { type RouteAddition, planRoutes } from './routes-file.js'
-import { callLine, sentenceCase } from './template-layout.js'
+import { sentenceCase } from './template-layout.js'
 import { FilePlan, type GeneratedFile, type WriteOptions } from './writer.js'
 
 const resourceActions: ReadonlyMap<string, ActionRoute> = new Map([
@@ -177,7 +177,7 @@ function actionMethod({ name, view }: Action): string {
   const body =
     view === undefined
       ? ['    return this.c.body(null, 204)']
-      : callLine('    return this.render', [view.name])
+      : [`    return this.render(${view.name})`]
 
   return [`  ${name}() {`, ...body, '  }'].join('\n')
 }
@@ -213,16 +213,15 @@ function controllerTest(
   const tests = actions.map(({ route: [method, suffix], view }) =>
     [
       `test('${method.toUpperCase()} ${suffix || '/'} answers', async () => {`,
-      ...callLine(`  const response = await request.${method}`, [
-        literal(`/${resource}${suffix}`),
-      ]),
+      `  const response = await request.${method}(${literal(`/${resource}${suffix}`)})`,
       '',
       `  expect(response.status).toBe(${view === undefined ? 204 : 200})`,
       ...(view === undefined
         ? []
-        : callLine('  expect(await response.text()).toContain', [
-            literal(`<h1>${view.title}</h1>`),
-          ])),
+        : [
+            '',
+            `  expect(await response.text()).toContain(${literal(`<h1>${view.title}</h1>`)})`,
+          ]),
       '})',
     ].join('\n'),
   )
@@ -231,7 +230,7 @@ function controllerTest(
     tests.push(
       [
         "test('the controller uses the application base', () => {",
-        ...callLine(`  expect(${name}.prototype).toBeInstanceOf`, [base]),
+        `  expect(${name}.prototype).toBeInstanceOf(${base})`,
         '})',
       ].join('\n'),
     )

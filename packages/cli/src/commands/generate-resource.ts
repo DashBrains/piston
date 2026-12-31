@@ -5,7 +5,7 @@ export const generateResource: Command = {
   name: 'generate resource',
   usage: [
     [
-      '<name> [field ...] [--no-migration]',
+      '<name> [field ...] [--no-migration] [--force-plural]',
       'Write a model and JSON controller',
     ],
   ],

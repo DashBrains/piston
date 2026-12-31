@@ -78,6 +78,10 @@ test('all three generators write applications that run in workerd', async () => 
 
     const scaffold = await run(...args)
 
+    await run('g', 'scaffold', 'Newsletter', 'body:text:max=5000')
+    await run('g', 'scaffold', 'Entry', 'slug:string:unique')
+    await run('g', 'scaffold', 'Tag', 'label:string:min=1')
+
     const resource = await run(
       'g',
       'resource',
@@ -191,7 +195,7 @@ test('the scaffold shows fallbacks and keeps hidden values out of pages', async 
       ['run'],
     )
 
-    expect(tested).toMatch(/Test Files\s+9 passed \(9\)/)
+    expect(tested).toMatch(/Test Files\s+15 passed \(15\)/)
 
     await check(path.join(cli, 'node_modules/typescript/bin/tsc'), [
       '--noEmit',

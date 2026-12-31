@@ -5,7 +5,7 @@ export const generateModel: Command = {
   name: 'generate model',
   usage: [
     [
-      '<name> [field ...] [--no-migration]',
+      '<name> [field ...] [--no-migration] [--force-plural]',
       'Write a model, test, factory and migration',
     ],
     [

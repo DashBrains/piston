@@ -7,6 +7,7 @@ interface GeneratorArgs {
   readonly values: WriteOptions & {
     readonly status: string | undefined
     readonly 'no-migration': boolean
+    readonly 'force-plural': boolean
   }
 }
 
@@ -23,6 +24,7 @@ export function generatorArgs(
         'dry-run': { type: 'boolean' },
         ...(kind === 'model' && {
           'no-migration': { type: 'boolean' as const },
+          'force-plural': { type: 'boolean' as const },
         }),
         ...(kind === 'error' && { status: { type: 'string' as const } }),
       },
@@ -40,9 +42,14 @@ export function generatorArgs(
         ...values,
         status: typeof values.status === 'string' ? values.status : undefined,
         'no-migration': values['no-migration'] === true,
+        'force-plural': values['force-plural'] === true,
       },
     }
-  } catch {
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+
+    process.stderr.write(`${error.message}\n`)
+
     return undefined
   }
 }
