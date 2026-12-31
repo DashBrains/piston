@@ -3,6 +3,7 @@ import path from 'node:path'
 
 export const corePackage = '@pistonjs/core'
 export const databasePackage = '@pistonjs/database'
+export const jobsPackage = '@pistonjs/jobs'
 
 /** Lists the application's dependencies and always counts the core package. */
 export function applicationPackages(root: string): ReadonlySet<string> {

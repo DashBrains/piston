@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util'
+import { databasePackage } from '../application-packages.js'
 import { type Command } from './command.js'
 
 export const generateMigration: Command = {
@@ -7,7 +8,7 @@ export const generateMigration: Command = {
     ['[name]', 'Write a migration for what changed in the models'],
     ['<name> --empty', 'Write a blank migration to fill in'],
   ],
-  needsDatabase: true,
+  requires: databasePackage,
   read(args) {
     const options = readOptions(args)
 

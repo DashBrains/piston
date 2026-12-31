@@ -1,9 +1,10 @@
+import { databasePackage } from '../application-packages.js'
 import { type Command } from './command.js'
 
 export const dbSeed: Command = {
   name: 'db seed',
   usage: [['', 'Run db/seeds.ts against the local database']],
-  needsDatabase: true,
+  requires: databasePackage,
   read(args) {
     if (args.length > 0) return undefined
 

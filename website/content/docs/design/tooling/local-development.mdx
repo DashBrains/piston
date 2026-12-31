@@ -19,7 +19,7 @@ When the application uses `@pistonjs/database`, `piston dev` checks the local D1
 
 Local data lives in `.cloudflare/state/v3`. [`piston db reset`](/docs/design/models/seeds) empties the database and leaves other storage alone.
 
-Running queues, cron, objects and storage together under `piston dev` is planned.
+`piston dev` also runs the jobs that an application with `@pistonjs/jobs` enqueues. Cron, objects and storage under `piston dev` are planned.
 
 ## To settle
 

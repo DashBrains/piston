@@ -9,6 +9,7 @@ export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
     'pathTo',
     'routes',
   ],
+  '@pistonjs/jobs': ['Job'],
   '@pistonjs/database': [
     'Model',
     'RecordHasChildren',

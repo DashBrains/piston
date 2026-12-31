@@ -4,6 +4,7 @@ description: The Cloudflare configuration and binding types that Piston works ou
 features:
   Worker settings without a config file: built
   D1 binding from installed package: built
+  Queue bindings and consumer from installed package: built
   Bindings worked out from classes: not designed
   Your own Cloudflare settings: not designed
   Resource names for each environment: not designed
@@ -12,14 +13,25 @@ features:
 <Callout title="Draft">
   Worker settings without a config file and an automatic D1 binding named `DB`
   when `@pistonjs/database` is in `package.json` are agreed and built, for
-  development, builds and tests. Deriving other bindings from classes, custom
-  Cloudflare settings and resource names for each environment are not designed
-  yet.
+  development, builds and tests. So are the `JOBS` and `FAILED_JOBS` bindings
+  with a queue consumer when `@pistonjs/jobs` is in `package.json`, for
+  development and builds. Deriving other bindings from classes, custom
+  Cloudflare settings through `piston.config.ts` and resource names for each
+  environment are not designed yet.
 </Callout>
 
 An application with `@pistonjs/database` in its `package.json` gets a D1 database named `DB` without a config file, in development, builds and tests.
 
-Beyond D1, Piston will read the classes in `app/` and work out the bindings, triggers and types that they need, passing them to Cloudflare's build tools directly so there is no config file to commit. That part is not designed yet.
+An application with `@pistonjs/jobs` in its `package.json` gets two queue bindings and a queue consumer in development and builds without a config file.
+
+- `JOBS` binds to `<worker-name>-jobs`, where `<worker-name>` is the Worker name.
+- `FAILED_JOBS` binds to `<worker-name>-jobs-failed`.
+- The queue consumer reads from `<worker-name>-jobs` with `maxRetries` set to 100, `maxBatchSize` set to 1 and `deadLetterQueue` set to `<worker-name>-jobs-failed`.
+- `.piston/worker.ts` exports both `fetch` and `queue`, and `.piston/names.ts` adds `JOBS` and `FAILED_JOBS` to `Cloudflare.Env`.
+
+In tests, `pistonTest()` installs an in-memory job recorder on `JOBS` instead of binding a real queue.
+
+Beyond D1 and the shared jobs queues, Piston will read the classes in `app/` and work out the bindings, triggers and types that they need, passing them to Cloudflare's build tools directly so there is no config file to commit. That part is not designed yet.
 
 ## To settle
 

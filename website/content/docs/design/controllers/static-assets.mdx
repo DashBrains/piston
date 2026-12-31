@@ -2,20 +2,26 @@
 title: Static assets, headers and redirects
 description: Files, response headers and redirects served beside the API.
 features:
-  Files beside the API: not designed
+  Files beside the API: built
   Single-page apps: not designed
   Headers and redirects: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Serving files from `public/` in `piston dev` and in a build is built through
+  Vite and Cloudflare's Vite plugin. Single-page app fallbacks, custom headers
+  and redirects are not designed yet.
 </Callout>
 
-A Worker can serve a built frontend and answer API calls on the same domain.
+Put static files such as stylesheets, images and icons in `public/`. Vite and Cloudflare's Vite plugin serve them from the site root in `piston dev`, in `vite build` and in `vite preview`.
+
+For example, `public/styles.css` is served at `/styles.css` with a CSS content type and without JSX escaping. Link it from a layout with `<link rel="stylesheet" href="/styles.css" />`.
+
+In tests, `request` calls the Worker directly and does not serve files from `public/`.
 
 ## To settle
 
-- Which paths go to assets and which to the Worker
+- Which paths go to assets and which to the Worker when both exist
 - How a single-page app falls back to its index file
 - Where headers and redirects are declared
 

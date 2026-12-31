@@ -67,6 +67,33 @@ test.each(['author:references', 'name:string:unique', 'status:string:hidden'])(
   },
 )
 
+test('rejects references and model-only modifiers on jobs', () => {
+  expect(() => parseFields(['feed:references'], 'job')).toThrow(
+    "Pass the record's id instead, as in feedId:integer.",
+  )
+
+  expect(() => parseFields(['feed:belongs_to=Feed'], 'job')).toThrow(
+    'feedId:integer',
+  )
+
+  expect(() => parseFields(['name:string:unique'], 'job')).toThrow(
+    'Jobs do not accept the unique modifier.',
+  )
+
+  expect(() => parseFields(['secret:string:hidden'], 'job')).toThrow(
+    'Jobs do not accept the hidden modifier.',
+  )
+
+  expect(() => parseFields(['toString:string'], 'job')).toThrow('reserved')
+
+  expect(
+    parseFields(['id:integer', 'created_at:datetime'], 'job'),
+  ).toMatchObject([
+    { name: 'id', type: 'integer' },
+    { name: 'createdAt', type: 'datetime' },
+  ])
+})
+
 test.each([
   ['author:references', 'author_id:integer'],
   ['author_id:integer', 'author:references'],

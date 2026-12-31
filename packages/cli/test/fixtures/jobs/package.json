@@ -1,0 +1,11 @@
+{
+  "name": "jobs-fixture",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@pistonjs/core": "workspace:*",
+    "@pistonjs/database": "workspace:*",
+    "@pistonjs/jobs": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { databasePackage } from '../application-packages.js'
+import { databasePackage, jobsPackage } from '../application-packages.js'
 import { type AppClasses } from './app-classes.js'
 import { typeDeclarationsFor } from './piston-names.js'
 import { renderRuntimeTypes } from './runtime-types.js'
@@ -25,12 +25,16 @@ export function writeGeneratedFiles(
   pistonNames: ReadonlyMap<string, string>,
 ): void {
   const files = {
-    [workerEntry]: renderWorker(),
+    [workerEntry]: renderWorker(packages.has(jobsPackage)),
     [classesFile]: renderClasses(classes),
     [loadedClassesFile]: renderLoadedClasses(classes),
     // Not a .d.ts file, because skipLibCheck hides errors in those.
     [`${folder}/names.ts`]: renderNames(classes, packages, pistonNames),
     [`${folder}/runtime.d.ts`]: renderRuntimeTypes(new Set(classes.keys())),
+    // The queue consumer passes the classes on without looking at their types.
+    ...(packages.has(jobsPackage) && {
+      [`${folder}/loaded-classes.d.ts`]: `${generatedNotice}\nexport {}\n`,
+    }),
   }
 
   mkdirSync(`${root}/${folder}`, { recursive: true })
@@ -40,13 +44,18 @@ export function writeGeneratedFiles(
   }
 }
 
-function renderWorker(): string {
-  return [
-    generatedNotice,
-    `import './classes.js'`,
-    `export { default } from '../config/routes.js'`,
-    '',
-  ].join('\n')
+function renderWorker(jobs: boolean): string {
+  const handler = jobs
+    ? [
+        `import { createJobConsumer } from '@pistonjs/jobs/worker'`,
+        `import * as classes from './loaded-classes.js'`,
+        `import app from '../config/routes.js'`,
+        '',
+        'export default { fetch: app.fetch, queue: createJobConsumer(classes) }',
+      ]
+    : [`export { default } from '../config/routes.js'`]
+
+  return [generatedNotice, `import './classes.js'`, ...handler, ''].join('\n')
 }
 
 export function renderClasses(classes: AppClasses): string {
@@ -98,12 +107,24 @@ function renderNames(
     ? 'CloudflareD1Database'
     : 'D1Database'
 
+  const queueType = classes.has('Queue') ? 'CloudflareQueue' : 'Queue'
+
+  const bindings = [
+    ...(packages.has(databasePackage) ? [`      DB: ${databaseType}`] : []),
+    ...(packages.has(jobsPackage)
+      ? [
+          `      JOBS: ${queueType}<import('@pistonjs/jobs/worker').JobMessage>`,
+          `      FAILED_JOBS: ${queueType}<import('@pistonjs/jobs/worker').FailedJobMessage>`,
+        ]
+      : []),
+  ]
+
   return [
     ...globalNames(sources),
     ...typeDeclarationsFor(packages),
     '  namespace Cloudflare {',
-    ...(packages.has(databasePackage)
-      ? ['    interface Env {', `      DB: ${databaseType}`, '    }']
+    ...(bindings.length > 0
+      ? ['    interface Env {', ...bindings, '    }']
       : []),
     '    interface GlobalProps {',
     `      mainModule: typeof import('./worker.js')`,

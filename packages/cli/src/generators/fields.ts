@@ -38,6 +38,10 @@ export interface ReferenceField extends Field {
 
 export type ParsedField = ScalarField | ReferenceField
 
+const objectProperties = new Set(
+  Object.getOwnPropertyNames(Object.prototype).map(snakeCase),
+)
+
 const reserved = new Set(
   [
     'id',
@@ -63,9 +67,10 @@ const modifiers = new Set([
 
 export function parseFields(
   args: readonly string[],
-  kind: 'model' | 'form',
+  kind: 'model' | 'form' | 'job',
 ): ParsedField[] {
   const names = new Set<string>()
+  const reservedNames = kind === 'job' ? objectProperties : reserved
 
   return args.map((argument) => {
     try {
@@ -75,7 +80,7 @@ export function parseFields(
       for (const slot of slots) {
         const normalized = snakeCase(slot)
 
-        if (reserved.has(normalized)) {
+        if (reservedNames.has(normalized)) {
           throw new Error(`The field name ${slot} is reserved.`)
         }
 
@@ -96,7 +101,10 @@ export function parseFields(
   })
 }
 
-function parseField(argument: string, kind: 'model' | 'form'): ParsedField {
+function parseField(
+  argument: string,
+  kind: 'model' | 'form' | 'job',
+): ParsedField {
   const [rawName = '', rawType = 'string', ...parts] = splitArgument(argument)
 
   if (!/^[a-z][a-zA-Z0-9]*(?:_[a-zA-Z0-9]+)*$/.test(rawName)) {
@@ -128,6 +136,12 @@ function parseField(argument: string, kind: 'model' | 'form'): ParsedField {
     throw new Error('Forms do not accept references.')
   }
 
+  if (kind === 'job' && isReference) {
+    throw new Error(
+      `Jobs do not accept references. Pass the record's id instead, as in ${name}Id:integer.`,
+    )
+  }
+
   const options = new Map<string, string | undefined>()
 
   for (const part of parts) {
@@ -145,6 +159,10 @@ function parseField(argument: string, kind: 'model' | 'form'): ParsedField {
 
     if (kind === 'form' && (key === 'hidden' || key === 'unique')) {
       throw new Error(`Forms do not accept the ${key} modifier.`)
+    }
+
+    if (kind === 'job' && (key === 'hidden' || key === 'unique')) {
+      throw new Error(`Jobs do not accept the ${key} modifier.`)
     }
 
     if (isReference && key !== 'required' && key !== 'unique') {

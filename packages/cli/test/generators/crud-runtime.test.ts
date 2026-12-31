@@ -58,6 +58,13 @@ test('all three generators write applications that run in workerd', async () => 
     mkdirSync(path.join(root, 'node_modules/@pistonjs'), { recursive: true })
     symlinkSync(cli, path.join(root, 'node_modules/@pistonjs/cli'), 'dir')
 
+    const manifest = JSON.parse(
+      readFileSync(path.join(root, 'package.json'), 'utf8'),
+    ) as { dependencies: Record<string, string> }
+
+    manifest.dependencies['@pistonjs/jobs'] = 'workspace:*'
+    write('package.json', `${JSON.stringify(manifest, null, 2)}\n`)
+
     await run('g', 'model', 'Author', 'name:string:required', '--no-migration')
     await run('g', 'model', 'Editor', 'name:string:required', '--no-migration')
 
@@ -102,13 +109,31 @@ test('all three generators write applications that run in workerd', async () => 
     )
 
     const empty = await run('g', 'controller', 'MetadataController')
+
+    const fetchFeedJob = await run(
+      'g',
+      'job',
+      'FetchFeed',
+      'feedId:integer:required',
+      'url:string:max=500',
+      'runAt:datetime:required',
+      'checkedAt:datetime:default=2026-01-01T12:30:00Z',
+    )
+
+    const cleanupJob = await run('g', 'job', 'Cleanup')
     const migrations = readdirSync(path.join(root, 'db/migrate'))
 
-    const generated = [scaffold, resource, controller, empty].flatMap(
-      (output) =>
-        [...output.matchAll(/^\s*(?:create|route)\s+(\S+\.tsx?)\b/gm)].map(
-          (match) => match[1],
-        ),
+    const generated = [
+      scaffold,
+      resource,
+      controller,
+      empty,
+      fetchFeedJob,
+      cleanupJob,
+    ].flatMap((output) =>
+      [...output.matchAll(/^\s*(?:create|route)\s+(\S+\.tsx?)\b/gm)].map(
+        (match) => match[1],
+      ),
     )
 
     expect(await run(...args)).not.toMatch(
@@ -193,7 +218,7 @@ test('the scaffold shows fallbacks and keeps hidden values out of pages', async 
       ['run'],
     )
 
-    expect(tested).toMatch(/Test Files\s+11 passed \(11\)/)
+    expect(tested).toMatch(/Test Files\s+13 passed \(13\)/)
 
     await check(path.join(cli, 'node_modules/typescript/bin/tsc'), [
       '--noEmit',

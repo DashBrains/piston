@@ -9,9 +9,14 @@ features:
 
 <Callout type="warn" title="Not designed yet">
   This page holds a place for the feature and lists what the design must settle.
+  Bindings (`DB` and `JOBS`) already work in HTTP requests and queue jobs
+  through `cloudflare:workers`, while request state, current user, tenant and
+  Durable Object contexts are not designed yet.
 </Callout>
 
-Each entry point opens a context that holds the bindings, the current user and the current tenant.
+Inside an HTTP request or a job's `perform()`, models and jobs read bindings such as `DB` and `JOBS` from `env` exported by `cloudflare:workers`. A job does not inherit request state from the request that enqueued it.
+
+Each entry point will also open a context that holds request-scoped values such as the current user and the current tenant. That part is not designed yet.
 
 ## To settle
 

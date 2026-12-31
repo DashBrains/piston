@@ -1,3 +1,4 @@
+import { databasePackage } from '../application-packages.js'
 import { type Command } from './command.js'
 import { generatorArgs } from './generator-options.js'
 
@@ -9,7 +10,7 @@ export const generateResource: Command = {
       'Write a model and JSON controller',
     ],
   ],
-  needsDatabase: true,
+  requires: databasePackage,
   read(args) {
     const options = generatorArgs(args, 'model')
 

@@ -11,8 +11,10 @@ const zod = {
 } as const
 
 type Method = readonly [name: string, argument?: string]
+type FieldKind = 'model' | 'form' | 'job'
 
-function fieldDefinition(field: ParsedField, kind: 'model' | 'form'): string {
+function fieldDefinition(field: ParsedField, kind: FieldKind): string {
+  const isZod = kind === 'form' || kind === 'job'
   const methods: Method[] = []
 
   if (kind === 'model' && field.required) methods.push(['required'])
@@ -20,7 +22,7 @@ function fieldDefinition(field: ParsedField, kind: 'model' | 'form'): string {
 
   if (field.type !== 'references') {
     const requiredText =
-      kind === 'form' &&
+      isZod &&
       field.required &&
       (field.type === 'string' || field.type === 'text')
 
@@ -30,50 +32,70 @@ function fieldDefinition(field: ParsedField, kind: 'model' | 'form'): string {
     if (field.max !== undefined) methods.push(['max', String(field.max)])
 
     if (field.defaultValue !== undefined) {
-      methods.push(['default', literal(field.defaultValue)])
+      const value =
+        kind === 'job' && field.defaultValue instanceof Date
+          ? field.defaultValue.toISOString()
+          : field.defaultValue
+
+      methods.push(['default', literal(value)])
     }
 
     if (field.hidden) methods.push(['hidden'])
 
-    if (
-      kind === 'form' &&
-      !field.required &&
-      field.defaultValue === undefined
-    ) {
+    if (isZod && !field.required && field.defaultValue === undefined) {
       methods.push(['optional'])
     }
   }
 
-  const base: Method =
-    field.type === 'references'
-      ? ['belongsTo', `() => ${field.parent}`]
-      : [kind === 'form' ? zod[field.type] : field.type]
+  const base = baseMethod(field, kind)
 
   const chain = [base, ...methods]
     .map(([name, argument = '']) => `${name}(${argument})`)
     .join('.')
 
-  return `  ${field.name}: ${kind === 'form' ? 'z.' : ''}${chain},`
+  return `  ${field.name}: ${isZod ? 'z.' : ''}${chain},`
+}
+
+function baseMethod(field: ParsedField, kind: FieldKind): Method {
+  if (field.type === 'references') return ['belongsTo', `() => ${field.parent}`]
+  if (kind === 'model') return [field.type]
+  if (kind === 'job' && field.type === 'datetime') return ['iso.datetime']
+
+  return [zod[field.type]]
 }
 
 export function fieldClass(
   name: string,
-  kind: 'model' | 'form',
+  kind: FieldKind,
   fields: readonly ParsedField[],
 ): string {
-  const base = kind === 'model' ? 'ApplicationModel' : 'ApplicationForm'
   const properties = fields.map((field) => fieldDefinition(field, kind))
 
   const shape =
     properties.length === 0 ? '{}' : `{\n${properties.join('\n')}\n}`
 
+  if (kind === 'job') {
+    const base =
+      fields.length === 0 ? 'ApplicationJob' : `ApplicationJob.args(${shape})`
+
+    return `export class ${name} extends ${base} {\n  perform() {}\n}\n`
+  }
+
+  const base = kind === 'model' ? 'ApplicationModel' : 'ApplicationForm'
+
   return `export class ${name} extends ${base}.fields(${shape}) {}\n`
 }
 
-export function sample(field: ScalarField): string {
+export function sample(field: ScalarField, kind: FieldKind = 'form'): string {
   const { type, name, min, max, defaultValue } = field
 
-  if (defaultValue !== undefined) return literal(defaultValue)
+  if (defaultValue !== undefined) {
+    return literal(
+      kind === 'job' && defaultValue instanceof Date
+        ? defaultValue.toISOString()
+        : defaultValue,
+    )
+  }
 
   switch (type) {
     case 'string':
@@ -90,7 +112,9 @@ export function sample(field: ScalarField): string {
     case 'boolean':
       return 'true'
     case 'datetime':
-      return "new Date('2026-01-01T00:00:00.000Z')"
+      return kind === 'job'
+        ? "'2026-01-01T00:00:00.000Z'"
+        : "new Date('2026-01-01T00:00:00.000Z')"
   }
 }
 

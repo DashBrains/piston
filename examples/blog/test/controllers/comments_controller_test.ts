@@ -10,8 +10,10 @@ test('a comment form adds a comment to the post in the URL and redirects back', 
   })
 
   assertRedirect(response, `/posts/${post.id}`, 303)
-  expect(await post.comments).toMatchObject([{ body: 'A comment' }])
+  const comments = await post.comments
+  expect(comments).toMatchObject([{ body: 'A comment' }])
   expect(await other.comments).toEqual([])
+  assertEnqueued(NotifyAuthorJob, { commentId: comments[0].id })
 })
 
 test('a comment on a missing post returns 404', async () => {
@@ -24,6 +26,8 @@ test('a comment on a missing post returns 404', async () => {
   expect(
     await Comment.where({ body: 'Comment on a missing post' }).count(),
   ).toBe(0)
+
+  assertNotEnqueued(NotifyAuthorJob)
 })
 
 test('an empty comment shows the post again with the error', async () => {
@@ -39,6 +43,7 @@ test('an empty comment shows the post again with the error', async () => {
   expect(page).toContain('<h1>First post</h1>')
   expect(page).toContain('<p id="comment_body_error">Required</p>')
   expect(await post.comments).toEqual([])
+  assertNotEnqueued(NotifyAuthorJob)
 })
 
 test('an empty comment from a JSON client gets the errors as JSON', async () => {
@@ -49,4 +54,5 @@ test('an empty comment from a JSON client gets the errors as JSON', async () => 
   })
 
   await assertInvalid(response, 'body', 'Required')
+  assertNotEnqueued(NotifyAuthorJob)
 })

@@ -7,6 +7,7 @@ import type {} from 'vitest/config'
 import {
   applicationPackages,
   databasePackage,
+  jobsPackage,
 } from '../application-packages.js'
 import { autoload, workerEntry } from '../autoload/index.js'
 import { databaseBinding } from '../database/binding.js'
@@ -18,14 +19,17 @@ import { storageSetup, writeStorageSetup } from './storage-setup.js'
 export function pistonTest(): PluginOption[] {
   let root = process.cwd()
   let database = false
+  let jobs = false
 
   return [
     {
       name: 'piston:test',
       async config(config) {
         root = normalizePath(realpathSync(config.root ?? process.cwd()))
-        database = applicationPackages(root).has(databasePackage)
-        await writeStorageSetup(root, database)
+        const dependencies = applicationPackages(root)
+        database = dependencies.has(databasePackage)
+        jobs = dependencies.has(jobsPackage)
+        await writeStorageSetup(root, { database, jobs })
 
         return {
           test: {
@@ -69,7 +73,7 @@ export function pistonTest(): PluginOption[] {
             return
 
           pending = pending
-            .then(() => writeStorageSetup(root, database))
+            .then(() => writeStorageSetup(root, { database, jobs }))
             .catch((error: unknown) => {
               server.config.logger.error(String(error))
             })

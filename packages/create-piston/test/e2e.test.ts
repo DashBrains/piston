@@ -41,6 +41,11 @@ test('a new application passes its own scripts outside the workspace, also with 
 
     expect(createResult.stdout).toContain('Created starter-app.')
     expect(existsSync(path.join(appDir, '.git'))).toBe(true)
+
+    expect(existsSync(path.join(appDir, 'app/jobs/application_job.ts'))).toBe(
+      true,
+    )
+
     expect(existsSync(path.join(appDir, 'eslint.config.mjs'))).toBe(true)
 
     const run = (...args: readonly string[]) => runChecked('pnpm', args, appDir)
@@ -59,6 +64,16 @@ test('a new application passes its own scripts outside the workspace, also with 
       'model',
       'Post',
       'title:string:required',
+    )
+
+    await run(
+      'exec',
+      'piston',
+      'generate',
+      'job',
+      'FetchFeed',
+      'feedId:integer:required',
+      'url:string:max=500',
     )
 
     await writeFile(
