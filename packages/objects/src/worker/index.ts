@@ -6,14 +6,11 @@ import {
   requireObjectMarker,
 } from '../registry/object-storage.js'
 import { type ObjectMethods } from '../rpc/client.js'
+import { runInCurrentObject } from '../rpc/current-object.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { isHandler, objectMethods } from '../rpc/names.js'
 import { objectResult } from '../rpc/result.js'
-import {
-  type InsideHandlers,
-  addInsideMethods,
-  runOutsideJobObject,
-} from './inside.js'
+import { type InsideHandlers, addInsideMethods } from './inside.js'
 
 export { durableObjectStub } from '../rpc/client.js'
 export { registerObjectErrors } from '../rpc/errors.js'
@@ -112,9 +109,11 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
     }
 
     [objectScope]<Result>(callback: () => Result): Result {
-      return tables === undefined
-        ? callback()
-        : tables.run(this.ctx.storage, callback)
+      return runInCurrentObject({ id: this.ctx.id }, () =>
+        tables === undefined
+          ? callback()
+          : tables.run(this.ctx.storage, callback),
+      )
     }
 
     static installRegistryMethods(): void {
@@ -163,25 +162,19 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
           const instance = this[applicationObject]()
 
-          return await runOutsideJobObject(() =>
-            this[objectScope](async () => {
-              const method: unknown = Reflect.get(instance, name)
+          return await this[objectScope](async () => {
+            const method: unknown = Reflect.get(instance, name)
 
-              if (typeof method !== 'function') {
-                throw new TypeError(
-                  `${ObjectClass.name}.${name} is no longer a method.`,
-                )
-              }
-
-              const result: unknown = await Reflect.apply(
-                method,
-                instance,
-                args,
+            if (typeof method !== 'function') {
+              throw new TypeError(
+                `${ObjectClass.name}.${name} is no longer a method.`,
               )
+            }
 
-              return handler ? result : objectResult(result)
-            }),
-          )
+            const result: unknown = await Reflect.apply(method, instance, args)
+
+            return handler ? result : objectResult(result)
+          })
         } catch (error) {
           throw handler ? error : outgoingObjectError(error)
         }

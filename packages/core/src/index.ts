@@ -7,10 +7,4 @@ export type { ActionName, Before } from './controllers/index.js'
 export type { ErrorPage } from './errors/index.js'
 export type { Form } from './forms/index.js'
 export type { Params, UncheckedInput } from './params/index.js'
-export type {
-  InsideClient,
-  InsideObjectClass,
-  InsideSelector,
-  ResourceOptions,
-  RouteBuilder,
-} from './routing/index.js'
+export type { ResourceOptions, RouteBuilder } from './routing/index.js'

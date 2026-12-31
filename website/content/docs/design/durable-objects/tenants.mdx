@@ -19,11 +19,11 @@ export default routes((r) => {
     r.resources(ProductsController)
   })
 
-  // Any other lookup is a function that returns the object.
-  r.scope('/admin/:store', (r) => {
+  // Anything else is a function that returns the object.
+  r.scope('/admin/:storeId', (r) => {
     r.inside(
       Store,
-      (c) => Store.findBy({ handle: c.req.param('store') }),
+      (c) => Store.find(c.req.param('storeId')),
       (r) => {
         r.resources(ProductsController)
       },
@@ -35,19 +35,19 @@ export default routes((r) => {
 ```ts title="app/controllers/products_controller.ts"
 export class ProductsController extends ApplicationController {
   index() {
-    return Product.all()
+    return Product.order('id')
   }
 }
 ```
 
-`Product.all()` reads only this store's products, because the controller runs where they are stored.
+`Product.order('id')` reads only this store's products, because the controller runs where they are stored.
 
 ### Selecting the object
 
 `r.inside` takes the object class, a selector, and a callback that draws the block's routes.
 
-- `{ by: 'domain' }` reads the request hostname and calls `Store.findBy({ domain: hostname })`. The class must have a single lookup key that matches the option, or define `findBy` for that key.
-- A selector function receives the Hono context and returns a client from `get()`, `named()` or `findBy()`, or a promise of one. It can read path parameters, headers, cookies or tokens, and TypeScript checks that the client belongs to the class.
+- `{ by: 'domain' }` reads the request hostname and calls `Store.findBy({ domain: hostname })`. The class needs `static lookup = ['domain'] as const`, with that one key. A browser sends the hostname in lower case, so store it that way.
+- A selector function receives the Hono context and returns a client from `find()`, `findBy()`, `named()` or `get()`, or a promise of one. It can read path parameters, headers, cookies or tokens, and TypeScript checks that the client belongs to the class.
 
 An error thrown while selecting the object, such as `RecordNotFound` for an unknown hostname, is handled outside the object and answers 404.
 
@@ -58,6 +58,8 @@ An error thrown while selecting the object, such as `RecordNotFound` for an unkn
 - `r.scope`, `r.resources` and `r.use` work inside the block. Nesting `r.inside` inside another `r.inside` fails at startup.
 - Passing a class that does not extend `DurableObject` fails at startup and names the class.
 - A path that the block does not define gets the outer app's 404 without waking the object.
+- For a few minutes after a deploy, an object can still run the previous code. Routes that both versions have keep working. A route that the object does not have yet answers 500.
+- Code inside a store cannot destroy that store, because `destroy()` stops the object. Call it from a route outside `r.inside`, or from a job sent with `enqueueJob({ job, args, object: null })`.
 - WebSocket upgrades through `r.inside` answer with a 501 error until channels are built.
 
 Requests enter the object over Piston's internal RPC method (`~piston:request`) with the native `Request` and `Response`, not through the object's `fetch` handler. Your own `fetch` method stays separate and visitor requests cannot imitate Piston's transport.
@@ -79,7 +81,7 @@ A job enqueued during an `r.inside` request runs in the same object, and jobs th
 - Retries, delays, schedules, the 128 KB message size limit, error classes and the failed queue keep working.
 - `Job.now()` runs where it is called.
 - When `RecordNotFound` is thrown because the object or a record no longer exists, the queue drops the job without retrying.
-- Generated `FailedJob` models store the optional `object` field, `JobFailure` carries it, and `retry()` sends the job back to that object. An existing `FailedJob` generated without that column keeps working for jobs without an object.
+- Generated `FailedJob` models store the optional `object` field, `JobFailure` carries it, and `retry()` sends the job back to that object. See [Failed jobs](/docs/design/jobs/failed-jobs#jobs-from-durable-objects) for a `FailedJob` generated before that field existed.
 
 ## Testing
 

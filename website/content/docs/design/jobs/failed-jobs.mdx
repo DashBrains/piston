@@ -32,6 +32,7 @@ export class FailedJob extends ApplicationModel.fields({
   messageId: string().required().unique(),
   job: string().required(),
   args: text().required(),
+  object: text(),
   errorName: string().required(),
   errorMessage: text().required({ allowEmpty: true }),
   errorStack: text(),
@@ -45,6 +46,8 @@ export class FailedJob extends ApplicationModel.fields({
         messageId: failure.messageId,
         job: failure.job,
         args: JSON.stringify(failure.args),
+        object:
+          failure.object === undefined ? null : JSON.stringify(failure.object),
         errorName: failure.error.name,
         errorMessage: failure.error.message,
         errorStack: failure.error.stack,
@@ -66,7 +69,12 @@ export class FailedJob extends ApplicationModel.fields({
 
   /** Sends the job to the queue again and deletes this record. */
   async retry(): Promise<void> {
-    await enqueueJob({ job: this.job, args: JSON.parse(this.args) })
+    await enqueueJob({
+      job: this.job,
+      args: JSON.parse(this.args),
+      object: this.object === null ? null : JSON.parse(this.object),
+    })
+
     await this.destroy()
   }
 }
@@ -78,22 +86,29 @@ The contract is a class named `FailedJob` with a static `record(failure)` method
 
 `JobFailure` is a public type from `@pistonjs/jobs` and is autoloaded in application and test files.
 
-| Field           | Type             | Meaning                               |
-| --------------- | ---------------- | ------------------------------------- |
-| `messageId`     | `string`         | The id of the job's own message       |
-| `job`           | `string`         | The job class name, or `<unknown>`    |
-| `args`          | `Json`           | The raw JSON arguments                |
-| `error.name`    | `string`         | The error name                        |
-| `error.message` | `string`         | The error message, which may be empty |
-| `error.stack`   | `string \| null` | The error stack trace, or `null`      |
-| `attempts`      | `number`         | The number of job attempts recorded   |
-| `failedAt`      | `Date`           | The time the job failed               |
+| Field           | Type                         | Meaning                                |
+| --------------- | ---------------------------- | -------------------------------------- |
+| `messageId`     | `string`                     | The id of the job's own message        |
+| `job`           | `string`                     | The job class name, or `<unknown>`     |
+| `args`          | `Json`                       | The raw JSON arguments                 |
+| `object`        | `{ class, name }` or missing | The Durable Object that the job ran in |
+| `error.name`    | `string`                     | The error name                         |
+| `error.message` | `string`                     | The error message, which may be empty  |
+| `error.stack`   | `string \| null`             | The error stack trace, or `null`       |
+| `attempts`      | `number`                     | The number of job attempts recorded    |
+| `failedAt`      | `Date`                       | The time the job failed                |
 
 Cloudflare Queues delivers messages at least once. `messageId` is the id of the job's own message, so a failure that arrives twice has the same id, and the unique column keeps one row.
 
 The failed queue can also hold an original job message without an error record when Cloudflare moved it there after exhausting deliveries, or a message from another producer. Piston turns all of them into a `JobFailure` whose error message says so, with `attempts` set to `0`.
 
 When `FailedJob.record` throws, Piston logs the error without the arguments and retries the message with the same growing waits that jobs use. Cloudflare deletes a message after 4 days by default, or after 24 hours on the Free plan, so a failure that `record` cannot store by then is gone. Run the migration for `failed_jobs` before you publish code that contains the model.
+
+## Jobs from Durable Objects
+
+A job sent from [a request inside an object](/docs/design/durable-objects/tenants#jobs) runs in that object. The `object` field keeps its class and name, and `retry()` sends the job back to it.
+
+A `FailedJob` generated before this field existed keeps working for other jobs, but it would retry an object's job outside the object. Before you use `r.inside`, add the `object` field, the `object` value in `record` and in `retry()` as shown above, and run `piston generate migration`.
 
 ## Hiding private arguments
 
@@ -114,6 +129,8 @@ static async record(failure: JobFailure): Promise<void> {
       messageId: failure.messageId,
       job: failure.job,
       args: JSON.stringify(args),
+      object:
+        failure.object === undefined ? null : JSON.stringify(failure.object),
       errorName: failure.error.name,
       errorMessage: failure.error.message,
       errorStack: failure.error.stack,
@@ -145,7 +162,7 @@ const failed = await FailedJob.find(id)
 await failed.retry()
 ```
 
-`retry()` calls `enqueueJob({ job, args })` from `@pistonjs/jobs`, which is autoloaded. `enqueueJob` sends a job by class name without needing the class to be loaded, and runs the same JSON round-trip and 128 KB size checks as `later`.
+`retry()` calls `enqueueJob({ job, args, object })` from `@pistonjs/jobs`, which is autoloaded. A `null` object runs the job outside any object. `enqueueJob` sends a job by class name without needing the class to be loaded, and runs the same JSON round-trip and 128 KB size checks as `later`.
 
 On your machine, two commands work against the local database.
 
@@ -182,7 +199,6 @@ export class PruneFailedJobsJob extends ApplicationJob {
 ## Open questions
 
 - How does Piston notify the team when a job fails?
-- Where do failed jobs go when a tenant object enqueued them?
 
 ## References
 

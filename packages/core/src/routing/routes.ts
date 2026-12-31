@@ -94,6 +94,16 @@ type DrawnInsideRoute =
       readonly handlerName: string | null
     }
 
+interface InsideBlock {
+  readonly objectClass: InsideObjectClass
+  readonly app: Hono
+  readonly routes: readonly string[]
+}
+
+function insideRouteName({ method, path }: DrawnInsideRoute): string {
+  return `${method.toUpperCase()} ${path}`
+}
+
 const resourceRoutes = [
   ['index', '', 'get'],
   ['new', '/new', 'get'],
@@ -122,8 +132,7 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
   const app = new Hono()
   const drawnActions: ActionRoute[] = []
   const handlerAliases = new Map<object, string | null>()
-  const innerApps: Hono[] = []
-  let insideBlockCount = 0
+  const insideBlocks: InsideBlock[] = []
   const overrideFormMethod = formMethod(app)
 
   app.use(blockOtherSites)
@@ -222,24 +231,19 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
 
         drawInside(builder(innerApp, prefix, collected) as RouteBuilder<never>)
 
-        const signature = collected
-          .map(({ method, path }) => `${method} ${path}`)
-          .join('\n')
-
-        const blockKey = `${insideBlockCount++}:${signature}`
-
-        registerInsideApp(objectClass, blockKey, innerApp)
-        innerApps.push(innerApp)
-
-        const forward = createInsideForwarder(
+        insideBlocks.push({
           objectClass,
-          selectClient,
-          blockKey,
-        )
+          app: innerApp,
+          routes: collected.map(insideRouteName),
+        })
 
         for (const route of collected) {
-          // Each route gets its own function identity so routesOf() can map it.
-          const outerHandler: Handler = (c, next) => forward(c, next)
+          const outerHandler = createInsideForwarder(
+            objectClass,
+            selectClient,
+            insideRouteName(route),
+          )
+
           app[route.method](route.path, outerHandler)
 
           if ('controller' in route) {
@@ -317,7 +321,12 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
     return runRescue(c, error, () => new errorController(c))
   }
 
-  for (const target of [app, ...innerApps]) {
+  // The first block with a route answers it, so register the first one last.
+  for (const block of insideBlocks.toReversed()) {
+    registerInsideApp(block.objectClass, block.routes, block.app)
+  }
+
+  for (const target of [app, ...insideBlocks.map((block) => block.app)]) {
     target.onError(rescueApplicationError)
     target.notFound((c) => rescueApplicationError(new RouteNotFound(), c))
   }

@@ -60,8 +60,8 @@ export function autoload({
     if (routes) requireRoutes(root)
 
     const packages = applicationPackages(root)
-    classes = findAppClasses(root)
     pistonNames = namesFor(packages)
+    classes = findAppClasses(root)
 
     if (staged !== undefined) {
       const files = [...classes.values(), staged.path].sort()
@@ -195,7 +195,6 @@ export async function writeTypes(root: string): Promise<void> {
 
   const packages = applicationPackages(root)
   const classes = findAppClasses(root)
-
   await writeGeneratedFiles(root, classes, packages, namesFor(packages))
 
   if (existsSync(`${root}/test`)) {

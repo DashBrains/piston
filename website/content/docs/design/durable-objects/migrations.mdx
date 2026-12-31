@@ -115,6 +115,10 @@ SET object_class = 'Shop', lookup_key = json_set(lookup_key, '$[0]', 'Shop')
 WHERE object_class = 'Store';
 ```
 
+From that migration until the deploy finishes, the old Worker finds none of these stores. A store that it creates in that time keeps the old class name, so run the `UPDATE` again after the deploy.
+
+Jobs that wait for a `Store` object name the old class. They go to the failed queue after the deploy. In `FailedJob`, change the class in the `object` field before you call `retry()`.
+
 To delete `OldStore` and permanently erase all of its data, remove `app/objects/old_store.ts`, delete `db/objects/old_store/` if it exists, and add a `deleted` entry in `cloudflare.config.ts`.
 
 ```ts title="cloudflare.config.ts"

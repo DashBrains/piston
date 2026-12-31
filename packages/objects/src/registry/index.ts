@@ -1,5 +1,7 @@
 import { RecordNotFound } from '@pistonjs/database'
 import { type ObjectClass } from '../durable-object.js'
+import { durableObjectStub } from '../rpc/client.js'
+import { currentObjectId } from '../rpc/current-object.js'
 import {
   type ObjectRegistry,
   type RegistryEntry,
@@ -219,6 +221,8 @@ function newRegistry(
       return { id, lookup }
     },
     async destroy(id) {
+      requireOutside(object, id)
+
       try {
         const changed = await transition(
           { objectClass: name, uuid: id },
@@ -237,6 +241,17 @@ function newRegistry(
       }
     },
   }
+}
+
+/** Destroying stops the object, and code that runs in it would stop halfway. */
+function requireOutside(object: ObjectClass, id: string): void {
+  const current = currentObjectId()
+
+  if (current?.equals(durableObjectStub(object, id).id) !== true) return
+
+  throw new Error(
+    `A ${object.name} cannot destroy itself, because that stops the code that runs in it. Call destroy() from a route outside r.inside, or from a job sent with enqueueJob({ job, args, object: null }).`,
+  )
 }
 
 function reportCleanupFailure(error: unknown): void {

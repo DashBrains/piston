@@ -31,12 +31,16 @@ export type InsideSelector<
     ) =>
       InsideClient<O['prototype']> | PromiseLike<InsideClient<O['prototype']>>)
 
-/** The apps of the `r.inside()` blocks, by class and block. */
+/**
+ * The app of the `r.inside()` block that answers each route of a class. The
+ * route is the key because an object can still run the code from before a
+ * deploy, and the routes that both versions have must keep working.
+ */
 const insideApps = new WeakMap<object, Map<string, Hono>>()
 
 interface InsideTransport {
   readonly owner: InsideObjectClass
-  request(block: string, request: Request, cf: unknown): Promise<Response>
+  request(route: string, request: Request, cf: unknown): Promise<Response>
 }
 
 interface LookupObjectClass extends InsideObjectClass {
@@ -117,16 +121,17 @@ export function createInsideSelector(
 /** Remembers an `r.inside()` inner app so the object wrapper can serve it. */
 export function registerInsideApp(
   objectClass: InsideObjectClass,
-  blockKey: string,
+  routes: readonly string[],
   app: Hono,
 ): void {
-  const blocks = insideApps.get(objectClass) ?? new Map<string, Hono>()
-  blocks.set(blockKey, app)
-  insideApps.set(objectClass, blocks)
+  const apps = insideApps.get(objectClass) ?? new Map<string, Hono>()
+  for (const route of routes) apps.set(route, app)
+  insideApps.set(objectClass, apps)
 }
 
 export interface InsideRequest {
-  readonly block: string
+  /** The method and path pattern that the outer app matched. */
+  readonly route: string
   readonly request: Request
   readonly env: unknown
   readonly executionCtx: NonNullable<Parameters<Hono['fetch']>[2]>
@@ -135,13 +140,13 @@ export interface InsideRequest {
 /** Answers a forwarded request with the routes of its block, inside the object. */
 export async function answerInside(
   objectClass: InsideObjectClass,
-  { block, request, env, executionCtx }: InsideRequest,
+  { route, request, env, executionCtx }: InsideRequest,
 ): Promise<Response> {
-  const app = insideApps.get(objectClass)?.get(block)
+  const app = insideApps.get(objectClass)?.get(route)
 
   if (app === undefined) {
     throw new Error(
-      `This Worker has no such r.inside(${objectClass.name}) routes. Import config/routes.ts in the Worker that exports ${objectClass.name}.`,
+      `This Worker has no route ${route} in r.inside(${objectClass.name}). An object can run the code from before a deploy for a few minutes. In a custom Worker entry, import config/routes.ts where ${objectClass.name} is exported.`,
     )
   }
 
@@ -152,7 +157,7 @@ export async function answerInside(
 export function createInsideForwarder(
   objectClass: InsideObjectClass,
   selectClient: (c: Context) => unknown,
-  blockKey: string,
+  route: string,
 ): Handler {
   return async (c) => {
     if (c.req.header('upgrade')?.toLowerCase() === 'websocket') {
@@ -165,7 +170,7 @@ export function createInsideForwarder(
 
     // Middleware or the selector may have read the body. Hono keeps a copy.
     const request = raw.bodyUsed ? await cloneRawRequest(c.req) : raw
-    const response = await transport.request(blockKey, request, raw.cf)
+    const response = await transport.request(route, request, raw.cf)
 
     // Merge headers prepared by outer middleware and keep response headers mutable.
     return c.newResponse(response.body, response)

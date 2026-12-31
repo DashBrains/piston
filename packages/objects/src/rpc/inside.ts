@@ -5,7 +5,7 @@ const insideRequest = Symbol.for('piston.object.request')
 
 /** What travels beside a request, because RPC does not carry it. */
 export interface ForwardedRequest {
-  readonly block: string
+  readonly route: string
   /** Cloudflare leaves `ctx.id.name` empty when an ID opened the object. */
   readonly name: string
   readonly cf?: unknown
@@ -31,14 +31,14 @@ export function addInsideRequest(
     value: {
       owner: object,
       request: (
-        block: string,
+        route: string,
         request: Request,
         cf: unknown,
       ): Promise<Response> =>
         call((stub) =>
           // The wrapper of every exported class has this method.
           (stub as unknown as RequestStub)['~piston:request'](
-            { block, name, cf },
+            { route, name, cf },
             request,
           ),
         ),

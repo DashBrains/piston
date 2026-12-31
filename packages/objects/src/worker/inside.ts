@@ -1,13 +1,12 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
 import { type ObjectClass } from '../durable-object.js'
 import { callerError, objectStubForName } from '../rpc/client.js'
+import {
+  type ObjectReference,
+  currentJobObject,
+  runInCurrentObject,
+} from '../rpc/current-object.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { type ForwardedRequest } from '../rpc/inside.js'
-
-interface ObjectReference {
-  readonly class: string
-  readonly name: string
-}
 
 interface InsideExecutionContext {
   waitUntil(promise: Promise<unknown>): void
@@ -23,7 +22,7 @@ export interface InsideHandlers {
     | ((
         object: ObjectClass,
         request: {
-          readonly block: string
+          readonly route: string
           readonly request: Request
           readonly env: unknown
           readonly executionCtx: InsideExecutionContext
@@ -38,8 +37,6 @@ interface JobStub {
   '~piston:job'(name: string, job: string, args: unknown): Promise<void>
 }
 
-const jobObject = new AsyncLocalStorage<ObjectReference | undefined>()
-
 /** Lets jobs find and reach the objects that this Worker exports. */
 export function jobObjects(...exported: readonly ObjectClass[]): {
   current(): ObjectReference | undefined
@@ -50,7 +47,7 @@ export function jobObjects(...exported: readonly ObjectClass[]): {
   const classes = new Map(exported.map((object) => [object.name, object]))
 
   return {
-    current: () => jobObject.getStore(),
+    current: currentJobObject,
     runnerFor(className) {
       const object = classes.get(className)
 
@@ -68,11 +65,6 @@ export function jobObjects(...exported: readonly ObjectClass[]): {
       }
     },
   }
-}
-
-/** Keeps the jobs of an ordinary method outside the object. */
-export function runOutsideJobObject<Result>(callback: () => Result): Result {
-  return jobObject.run(undefined, callback)
 }
 
 interface InsideExport<Wrapper> {
@@ -97,10 +89,13 @@ export function addInsideMethods<Wrapper extends object>(
     name: string,
     callback: () => Promise<Result>,
   ): Promise<Result> {
-    const reference = { class: object.name, name }
+    const { id } = state(wrapper)
+    const jobObject = { class: object.name, name }
 
     try {
-      return await run(wrapper, () => jobObject.run(reference, callback))
+      return await run(wrapper, () =>
+        runInCurrentObject({ id, jobObject }, callback),
+      )
     } catch (error) {
       throw outgoingObjectError(error)
     }
@@ -110,7 +105,7 @@ export function addInsideMethods<Wrapper extends object>(
     '~piston:request': {
       value(
         this: Wrapper,
-        { block, name, cf }: ForwardedRequest,
+        { route, name, cf }: ForwardedRequest,
         request: Request,
       ): Promise<Response> {
         return enter(this, name, async () => {
@@ -121,7 +116,7 @@ export function addInsideMethods<Wrapper extends object>(
           }
 
           return handlers.answer(object, {
-            block,
+            route,
             request: withCf(request, cf),
             env: env(this),
             executionCtx: executionContext(state(this)),

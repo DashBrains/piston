@@ -45,6 +45,10 @@ export class TenantStore extends DurableObject {
     return CatalogItem.create({ title })
   }
 
+  async close(domain: string): Promise<void> {
+    await (await TenantStore.findBy({ domain })).destroy()
+  }
+
   override async fetch(): Promise<Response> {
     return Response.json(await CatalogItem.order('id'))
   }

@@ -100,12 +100,8 @@ export function failedJobMessage(
     ...message,
     job: message.job.slice(0, 200),
     args: null,
-    ...(message.object !== undefined && {
-      object: {
-        class: message.object.class.slice(0, 200),
-        name: message.object.name.slice(0, 200),
-      },
-    }),
+    // A shortened name would name another object.
+    object: undefined,
     error: {
       name: 'Error',
       message:

@@ -48,8 +48,11 @@ export function pistonTest(): PluginOption[] {
         jobs = dependencies.has(jobsPackage)
         objects = dependencies.has(objectsPackage)
 
-        const classes = findAppClasses(root)
-        objectClasses = findObjectClasses(root, classes, dependencies)
+        objectClasses = findObjectClasses(
+          root,
+          findAppClasses(root),
+          dependencies,
+        )
 
         const reserved = new Set([
           ...(database ? [databaseBinding] : []),

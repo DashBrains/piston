@@ -595,6 +595,84 @@ test('follows a renamed store and answers 404 once it is destroyed', async () =>
   expect((await send('https://new.example/products', init)).status).toBe(404)
 })
 
+test('refuses to destroy an object from code that runs in it', async () => {
+  const acme = await TenantStore.findBy({ domain: 'acme.example' })
+  await acme.add('Kept')
+
+  const app = routes((r) => {
+    r.inside(
+      TenantStore,
+      () => TenantStore.findBy({ domain: 'acme.example' }),
+      (r) => {
+        r.post('/close/:id', async (c) => {
+          await (await TenantStore.find(c.req.param('id'))).destroy()
+
+          return c.text('Closed')
+        })
+      },
+    )
+  })
+
+  const response = await app.request(`/close/${acme.id}`, { method: 'POST' })
+  expect(response.status).toBe(500)
+
+  await expect(acme.close('acme.example')).rejects.toThrow(
+    'A TenantStore cannot destroy itself',
+  )
+
+  const listed = await send('https://acme.example/products', {
+    headers: { accept: 'application/json' },
+  })
+
+  expect(JSON.stringify(await listed.json())).toContain('Kept')
+
+  // One object can still destroy another.
+  const globex = await TenantStore.findBy({ domain: 'globex.example' })
+
+  expect(
+    (await app.request(`/close/${globex.id}`, { method: 'POST' })).status,
+  ).toBe(200)
+
+  await expect(TenantStore.find(globex.id)).rejects.toMatchObject({
+    name: 'RecordNotFound',
+  })
+})
+
+test('finds the routes that an object shares with a newer Worker', async () => {
+  routes((r) => {
+    r.inside(
+      Store,
+      () => Store.named('shared'),
+      (r) => {
+        r.get('/in-both-versions', (c) => c.text('first block'))
+      },
+    )
+
+    r.inside(
+      Store,
+      () => Store.named('shared'),
+      (r) => {
+        r.get('/in-both-versions', (c) => c.text('second block'))
+      },
+    )
+  })
+
+  const ask = async (route: string): Promise<Response> => {
+    const stub = exports.Store.getByName('shared')
+
+    return await Reflect.apply(Reflect.get(stub, '~piston:request'), stub, [
+      { route, name: 'shared' },
+      new Request('https://app.test/in-both-versions'),
+    ])
+  }
+
+  expect(await (await ask('GET /in-both-versions')).text()).toBe('first block')
+
+  await expect(ask('GET /only-in-the-new-version')).rejects.toThrow(
+    'has no route GET /only-in-the-new-version in r.inside(Store)',
+  )
+})
+
 test('keeps the transport off the client methods and leaves native fetch untouched', async () => {
   const client = Store.named('plain')
   expect(Object.keys(client)).not.toContain('~piston:request')

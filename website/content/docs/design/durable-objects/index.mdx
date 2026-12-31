@@ -148,7 +148,7 @@ Code outside an object cannot reach its storage. Each access would be a separate
 ## Related pages
 
 - [One object per customer](/docs/design/durable-objects/registry), found by a domain or another key (built).
-- [Tenants with `r.inside`](/docs/design/durable-objects/tenants), running a whole request inside an object (agreed, not built).
+- [Tenants with `r.inside`](/docs/design/durable-objects/tenants), running a whole request inside an object (built).
 - [One object per room](/docs/design/durable-objects/rooms), with WebSocket channels (agreed, not built).
 - [Object migrations](/docs/design/durable-objects/migrations), for `static models` with migrations on wake (built), renaming or deleting classes in `cloudflare.config.ts` (built) and `piston objects migrate` (agreed, not built).
 - [Object timers](/docs/design/durable-objects/timers), with `this.laterIn` (agreed, not built).
