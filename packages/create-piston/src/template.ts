@@ -62,7 +62,7 @@ function renderPackageJson(options: TemplateOptions): string {
     build: 'vite build',
     preview: 'vite preview',
     test: 'piston test',
-    typecheck: 'tsc --noEmit && tsc --noEmit -p test',
+    typecheck: 'piston types && tsc --noEmit && tsc --noEmit -p test',
     ...(eslint && { lint: 'eslint .' }),
     routes: 'piston routes',
     'db:migrate': 'piston db migrate',

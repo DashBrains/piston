@@ -45,8 +45,9 @@ test('a new application passes its own scripts outside the workspace, also with 
 
     const run = (...args: readonly string[]) => runChecked('pnpm', args, appDir)
 
-    await run('test')
+    // First, as in a fresh clone where nothing has been generated yet.
     await run('typecheck')
+    await run('test')
     await run('lint', '--max-warnings', '0')
     await run('build')
     expect((await run('routes')).stdout).toContain('HomeController#index')

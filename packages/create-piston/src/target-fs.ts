@@ -2,6 +2,7 @@ import {
   type Stats,
   lstatSync,
   mkdirSync,
+  realpathSync,
   readFileSync,
   readdirSync,
   statSync,
@@ -111,7 +112,7 @@ export function writeApplicationFiles(
 
 /** Finds a pnpm-workspace.yaml in any ancestor directory above targetDir. */
 export function findParentPnpmWorkspace(targetDir: string): string | undefined {
-  let current = path.dirname(path.resolve(targetDir))
+  let current = physicalParent(targetDir)
 
   while (true) {
     const candidate = path.join(current, 'pnpm-workspace.yaml')
@@ -128,7 +129,7 @@ export function findParentPnpmWorkspace(targetDir: string): string | undefined {
 
 /** Finds a .git directory or file (for worktrees and submodules) in any ancestor above targetDir. */
 export function findParentGitRepository(targetDir: string): string | undefined {
-  let current = path.dirname(path.resolve(targetDir))
+  let current = physicalParent(targetDir)
 
   while (true) {
     const candidate = path.join(current, '.git')
@@ -140,6 +141,19 @@ export function findParentGitRepository(targetDir: string): string | undefined {
     if (parent === current) return undefined
 
     current = parent
+  }
+}
+
+/** Follows links, because Git and pnpm look for their files from the real folder. */
+function physicalParent(targetDir: string): string {
+  const parent = path.dirname(path.resolve(targetDir))
+
+  try {
+    return realpathSync(parent)
+  } catch (error) {
+    if (!isErrorCode(error, 'ENOENT')) throw error
+
+    return path.join(physicalParent(parent), path.basename(parent))
   }
 }
 

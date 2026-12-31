@@ -172,6 +172,19 @@ export function autoload({
   }
 }
 
+/** Writes the type declarations that `tsc` needs, without starting Vite. */
+export function writeTypes(root: string): void {
+  requireRoutes(root)
+
+  const packages = applicationPackages(root)
+  const classes = findAppClasses(root)
+  writeGeneratedFiles(root, classes, packages, namesFor(packages))
+
+  if (existsSync(`${root}/test`)) {
+    writeTestNames(root, findFactories(root, classes))
+  }
+}
+
 function requireRoutes(root: string): void {
   if (existsSync(`${root}/config/routes.ts`)) return
 

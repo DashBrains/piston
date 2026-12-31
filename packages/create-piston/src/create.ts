@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { styleText } from 'node:util'
@@ -125,7 +125,10 @@ export async function createApplication(
     }
   }
 
-  if (options.install) {
+  // Inside a workspace, an install also changes the parent's lockfile.
+  const install = options.install && parentWorkspace === undefined
+
+  if (install) {
     options.stdout.write(`Installing packages with ${options.pm}...\n`)
 
     await installPackages(
@@ -140,7 +143,7 @@ export async function createApplication(
     formatSuccess(
       target.displayDir,
       options.pm,
-      options.install,
+      install,
       options.eslint,
       options.stdout,
     ),
@@ -150,11 +153,12 @@ export async function createApplication(
 }
 
 function formatParentWorkspaceNote(cwd: string, workspaceFile: string): string {
-  const displayPath = path.relative(cwd, workspaceFile) || workspaceFile
+  const displayPath =
+    path.relative(realpathSync(cwd), workspaceFile) || workspaceFile
 
   return [
     `Found a parent pnpm workspace at ${displayPath}.`,
-    'Skipped pnpm-workspace.yaml. Add these lines to that file so esbuild and workerd can run their install scripts:',
+    'Skipped pnpm-workspace.yaml and the install. Check that "packages" in that file includes this folder, and add these lines so esbuild and workerd can run their install scripts:',
     '  allowBuilds:',
     '    esbuild: true',
     '    workerd: true',
@@ -201,8 +205,6 @@ async function installPackages(
     stdio: 'inherit',
   })
 
-  if (result.exitCode === 0) return
-
   const resume = resumeInstallCommand(displayDir, pm)
 
   if (result.signal === 'SIGINT') {
@@ -210,6 +212,8 @@ async function installPackages(
       `Installation stopped. Your application files are in "${displayDir}". Resume with:\n  ${resume}`,
     )
   }
+
+  if (result.exitCode === 0) return
 
   if (result.errorCode === 'ENOENT') {
     const fallback = resumeInstallCommand(displayDir, 'npm')

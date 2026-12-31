@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import os from 'node:os'
@@ -198,7 +199,7 @@ describe('create-piston CLI', () => {
     if (err.length > 0) expect(res.stderr).toContain(err)
   })
 
-  test('skips pnpm-workspace.yaml in a parent workspace and git init in a Git repo', async () => {
+  test('leaves a parent pnpm workspace and Git repository alone, also through a link', async () => {
     const root = makeTempDir()
 
     writeFileSync(
@@ -209,8 +210,10 @@ describe('create-piston CLI', () => {
     mkdirSync(path.join(root, '.git'))
     const appsDir = path.join(root, 'apps')
     mkdirSync(appsDir)
+    const linked = path.join(makeTempDir(), 'linked')
+    symlinkSync(appsDir, linked)
 
-    const res = await runCli(['web', '--yes', '--pm', 'pnpm'], { cwd: appsDir })
+    const res = await runCli(['web', '--yes', '--pm', 'pnpm'], { cwd: linked })
     expect(res.code).toBe(0)
 
     expect(existsSync(path.join(appsDir, 'web/pnpm-workspace.yaml'))).toBe(
@@ -226,7 +229,8 @@ describe('create-piston CLI', () => {
       (call) => !(call.command === 'pnpm' && call.args[0] === 'pack'),
     )
 
-    expect(nonPack).toEqual([{ command: 'pnpm', args: ['install'] }])
+    expect(nonPack).toEqual([])
+    expect(res.stdout).toContain('  pnpm install\n')
   })
 
   test('reports install failures and exits 130 with resume instructions on Ctrl+C', async () => {
@@ -235,7 +239,7 @@ describe('create-piston CLI', () => {
       {
         onCommand: (cmd) =>
           cmd === 'npm'
-            ? { exitCode: null, signal: 'SIGINT', stderr: '' }
+            ? { exitCode: 0, signal: 'SIGINT', stderr: '' }
             : undefined,
       },
     )

@@ -6,6 +6,7 @@ features:
   piston dev: built
   piston test: built
   piston routes: built
+  piston types: built
   piston generate migration: built
   piston generate model: built
   piston generate form and error: built
@@ -35,6 +36,7 @@ npm create piston@latest blog
 | `piston test [vitest arguments]`                      | Runs the application's Vitest tests once and passes the arguments on                             |
 | `piston console`                                      | Opens a prompt where you can call `Post.find(1)`                                                 |
 | `piston routes [filter] [--json]`                     | Lists every route with its method, path and `Controller#action` or handler name                  |
+| `piston types`                                        | Writes the declarations of autoloaded names, which `tsc` needs in a fresh checkout               |
 | `piston generate migration [name]`                    | Writes SQL for model changes to `db/migrate/` and updates `db/schema.json` (`--empty` is blank)  |
 | `piston generate model <name>`                        | [Creates a model, test, factory and migration](/docs/design/tooling/generators)                  |
 | `piston generate form <name>`                         | [Creates a form class and test](/docs/design/tooling/generators)                                 |

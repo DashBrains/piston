@@ -13,11 +13,13 @@ import { generateMigration } from './generate-migration.js'
 import { generateModel } from './generate-model.js'
 import { routes } from './routes.js'
 import { test } from './test.js'
+import { types } from './types.js'
 
 const commands: readonly Command[] = [
   dev,
   test,
   routes,
+  types,
   generateModel,
   generateForm,
   generateError,

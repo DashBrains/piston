@@ -34,8 +34,8 @@ Inside an existing Git repository, `create-piston` skips `git init` and notes wh
 
 A new application contains:
 
-- `package.json` with scripts for `piston dev`, `vite build`, `vite preview`, `piston test`, `tsc --noEmit`, `piston routes`, `piston db migrate`, `piston db seed` and `piston db reset`
-- `.gitignore`, `tsconfig.json`, `test/tsconfig.json`, `vite.config.ts` and `vitest.config.ts` (plus `pnpm-workspace.yaml` allowing `esbuild` and `workerd` build scripts when created with pnpm outside an existing pnpm workspace; inside a parent pnpm workspace, it omits `pnpm-workspace.yaml` and prints the `allowBuilds` lines to add to the workspace root)
+- `package.json` with scripts for `piston dev`, `vite build`, `vite preview`, `piston test`, `piston types` with `tsc --noEmit`, `piston routes`, `piston db migrate`, `piston db seed` and `piston db reset`
+- `.gitignore`, `tsconfig.json`, `test/tsconfig.json`, `vite.config.ts` and `vitest.config.ts` (plus `pnpm-workspace.yaml` allowing `esbuild` and `workerd` build scripts when created with pnpm outside an existing pnpm workspace; inside a parent pnpm workspace, it omits `pnpm-workspace.yaml`, skips the install and prints the `allowBuilds` lines to add to the workspace root)
 - `config/routes.ts` pointing `r.root` at `HomeController`
 - `app/controllers/application_controller.ts`, `app/controllers/home_controller.ts`, `app/models/application_model.ts`, `app/views/application_layout.tsx` and `app/views/home/index.tsx`
 - `db/seeds.ts` and `test/controllers/home_controller_test.ts`
