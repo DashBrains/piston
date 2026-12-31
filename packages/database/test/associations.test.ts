@@ -190,7 +190,10 @@ test('explains a hasMany() that it cannot match to a belongsTo()', async () => {
   await createTables({ Message, Person })
   const person = await Person.create({ name: 'Ada' })
 
-  await expect(person.messages).rejects.toThrow('as sender and receiver')
+  await expect(person.messages).rejects.toThrow(
+    "as sender and receiver, so hasMany() cannot choose. Add { by: 'sender' }",
+  )
+
   await expect(person.posts).rejects.toThrow('Add belongsTo(() => Person)')
 })
 

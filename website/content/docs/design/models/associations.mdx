@@ -47,7 +47,25 @@ Defining both `post` and `postId`, or naming a parent after an existing model me
 
 `comments = hasMany(() => Comment)` stays in the class body because it adds no column. Piston matches it to the single `belongsTo()` on `Comment` pointing at `Post` and returns children ordered by `id` ascending. On an unsaved record, `await post.comments` returns an empty list without running a query.
 
-If the child model has no `belongsTo()` pointing at the parent, or has more than one (such as `sender` and `receiver`), loading throws an error. Query the child model by one of those foreign key fields instead.
+When a child belongs to two parents of one class, `by` names the one to use:
+
+```ts title="app/models/person.ts"
+export class Person extends ApplicationModel.fields({
+  name: string().required(),
+}) {
+  sent = hasMany(() => Message, { by: 'sender' })
+  received = hasMany(() => Message, { by: 'receiver' })
+}
+```
+
+```ts title="app/models/message.ts"
+export class Message extends ApplicationModel.fields({
+  sender: belongsTo(() => Person).required(),
+  receiver: belongsTo(() => Person).required(),
+}) {}
+```
+
+Loading throws an error when the child has no matching `belongsTo()`, or has several and `by` is missing.
 
 ## Loading associations
 

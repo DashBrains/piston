@@ -6,7 +6,7 @@ import {
 } from '../records/index.js'
 import { childrenOf } from './children-of.js'
 import { findChildren } from './find-children.js'
-import { foreignKeyTo } from './foreign-key-to.js'
+import { type Children } from './has-many.js'
 import { setParent } from './parent.js'
 
 type LoadedRecord = Record<string, unknown> & { readonly id: number }
@@ -30,7 +30,7 @@ export async function loadAssociations(
 
       const children = childrenOf(source, first).get(name)
 
-      if (children) return loadChildren(source, loaded, name, children.model)
+      if (children) return loadChildren(source, loaded, name, children)
 
       throw new Error(`${source.name} has no association named ${name}.`)
     }),
@@ -67,11 +67,17 @@ async function loadChildren(
   source: Source,
   records: readonly LoadedRecord[],
   name: string,
-  child: Source,
+  association: Children,
 ): Promise<void> {
   const ids = records.map(({ id }) => id)
-  const children = (await findChildren(source, child, ids)) as LoadedRecord[]
-  const foreignKey = foreignKeyTo(source, child)
+  const foreignKey = association.foreignKeyTo(source)
+
+  const children = (await findChildren(
+    source,
+    association,
+    ids,
+  )) as LoadedRecord[]
+
   const byParent = Map.groupBy(children, (record) => record[foreignKey])
 
   for (const record of records) record[name] = byParent.get(record.id) ?? []

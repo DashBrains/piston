@@ -1,7 +1,7 @@
 import { type SQL, sql } from 'drizzle-orm'
 import { type Source, columnOf } from '../records/index.js'
 import { findChildrenOf } from './children-of.js'
-import { foreignKeyTo } from './foreign-key-to.js'
+import { type Children } from './has-many.js'
 
 /** Deletes the records of one model whose ID is in one of the lists. */
 export interface Step {
@@ -37,10 +37,11 @@ async function selectBelow(
 
   const deleted = [...children.values()]
     .filter(({ areDeleted }) => areDeleted)
-    .map(({ model }) => ({ child: model, key: keyColumn(source, model) }))
+    .map((found) => ({ child: found.model, key: keyColumn(source, found) }))
 
-  const own = deleted.find(({ child }) => child === source)
-  const all = own ? withOwnChildren(source, ids, own.key) : ids
+  const own = deleted.filter(({ child }) => child === source)
+  const ownKeys = own.map(({ key }) => key)
+  const all = own.length > 0 ? withOwnChildren(source, ids, ownKeys) : ids
   const below: Selection[] = []
 
   for (const { child, key } of deleted) {
@@ -91,13 +92,18 @@ function belongsTo(child: Source, parent: Source): boolean {
 }
 
 /** Adds every level below, for a model such as a comment with replies. */
-function withOwnChildren(source: Source, ids: SQL, key: SQL): SQL {
-  return sql`with recursive tree(id) as (${ids} union select child.id from ${source.table} as child join tree on child.${key} = tree.id) select id from tree`
+function withOwnChildren(source: Source, ids: SQL, keys: readonly SQL[]): SQL {
+  const isBelow = sql.join(
+    keys.map((key) => sql`child.${key} = tree.id`),
+    sql` or `,
+  )
+
+  return sql`with recursive tree(id) as (${ids} union select child.id from ${source.table} as child join tree on ${isBelow}) select id from tree`
 }
 
 /** The column without its table, which has another name in some queries. */
-function keyColumn(parent: Source, child: Source): SQL {
-  const { name } = columnOf(child, foreignKeyTo(parent, child))
+function keyColumn(parent: Source, children: Children): SQL {
+  const { name } = columnOf(children.model, children.foreignKeyTo(parent))
 
   return sql`${sql.identifier(name)}`
 }
