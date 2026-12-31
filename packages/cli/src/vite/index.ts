@@ -1,5 +1,6 @@
+import { realpathSync } from 'node:fs'
 import { cloudflare } from '@cloudflare/vite-plugin'
-import { type Plugin, type PluginOption } from 'vite'
+import { type Plugin, type PluginOption, normalizePath } from 'vite'
 import {
   applicationPackages,
   databasePackage,
@@ -8,6 +9,11 @@ import {
 import { findAppClasses } from '../autoload/app-classes.js'
 import { autoload, workerEntry } from '../autoload/index.js'
 import { databaseBinding, defaultDatabase } from '../database/binding.js'
+import {
+  type ScheduleConfig,
+  readSchedule,
+  scheduleFile,
+} from '../schedules/read.js'
 import { workerSettings } from '../worker-settings.js'
 
 const maxQueueName = 63
@@ -17,14 +23,20 @@ export function piston(): PluginOption[] {
   let database = false
   let jobs = false
   let failedJobs = false
+  let schedule: ScheduleConfig | undefined
 
   const packages: Plugin = {
     name: 'piston:packages',
-    config: ({ root = process.cwd() }, { command, isPreview, mode }) => {
+    async config(config, { command, isPreview, mode }) {
+      const root = normalizePath(realpathSync(config.root ?? process.cwd()))
       const dependencies = applicationPackages(root)
       database = dependencies.has(databasePackage)
       jobs = dependencies.has(jobsPackage)
       failedJobs = jobs && findAppClasses(root).has('FailedJob')
+
+      schedule = isPreview
+        ? undefined
+        : await readSchedule(root, { mode, resolve: config.resolve })
 
       return {
         define: {
@@ -34,6 +46,28 @@ export function piston(): PluginOption[] {
             mode === 'development',
         },
       }
+    },
+    configureServer(server) {
+      const { root, logger } = server.config
+
+      const files = new Set([
+        `${root}/${scheduleFile}`,
+        ...(schedule?.files ?? []),
+      ])
+
+      // The Worker's queues and cron triggers only change with a new server.
+      server.watcher.on('all', (_event, changed) => {
+        if (
+          !files.has(normalizePath(changed)) &&
+          failedJobs === (jobs && findAppClasses(root).has('FailedJob'))
+        ) {
+          return
+        }
+
+        void server.restart().catch((error: unknown) => {
+          logger.error(String(error))
+        })
+      })
     },
   }
 
@@ -96,6 +130,24 @@ export function piston(): PluginOption[] {
                   },
                 ]
               : []),
+          ]
+        }
+
+        if (schedule !== undefined && schedule.crons.length > 0) {
+          const { cronKey, crons } = schedule
+          const triggers = worker.triggers ?? []
+
+          const configured = new Set(
+            triggers.flatMap((trigger) =>
+              trigger.type === 'scheduled' ? [cronKey(trigger.schedule)] : [],
+            ),
+          )
+
+          worker.triggers = [
+            ...triggers,
+            ...crons
+              .filter((cron) => !configured.has(cronKey(cron)))
+              .map((cron) => ({ type: 'scheduled' as const, schedule: cron })),
           ]
         }
 

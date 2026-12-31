@@ -18,11 +18,20 @@ interface Message {
 
 type RunJob = (body: Message) => Promise<void>
 
+interface TestSchedule {
+  readonly crons: readonly string[]
+  readonly cronKey: (cron: string) => string
+  readonly scheduled: (controller: { readonly cron: string }) => Promise<void>
+}
+
 class JobRecorder {
   readonly messages: Message[] = []
   next = 0
 
-  constructor(readonly runJob: RunJob) {}
+  constructor(
+    readonly runJob: RunJob,
+    readonly schedule: TestSchedule | undefined,
+  ) {}
 
   async send(body: Message): Promise<void> {
     this.messages.push(structuredClone(body))
@@ -37,6 +46,7 @@ class JobRecorder {
 export async function withRecordedJobs(
   runTest: () => Promise<void>,
   runJob: RunJob,
+  schedule?: TestSchedule,
 ): Promise<void> {
   // A loopback fetch starts a new execution context with the original env.
   // pistonTest runs tests in this Worker one at a time.
@@ -44,7 +54,7 @@ export async function withRecordedJobs(
 
   Object.defineProperty(env, 'JOBS', {
     configurable: true,
-    value: new JobRecorder(runJob),
+    value: new JobRecorder(runJob, schedule),
   })
 
   try {
@@ -53,6 +63,27 @@ export async function withRecordedJobs(
     if (original) Object.defineProperty(env, 'JOBS', original)
     else Reflect.deleteProperty(env, 'JOBS')
   }
+}
+
+/** Calls the application's scheduled handler with the current test's queue. */
+export async function runSchedule(cron: string): Promise<void> {
+  const schedule = recorder().schedule
+
+  if (schedule !== undefined) {
+    const key = schedule.cronKey(cron)
+
+    if (schedule.crons.some((entry) => schedule.cronKey(entry) === key)) {
+      await schedule.scheduled({ cron })
+
+      return
+    }
+  }
+
+  const known = schedule?.crons.join(', ') || '(none)'
+
+  throw new Error(
+    `No schedule for cron ${JSON.stringify(cron)}. Known crons: ${known}.`,
+  )
 }
 
 function recorder(): JobRecorder {

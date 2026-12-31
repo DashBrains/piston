@@ -2,6 +2,7 @@ export {
   assertEnqueued,
   assertNotEnqueued,
   runJobs,
+  runSchedule,
   withRecordedJobs,
 } from './jobs.js'
 export { factory, type Factory } from './factory.js'

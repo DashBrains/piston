@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { Job, type JobFailure, enqueueJob } from '../src/index.js'
+import { Job, type JobFailure, enqueueJob, schedule } from '../src/index.js'
 
 class CleanJob extends Job {}
 
@@ -68,3 +68,22 @@ async function jobTypes(): Promise<void> {
 }
 
 void jobTypes
+
+function scheduleTypes(): void {
+  schedule((every) => {
+    every.minutes(15).run(CleanJob)
+    every.day({ at: '23:59' }).run(ParseJob, { value: '1' })
+    // @ts-expect-error The time requires two digits for each field.
+    every.day({ at: '6:00' }).run(CleanJob)
+    // @ts-expect-error ParseJob needs arguments.
+    every.hours(6).run(ParseJob)
+    // @ts-expect-error The queued input is a string.
+    every.hours(6).run(ParseJob, { value: 1 })
+    // @ts-expect-error CleanJob has no arguments.
+    every.hours(6).run(CleanJob, {})
+    // @ts-expect-error Date does not round-trip through JSON.
+    every.hours(6).run(NestedJob, { nested: [{ date: new Date() }] })
+  })
+}
+
+void scheduleTypes

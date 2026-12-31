@@ -207,6 +207,85 @@ test('piston dev parses options and rejects invalid arguments', async () => {
   expect((await runPiston(root, ['dev', '--help'])).status).toBe(0)
 })
 
+test('piston dev runs scheduled jobs and restarts when their cron changes', async () => {
+  const root = copyFixture('jobs')
+
+  cpSync(path.join(fixtures, 'jobs/db'), path.join(root, 'db'), {
+    recursive: true,
+  })
+
+  const migration = await runPiston(root, ['db', 'migrate'])
+  expect(migration.status, migration.stderr).toBe(0)
+
+  const server = await startDev(root, ['--port', '0', '--host', '127.0.0.1'])
+  const schedule = path.join(root, 'config/schedule.ts')
+
+  async function runCron(cron: string): Promise<void> {
+    const url = new URL('/cdn-cgi/local/scheduled', server.url)
+    url.searchParams.set('cron', cron)
+    const response = await fetch(url)
+    const text = await response.text()
+    expect(response.status, `${text}\n${server.stdout()}`).toBe(200)
+  }
+
+  async function expectJobs(ids: number[]): Promise<void> {
+    await vi.waitFor(
+      async () => {
+        const result = await fetch(new URL('/jobs', server.url))
+        expect(result.status).toBe(200)
+
+        const runs = (await result.json()) as {
+          job_id: number
+          completed: number
+        }[]
+
+        expect(
+          runs
+            .filter(({ completed }) => completed === 1)
+            .map(({ job_id }) => job_id)
+            .sort(),
+        ).toEqual(ids)
+      },
+      { timeout: 10_000, interval: 150 },
+    )
+  }
+
+  await runCron('0 9 * * mon')
+  await expectJobs([42])
+
+  writeFileSync(
+    schedule,
+    readFileSync(schedule, 'utf8')
+      .replace('0 9 * * mon', '0 10 * * mon')
+      .replace('id: 42', 'id: 43'),
+  )
+
+  await vi.waitFor(
+    () => expect(server.stdout()).toContain('server restarted.'),
+    {
+      timeout: 15_000,
+      interval: 150,
+    },
+  )
+
+  await runCron('0 9 * * mon')
+  await runCron('0 10 * * mon')
+  await expectJobs([42, 43])
+
+  // The failed queue only gets its consumer with a new server.
+  writeFileSync(
+    path.join(root, 'app/failed_job.ts'),
+    'export class FailedJob { static record(): void {} }',
+  )
+
+  await vi.waitFor(
+    () => expect(server.stdout().split('server restarted.')).toHaveLength(3),
+    { timeout: 15_000, interval: 150 },
+  )
+
+  expect(await server.stop()).toBe(130)
+})
+
 test(
   'piston dev serves from vite.config.ts with hot reload, dev error page and clean Ctrl+C exit',
   { timeout: 45_000 },

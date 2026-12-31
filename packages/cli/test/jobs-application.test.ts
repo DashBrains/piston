@@ -95,6 +95,8 @@ test.each([false, true])(
         triggers: [{ type: 'scheduled', schedule: '0 * * * *' }],
       } }`,
       )
+    } else {
+      rmSync(path.join(root, 'config/schedule.ts'))
     }
 
     const builder = await createBuilder(settings())
@@ -129,13 +131,71 @@ test.each([false, true])(
           maxBatchSize: 1,
           deadLetterQueue: `${name}-jobs-failed`,
         },
+        ...(custom
+          ? [
+              { type: 'scheduled', schedule: '0 6 * * *' },
+              { type: 'scheduled', schedule: '0 9 * * mon' },
+            ]
+          : []),
       ],
     })
+
+    if (!custom) {
+      const worker = readFileSync(path.join(root, '.piston/worker.ts'), 'utf8')
+      expect(worker).not.toContain('scheduled:')
+    }
 
     server = await preview({ ...settings(), preview: { port: 0 } })
     await expectRetriedJob()
   },
 )
+
+test('the built preview sends its deployed cron through the queue', async () => {
+  writeFileSync(
+    path.join(root, 'cloudflare.config.ts'),
+    `export default { worker: {
+      name: 'jobs-fixture',
+      compatibilityDate: '2026-12-16',
+      triggers: [{ type: 'scheduled', schedule: '0 9 * * MON' }],
+    } }`,
+  )
+
+  const builder = await createBuilder(settings())
+  await builder.buildApp()
+
+  const config = JSON.parse(
+    readFileSync(
+      path.join(
+        root,
+        '.cloudflare/output/v1/workers/default/worker.config.json',
+      ),
+      'utf8',
+    ),
+  ) as { triggers: { type: string; schedule?: string }[] }
+
+  expect(config.triggers.filter(({ type }) => type === 'scheduled')).toEqual([
+    { type: 'scheduled', schedule: '0 9 * * MON' },
+    { type: 'scheduled', schedule: '0 6 * * *' },
+  ])
+
+  server = await preview({ ...settings(), preview: { port: 0 } })
+  await expectRetriedJob()
+  const url = server.resolvedUrls?.local[0]
+  const cron = new URL('/cdn-cgi/local/scheduled', url)
+  cron.searchParams.set('cron', '0 9 * * MON')
+
+  const response = await fetch(cron)
+  expect(response.status, await response.text()).toBe(200)
+
+  await vi.waitFor(
+    async () => {
+      const result = await fetch(new URL('/jobs', url))
+      expect(result.status).toBe(200)
+      expect(await result.json()).toContainEqual({ job_id: 42, completed: 1 })
+    },
+    { timeout: 10_000, interval: 150 },
+  )
+})
 
 test('refuses a binding that Piston sets itself', async () => {
   writeFileSync(
@@ -330,7 +390,7 @@ test('the built Worker records a failed job through the queue and retries it', a
   )
 
   expect(config).toMatchObject({
-    triggers: [
+    triggers: expect.arrayContaining([
       {
         type: 'queue',
         name: 'jobs-fixture-jobs',
@@ -344,7 +404,7 @@ test('the built Worker records a failed job through the queue and retries it', a
         maxRetries: 100,
         maxBatchSize: 1,
       },
-    ],
+    ]),
   })
 
   server = await preview({ ...settings(), preview: { port: 0 } })
