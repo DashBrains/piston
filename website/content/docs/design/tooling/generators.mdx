@@ -9,6 +9,7 @@ features:
   Resource generator: built
   Scaffold generator: built
   Job generator: built
+  Failed jobs generator: built
   Protecting changed files: built
 ---
 
@@ -53,6 +54,7 @@ piston generate model Post title:string:required:max=120 body:text
 piston generate form Login email:string:required password:string:required:min=8
 piston generate error PlanLimitReached --status 402
 piston generate job FetchFeed feedId:integer url:string:max=500
+piston generate failed-jobs
 ```
 
 The model command creates `app/models/post.ts`, `test/models/post_test.ts`, and a test factory at `test/factories/post_factory.ts`. It generates SQL in `db/migrate/` and updates `db/schema.json`. Use `--no-migration` to create the source files alone. Run `piston db migrate` to apply the SQL.
@@ -62,6 +64,8 @@ The generated factory creates records through `factory()` with defaults that var
 The form command creates `app/forms/login_form.ts` and a test. The error command creates `app/errors/plan_limit_reached.ts` and a test. Omit `--status` to inherit status 422.
 
 The job command requires `@pistonjs/jobs` in `package.json`. It creates `app/jobs/fetch_feed_job.ts`, `test/jobs/fetch_feed_job_test.ts`, and `app/jobs/application_job.ts` when it is missing. `FetchFeed` and `FetchFeedJob` name the same class. The generated job has an empty `perform()` method, and its test enqueues sample arguments with `later`, checks them with `assertEnqueued` and runs `runJobs()`.
+
+The failed-jobs command requires `@pistonjs/database` and `@pistonjs/jobs` in `package.json`. It writes `app/models/failed_job.ts`, its migration, `test/factories/failed_job_factory.ts` and `test/models/failed_job_test.ts`. It supports `--no-migration`, `--force`, `--skip` and `--dry-run`. Run `piston db migrate` to apply the migration. See [Failed jobs](/docs/design/jobs/failed-jobs).
 
 Use a class name such as `BlogPost` or a file name such as `blog_post`. If the model generator changes a name to its singular form, it prints the class name it used. Pass `--force-plural` to keep a name such as `Lens`. The generator rejects names that conflict with Piston, TypeScript or the Workers runtime.
 

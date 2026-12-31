@@ -5,6 +5,7 @@ features:
   Worker settings without a config file: built
   D1 binding from installed package: built
   Queue bindings and consumer from installed package: built
+  Cron triggers from the schedule file: built
   Bindings worked out from classes: not designed
   Your own Cloudflare settings: not designed
   Resource names for each environment: not designed
@@ -15,9 +16,10 @@ features:
   when `@pistonjs/database` is in `package.json` are agreed and built, for
   development, builds and tests. So are the `JOBS` and `FAILED_JOBS` bindings
   with a queue consumer when `@pistonjs/jobs` is in `package.json`, for
-  development and builds. Deriving other bindings from classes, custom
-  Cloudflare settings through `piston.config.ts` and resource names for each
-  environment are not designed yet.
+  development and builds. Piston adds cron triggers from `config/schedule.ts`.
+  Deriving other bindings from classes, custom Cloudflare settings through
+  `piston.config.ts` and resource names for each environment are not designed
+  yet.
 </Callout>
 
 An application with `@pistonjs/database` in its `package.json` gets a D1 database named `DB` without a config file, in development, builds and tests.
@@ -27,9 +29,12 @@ An application with `@pistonjs/jobs` in its `package.json` gets two queue bindin
 - `JOBS` binds to `<worker-name>-jobs`, where `<worker-name>` is the Worker name.
 - `FAILED_JOBS` binds to `<worker-name>-jobs-failed`.
 - The queue consumer reads from `<worker-name>-jobs` with `maxRetries` set to 100, `maxBatchSize` set to 1 and `deadLetterQueue` set to `<worker-name>-jobs-failed`.
+- When the application defines a `FailedJob` class in `app/`, Piston also adds a consumer for `<worker-name>-jobs-failed` with `maxRetries` set to 100 and `maxBatchSize` set to 1.
 - `.piston/worker.ts` exports both `fetch` and `queue`, and `.piston/names.ts` adds `JOBS` and `FAILED_JOBS` to `Cloudflare.Env`.
 
 In tests, `pistonTest()` installs an in-memory job recorder on `JOBS` instead of binding a real queue.
+
+With `config/schedule.ts`, `.piston/worker.ts` also exports a `scheduled` handler. Piston reads the file before it builds the Worker and adds its cron expressions to `worker.triggers`. It keeps the triggers from `cloudflare.config.ts` and uses one trigger when the same expression appears in both files. See [Schedules](/docs/design/jobs/schedules).
 
 Beyond D1 and the shared jobs queues, Piston will read the classes in `app/` and work out the bindings, triggers and types that they need, passing them to Cloudflare's build tools directly so there is no config file to commit. That part is not designed yet.
 

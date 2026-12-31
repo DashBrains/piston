@@ -47,6 +47,9 @@ type WithArgs<Base extends JobBase, Schema extends ZodObject> = Omit<
 }
 
 type ParametersFor<T> = unknown extends T ? [] : [args: T]
+export type EnqueueArgs<J extends JobClass> = ParametersFor<
+  J['prototype']['~enqueueArgs']
+>
 type BatchItem<T> = unknown extends T ? undefined : T
 const noArgs = object({})
 
@@ -96,14 +99,9 @@ export class Job {
 
   static async later<Self extends JobClass>(
     this: Self,
-    ...args: ParametersFor<NoInfer<Self>['prototype']['~enqueueArgs']>
+    ...args: EnqueueArgs<NoInfer<Self>>
   ): Promise<void> {
-    const { body } = await prepareMessage(
-      this,
-      args.length === 0 ? {} : args[0],
-    )
-
-    await jobsQueue().send(body, { contentType: 'json' })
+    await sendJob(this, args.length === 0 ? {} : args[0])
   }
 
   static async laterIn<Self extends JobClass>(
@@ -138,6 +136,11 @@ export class Job {
 
     await enqueueAll(messages)
   }
+}
+
+export async function sendJob(job: JobClass, args: unknown): Promise<void> {
+  const { body } = await prepareMessage(job, args)
+  await jobsQueue().send(body, { contentType: 'json' })
 }
 
 function isSchema(value: ZodObject | ZodRawShape): value is ZodObject {

@@ -1,8 +1,9 @@
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { generatedNotice, writeIfChanged } from '../autoload/generated-files.js'
 import { databaseBinding } from '../database/binding.js'
 import { readMigrations } from '../migrations/read.js'
+import { scheduleFile } from '../schedules/read.js'
 
 export const storageSetup = '.piston/test-storage.js'
 
@@ -26,6 +27,8 @@ async function renderStorageSetup(
   root: string,
   { database, jobs }: SetupOptions,
 ): Promise<string> {
+  const schedule = jobs && existsSync(path.join(root, scheduleFile))
+
   try {
     const migrations = database ? await readMigrations(root) : []
 
@@ -42,9 +45,26 @@ async function renderStorageSetup(
             `import * as classes from './loaded-classes.js'`,
           ]
         : []),
+      ...(schedule
+        ? [
+            `import { cronKey } from '@pistonjs/jobs/schedule'`,
+            `import schedule from '../config/schedule.js'`,
+            `import worker from './worker.js'`,
+          ]
+        : []),
       // The plugin has no public function for this. Its version is pinned.
       `import { waitForGlobalWaitUntil } from 'cloudflare:test-internal'`,
       '',
+      ...(schedule
+        ? [
+            'const testSchedule = {',
+            '  cronKey,',
+            '  crons: schedule.map(({ cron }) => cron),',
+            '  scheduled: worker.scheduled,',
+            '}',
+            '',
+          ]
+        : []),
       'aroundEach(async (runTest) => {',
       '  await reset()',
       ...(database
@@ -61,7 +81,7 @@ async function renderStorageSetup(
             '    } finally {',
             '      await waitForGlobalWaitUntil()',
             '    }',
-            '  }, (message) => runQueuedJob(classes, message))',
+            `  }, (message) => runQueuedJob(classes, message)${schedule ? ', testSchedule' : ''})`,
           ]
         : ['  await runTest()', '  await waitForGlobalWaitUntil()']),
       '})',

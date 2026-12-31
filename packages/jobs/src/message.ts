@@ -9,14 +9,31 @@ export const jobMessageSchema = z.object({
 
 export type JobMessage = z.output<typeof jobMessageSchema>
 
-export interface FailedJobMessage extends JobMessage {
+export const failedJobMessageSchema = jobMessageSchema.extend({
+  /** The id of the job's own message, the same if the failure is sent twice. */
+  messageId: z.string(),
+  error: z.object({
+    name: z.string(),
+    message: z.string(),
+    stack: z.string(),
+  }),
+  attempts: z.int().min(0),
+  failedAt: z.string(),
+})
+
+export type FailedJobMessage = z.output<typeof failedJobMessageSchema>
+
+export interface JobFailure {
+  readonly messageId: string
+  readonly job: string
+  readonly args: Json
   readonly error: {
     readonly name: string
     readonly message: string
-    readonly stack: string
+    readonly stack: string | null
   }
   readonly attempts: number
-  readonly failedAt: string
+  readonly failedAt: Date
 }
 
 // Cloudflare measures decimal KB and includes about 100 bytes of metadata.
@@ -38,8 +55,7 @@ export function messageBytes(message: JobMessage): number {
 export function failedJobMessage(
   body: JobMessage,
   error: Error,
-  attempts: number,
-  failedAt: string,
+  delivery: Pick<FailedJobMessage, 'messageId' | 'attempts' | 'failedAt'>,
 ): FailedJobMessage {
   const failure = {
     name: error.name,
@@ -47,7 +63,7 @@ export function failedJobMessage(
     stack: error.stack ?? '',
   }
 
-  const message = { ...body, attempts, failedAt, error: failure }
+  const message = { ...body, ...delivery, error: failure }
 
   // Keep the arguments and prefer the error name and message over the stack.
   for (const field of ['stack', 'message', 'name'] as const) {
@@ -88,6 +104,7 @@ export function failedJobMessage(
 export function checkedMessageBytes(message: JobMessage): number {
   const minimumFailure: FailedJobMessage = {
     ...message,
+    messageId: '0'.repeat(32),
     attempts: maxRetries + 1,
     failedAt: '2000-01-01T00:00:00.000Z',
     error: { name: 'Error', message: '', stack: '' },

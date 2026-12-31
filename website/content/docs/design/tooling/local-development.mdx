@@ -3,14 +3,15 @@ title: Local development
 description: Running everything on one machine.
 features:
   Reload when a class changes: built
-  Running cron and delayed jobs on demand: not designed
+  Running cron on demand: built
+  Running delayed jobs on demand: not designed
   Remote data: not designed
 ---
 
 <Callout type="warn" title="Partially designed">
   `piston dev` runs the local Vite server and checks for pending local
-  migrations. Running cron, delayed jobs, Durable Object reloads and remote data
-  are not designed yet.
+  migrations. You can trigger a cron run on demand. Running delayed jobs on
+  demand, Durable Object reloads and remote data are not designed yet.
 </Callout>
 
 `piston dev` runs the application locally through Vite from the application's own `vite.config.ts`. It accepts `--port`, `--host` and `--open`, enables hot reload and the development error page, and shuts down cleanly on Ctrl+C.
@@ -19,11 +20,19 @@ When the application uses `@pistonjs/database`, `piston dev` checks the local D1
 
 Local data lives in `.cloudflare/state/v3`. [`piston db reset`](/docs/design/models/seeds) empties the database and leaves other storage alone.
 
-`piston dev` also runs the jobs that an application with `@pistonjs/jobs` enqueues. Cron, objects and storage under `piston dev` are planned.
+`piston dev` also runs the jobs that an application with `@pistonjs/jobs` enqueues, and delivers failed jobs to `FailedJob.record` when that model exists. Because the local queue lives in the memory of the `piston dev` process, `piston jobs failed` and `piston jobs retry` work against the local database directly, and `piston jobs retry` runs the jobs itself in workerd.
+
+Local cron runs on demand. Send a request to `/cdn-cgi/local/scheduled` with the cron expression as the `cron` query parameter.
+
+```sh
+curl --get --data-urlencode 'cron=0 6 * * *' http://localhost:5173/cdn-cgi/local/scheduled
+```
+
+The Worker's scheduled handler enqueues the matching jobs and the local queue consumer runs them. The endpoint also works in `vite preview` after a build. The dev server restarts when `config/schedule.ts` or a file that it imports changes, and when you add or remove `FailedJob`. A restart empties the local queue, so jobs that wait for a delay or a retry are lost.
 
 ## To settle
 
-- How a developer triggers cron jobs and delayed jobs on demand
+- How a developer runs delayed jobs on demand
 - How local code can use remote data safely
 - How a code change reloads running Durable Objects
 

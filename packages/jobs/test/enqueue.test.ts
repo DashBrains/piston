@@ -1,7 +1,7 @@
 import { withEnv } from 'cloudflare:workers'
 import { expect, test, vi } from 'vitest'
 import * as z from 'zod'
-import { Job } from '../src/index.js'
+import { Job, enqueueJob } from '../src/index.js'
 import { messageBytes, type JobMessage } from '../src/message.js'
 
 class CleanJob extends Job {
@@ -181,4 +181,44 @@ test('laterAll reports confirmed jobs when a subsequent batch fails', async () =
       cause: failure,
     })
   })
+})
+
+test('enqueueJob sends a job by name with JSON and size checks', async () => {
+  const send = vi.fn()
+
+  await withEnv({ JOBS: { send } }, async () => {
+    await enqueueJob({
+      job: 'UnloadedJob',
+      args: { id: 1, optional: undefined },
+    })
+
+    await enqueueJob({ job: 'EmptyArgsJob', args: null })
+
+    await expect(enqueueJob({ job: '   ', args: {} })).rejects.toThrow(
+      'job name cannot be empty',
+    )
+
+    await expect(
+      enqueueJob({ job: 'UnloadedJob', args: { at: new Date() } }),
+    ).rejects.toThrow('UnloadedJob arguments must round-trip through JSON')
+
+    await expect(
+      enqueueJob({ job: 'UnloadedJob', args: undefined }),
+    ).rejects.toThrow('UnloadedJob arguments must round-trip through JSON')
+
+    await expect(
+      enqueueJob({ job: 'UnloadedJob', args: { text: 'é'.repeat(64_000) } }),
+    ).rejects.toThrow('Cloudflare Queues 128 KB message limit')
+  })
+
+  expect(send.mock.calls).toEqual([
+    [{ job: 'UnloadedJob', args: { id: 1 } }, { contentType: 'json' }],
+    [{ job: 'EmptyArgsJob', args: null }, { contentType: 'json' }],
+  ])
+})
+
+test('reports missing JOBS binding without mentioning seeds', async () => {
+  await expect(CleanJob.later()).rejects.toThrow(
+    'There is no queue binding named JOBS here. In a Worker, add piston() to vite.config.ts or pistonTest() to vitest.config.ts.',
+  )
 })

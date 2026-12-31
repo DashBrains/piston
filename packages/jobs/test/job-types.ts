@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { Job } from '../src/index.js'
+import { Job, type JobFailure, enqueueJob, schedule } from '../src/index.js'
 
 class CleanJob extends Job {}
 
@@ -38,6 +38,18 @@ async function jobTypes(): Promise<void> {
   await CleanJob.laterAll([undefined, undefined])
   await DateJob.now({ value: new Date() })
   await ParseJob.later({ value: '1' })
+  await enqueueJob({ job: 'ParseJob', args: { value: '1' } })
+
+  const failure: JobFailure = {
+    messageId: 'msg-1',
+    job: 'ParseJob',
+    args: { value: '1' },
+    error: { name: 'Error', message: 'failed', stack: null },
+    attempts: 6,
+    failedAt: new Date(),
+  }
+
+  void failure
 
   await ListJob.later({ names: ['a'], extra: undefined, when: undefined })
   // @ts-expect-error JSON turns undefined in an array into null.
@@ -56,3 +68,22 @@ async function jobTypes(): Promise<void> {
 }
 
 void jobTypes
+
+function scheduleTypes(): void {
+  schedule((every) => {
+    every.minutes(15).run(CleanJob)
+    every.day({ at: '23:59' }).run(ParseJob, { value: '1' })
+    // @ts-expect-error The time requires two digits for each field.
+    every.day({ at: '6:00' }).run(CleanJob)
+    // @ts-expect-error ParseJob needs arguments.
+    every.hours(6).run(ParseJob)
+    // @ts-expect-error The queued input is a string.
+    every.hours(6).run(ParseJob, { value: 1 })
+    // @ts-expect-error CleanJob has no arguments.
+    every.hours(6).run(CleanJob, {})
+    // @ts-expect-error Date does not round-trip through JSON.
+    every.hours(6).run(NestedJob, { nested: [{ date: new Date() }] })
+  })
+}
+
+void scheduleTypes

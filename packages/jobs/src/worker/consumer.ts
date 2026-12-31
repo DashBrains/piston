@@ -10,22 +10,35 @@ import {
   type JobMessage,
   failedJobMessage,
   jobMessageSchema,
-  maxDelaySeconds,
 } from '../message.js'
-import { type Json, jsonRoundTrip } from '../json.js'
+import {
+  type LoadedClasses,
+  asError,
+  jsonBody,
+  logFailure,
+  retryDelay,
+} from './delivery.js'
+import { consumeFailedBatch, validateFailedJob } from './failed-consumer.js'
 
 interface JobBindings {
   readonly FAILED_JOBS: Pick<Queue<FailedJobMessage>, 'send'>
 }
 
-type LoadedClasses = Readonly<Record<string, unknown>>
 type QueueHandler = (batch: MessageBatch, env: JobBindings) => Promise<void>
 
 export function createJobConsumer(
   classes: LoadedClasses,
   random: () => number = Math.random,
 ): QueueHandler {
+  validateFailedJob(classes)
+
   return async (batch, { FAILED_JOBS }) => {
+    if (batch.queue.endsWith('-jobs-failed')) {
+      await consumeFailedBatch(batch, classes, random)
+
+      return
+    }
+
     await Promise.all(
       batch.messages.map((message) =>
         consume(message, classes, FAILED_JOBS, random),
@@ -122,12 +135,6 @@ async function consume(
   message.ack()
 }
 
-function jsonBody(body: unknown): Json {
-  const encoded = jsonRoundTrip(body)
-
-  return encoded === undefined ? null : JSON.parse(encoded)
-}
-
 function findJob(classes: LoadedClasses, name: string): JobClass {
   // The class name survives the build even if an export uses another name.
   for (const value of Object.values(classes)) {
@@ -151,12 +158,11 @@ async function fail(
   random: () => number,
 ): Promise<void> {
   try {
-    const failure = failedJobMessage(
-      body,
-      error,
-      message.attempts,
-      new Date().toISOString(),
-    )
+    const failure = failedJobMessage(body, error, {
+      messageId: message.id,
+      attempts: message.attempts,
+      failedAt: new Date().toISOString(),
+    })
 
     await failedQueue.send(failure, { contentType: 'json' })
   } catch (cause) {
@@ -181,30 +187,6 @@ async function fail(
   message.ack()
 }
 
-function retryDelay(attempt: number, random: () => number): number {
-  const seconds = attempt ** 4 + 2
-
-  return Math.min(maxDelaySeconds, Math.floor(seconds * (1 + 0.15 * random())))
-}
-
 function missingRecord(error: unknown): error is Error {
   return error instanceof Error && error.name === 'RecordNotFound'
-}
-
-function asError(error: unknown): Error {
-  if (error instanceof Error) return error
-
-  return new Error(
-    typeof error === 'string' ? error : 'The job threw a non-Error value.',
-  )
-}
-
-function logFailure(
-  job: string,
-  attempt: number,
-  action: string,
-  error: Error,
-): void {
-  // eslint-disable-next-line no-console -- Report job failures to the Worker log.
-  console.error(`Job ${job}, attempt ${attempt}: ${action}.`, error)
 }

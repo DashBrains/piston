@@ -67,6 +67,7 @@ interface StartedDev {
   readonly child: ChildProcess
   readonly url: string
   readonly stdout: () => string
+  readonly stderr: () => string
   stop(signal?: NodeJS.Signals): Promise<number | null>
 }
 
@@ -117,6 +118,7 @@ async function startDev(
     child,
     url,
     stdout: () => out,
+    stderr: () => err,
     async stop(signal: NodeJS.Signals = 'SIGINT') {
       if (child.exitCode !== null) return child.exitCode
 
@@ -205,6 +207,127 @@ test('piston dev parses options and rejects invalid arguments', async () => {
   const root = copyFixture('errors')
   expect((await runPiston(root, ['dev', '--unknown'])).status).toBe(2)
   expect((await runPiston(root, ['dev', '--help'])).status).toBe(0)
+})
+
+test('piston dev runs scheduled jobs and restarts when their cron changes', async () => {
+  const root = copyFixture('jobs')
+
+  cpSync(path.join(fixtures, 'jobs/db'), path.join(root, 'db'), {
+    recursive: true,
+  })
+
+  const migration = await runPiston(root, ['db', 'migrate'])
+  expect(migration.status, migration.stderr).toBe(0)
+
+  const server = await startDev(root, ['--port', '0', '--host', '127.0.0.1'])
+  const schedule = path.join(root, 'config/schedule.ts')
+
+  async function runCron(cron: string): Promise<void> {
+    const url = new URL('/cdn-cgi/local/scheduled', server.url)
+    url.searchParams.set('cron', cron)
+    const response = await fetch(url)
+    const text = await response.text()
+    expect(response.status, `${text}\n${server.stdout()}`).toBe(200)
+  }
+
+  async function expectJobs(ids: number[]): Promise<void> {
+    await vi.waitFor(
+      async () => {
+        const result = await fetch(new URL('/jobs', server.url))
+        expect(result.status).toBe(200)
+
+        const runs = (await result.json()) as {
+          job_id: number
+          completed: number
+        }[]
+
+        expect(
+          runs
+            .filter(({ completed }) => completed === 1)
+            .map(({ job_id }) => job_id)
+            .sort(),
+        ).toEqual(ids)
+      },
+      { timeout: 10_000, interval: 150 },
+    )
+  }
+
+  await runCron('0 9 * * mon')
+  await expectJobs([42])
+
+  writeFileSync(
+    schedule,
+    readFileSync(schedule, 'utf8')
+      .replace('0 9 * * mon', '0 10 * * mon')
+      .replace('id: 42', 'id: 43'),
+  )
+
+  await vi.waitFor(
+    () => expect(server.stdout()).toContain('server restarted.'),
+    {
+      timeout: 15_000,
+      interval: 150,
+    },
+  )
+
+  await runCron('0 9 * * mon')
+  await runCron('0 10 * * mon')
+  await expectJobs([42, 43])
+
+  // The failed queue only gets its consumer with a new server.
+  writeFileSync(
+    path.join(root, 'app/failed_job.ts'),
+    'export class FailedJob { static record(): void {} }',
+  )
+
+  await vi.waitFor(
+    () => expect(server.stdout().split('server restarted.')).toHaveLength(3),
+    { timeout: 15_000, interval: 150 },
+  )
+
+  // A wrong file name is an error on the page, not the end of the server.
+  const wrong = path.join(root, 'app/jobs/WrongName.ts')
+  writeFileSync(wrong, 'export class WrongName {}')
+
+  await vi.waitFor(
+    async () =>
+      expect((await fetch(new URL('/jobs', server.url))).status).toBe(500),
+    { timeout: 10_000, interval: 150 },
+  )
+
+  rmSync(wrong)
+
+  await vi.waitFor(
+    async () =>
+      expect((await fetch(new URL('/jobs', server.url))).status).toBe(200),
+    { timeout: 10_000, interval: 150 },
+  )
+
+  // A mistake in a helper that the running server has not read yet.
+  const helper = path.join(root, 'config/times.ts')
+  writeFileSync(helper, 'export const minutes = 45')
+
+  writeFileSync(
+    schedule,
+    `import { minutes } from './times.js'
+    export default schedule((every) => every.minutes(minutes).run(WriteJob, { id: 44 }))`,
+  )
+
+  await vi.waitFor(
+    () => expect(server.stderr()).toContain('server restart failed'),
+    { timeout: 10_000, interval: 150 },
+  )
+
+  writeFileSync(helper, 'export const minutes = 30')
+
+  await vi.waitFor(
+    () => expect(server.stdout().split('server restarted.')).toHaveLength(4),
+    { timeout: 15_000, interval: 150 },
+  )
+
+  await runCron('*/30 * * * *')
+  await expectJobs([42, 43, 44])
+  expect(await server.stop()).toBe(130)
 })
 
 test(

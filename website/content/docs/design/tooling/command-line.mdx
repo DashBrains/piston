@@ -11,11 +11,13 @@ features:
   piston generate model: built
   piston generate form and error: built
   piston generate job: built
+  piston generate failed-jobs: built
   piston generate controller: built
   piston generate resource: built
   piston generate scaffold: built
   piston db migrate: built
   piston db seed and reset: built
+  piston jobs failed and retry: built
   piston add: designed
   piston secrets: designed
 ---
@@ -48,16 +50,20 @@ npm create piston@latest blog
 | `piston generate form <name>`                         | [Creates a form class and test](/docs/design/tooling/generators)                                 |
 | `piston generate error <name>`                        | [Creates an application error and test](/docs/design/tooling/generators)                         |
 | `piston generate job <name> [field ...]`              | [Creates a job class and test](/docs/design/tooling/generators)                                  |
+| `piston generate failed-jobs`                         | [Creates the `FailedJob` model, test, factory and migration](/docs/design/jobs/failed-jobs)      |
+| `piston jobs failed [--json]`                         | [Lists local failed job records](/docs/design/jobs/failed-jobs)                                  |
+| `piston jobs retry <id ...>`                          | [Runs selected local failed jobs in workerd](/docs/design/jobs/failed-jobs)                      |
+| `piston jobs retry --all`                             | [Runs all local failed jobs in workerd](/docs/design/jobs/failed-jobs)                           |
 | `piston add mail`                                     | Installs an optional package                                                                     |
 | `piston db migrate`                                   | Applies pending migrations to the local database and records them in `d1_migrations`             |
-| `piston db seed`                                      | Runs `db/seeds.ts`                                                                               |
+| `piston db seed`                                      | Runs `db/seeds.ts` and any jobs it enqueues                                                      |
 | `piston db reset`                                     | Empties the local database, then migrates and seeds it                                           |
 | `piston secrets set STRIPE_KEY`                       | Asks for a secret and stores it in Cloudflare                                                    |
 | `piston deploy`                                       | [Publishes the application](/docs/design/operations/deployment)                                  |
 
 `piston routes` loads `config/routes.ts` from the application root without starting a server or opening a database. It prints aligned rows in matching order, including routes added directly on the returned Hono app, mounted sub-apps and `app.all` handlers, while omitting middleware. Like Hono, it counts a handler that declares a second parameter as middleware. It pairs `PATCH` and `PUT` for one action on one line as `PATCH|PUT`, and prints a plain Hono handler's name or `(handler)`. Pass text such as `piston routes posts` to filter matching lines, or `--json` to print an array for scripts.
 
-`piston dev` starts Vite's development server from the application's `vite.config.ts`, prints the server addresses, runs local jobs when `@pistonjs/jobs` is installed, and checks local D1 for pending migrations without applying them. When migrations are waiting on start or when a new SQL file appears in `db/migrate/`, it prints a short notice to run `piston db migrate`. Support for local cron and storage in `piston dev` is planned.
+`piston dev` starts Vite's development server from the application's `vite.config.ts`, prints the server addresses, runs local jobs when `@pistonjs/jobs` is installed, and checks local D1 for pending migrations without applying them. When migrations are waiting on start or when a new SQL file appears in `db/migrate/`, it prints a short notice to run `piston db migrate`. [Local development](/docs/design/tooling/local-development) shows how to trigger a cron run.
 
 `piston g` is short for `piston generate`.
 
@@ -71,7 +77,7 @@ Targeting remote environments is planned and not built yet. In that design, comm
 
 ## Open questions
 
-- Which other commands print JSON for scripts (beyond `piston routes --json`)?
+- Which other commands print JSON for scripts (beyond `piston routes --json` and `piston jobs failed --json`)?
 - How does an application add its own command?
 - Does `piston console production` exist, and who may open it?
 

@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { databasePackage, jobsPackage } from '../application-packages.js'
+import { scheduleFile } from '../schedules/read.js'
 import { type AppClasses } from './app-classes.js'
 import { typeDeclarationsFor } from './piston-names.js'
 import { renderRuntimeTypes } from './runtime-types.js'
@@ -24,8 +25,13 @@ export function writeGeneratedFiles(
   packages: ReadonlySet<string>,
   pistonNames: ReadonlyMap<string, string>,
 ): void {
+  const jobs = packages.has(jobsPackage)
+
   const files = {
-    [workerEntry]: renderWorker(packages.has(jobsPackage)),
+    [workerEntry]: renderWorker(
+      jobs,
+      jobs && existsSync(`${root}/${scheduleFile}`),
+    ),
     [classesFile]: renderClasses(classes),
     [loadedClassesFile]: renderLoadedClasses(classes),
     // Not a .d.ts file, because skipLibCheck hides errors in those.
@@ -44,14 +50,20 @@ export function writeGeneratedFiles(
   }
 }
 
-function renderWorker(jobs: boolean): string {
+function renderWorker(jobs: boolean, scheduled: boolean): string {
   const handler = jobs
     ? [
         `import { createJobConsumer } from '@pistonjs/jobs/worker'`,
         `import * as classes from './loaded-classes.js'`,
         `import app from '../config/routes.js'`,
+        ...(scheduled
+          ? [
+              `import { createScheduleHandler } from '@pistonjs/jobs/worker'`,
+              `import schedule from '../config/schedule.js'`,
+            ]
+          : []),
         '',
-        'export default { fetch: app.fetch, queue: createJobConsumer(classes) }',
+        `export default { fetch: app.fetch, queue: createJobConsumer(classes)${scheduled ? ', scheduled: createScheduleHandler(schedule)' : ''} }`,
       ]
     : [`export { default } from '../config/routes.js'`]
 

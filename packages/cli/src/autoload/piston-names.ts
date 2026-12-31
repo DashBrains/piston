@@ -9,7 +9,7 @@ export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
     'pathTo',
     'routes',
   ],
-  '@pistonjs/jobs': ['Job'],
+  '@pistonjs/jobs': ['Job', 'enqueueJob', 'schedule'],
   '@pistonjs/database': [
     'Model',
     'RecordHasChildren',
@@ -43,6 +43,9 @@ const typesByPackage: Readonly<
   '@pistonjs/database': {
     Query: { parameters: '<M, Row = M>', arguments: '<M, Row>' },
     Updates: { parameters: '<M extends Model>', arguments: '<M>' },
+  },
+  '@pistonjs/jobs': {
+    JobFailure: { parameters: '', arguments: '' },
   },
 }
 

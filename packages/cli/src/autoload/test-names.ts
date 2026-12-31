@@ -3,7 +3,14 @@ import { type AppClasses } from './app-classes.js'
 import { globalNames, writeIfChanged } from './generated-files.js'
 
 const helperNames = ['assertInvalid', 'assertRedirect', 'factory', 'request']
-const jobHelperNames = ['assertEnqueued', 'assertNotEnqueued', 'runJobs']
+
+const jobHelperNames = [
+  'assertEnqueued',
+  'assertNotEnqueued',
+  'runJobs',
+  'runSchedule',
+]
+
 const testingEntry = '@pistonjs/cli/testing'
 
 export function namesForTests(

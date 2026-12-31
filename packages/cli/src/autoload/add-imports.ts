@@ -52,6 +52,7 @@ export function addImports(
 function loadsLast(path: string): boolean {
   return (
     path === 'config/routes.ts' ||
+    path === 'config/schedule.ts' ||
     path === 'db/seeds.ts' ||
     path.startsWith('test/')
   )

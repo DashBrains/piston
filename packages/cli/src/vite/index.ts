@@ -1,13 +1,21 @@
+import { realpathSync } from 'node:fs'
 import { cloudflare } from '@cloudflare/vite-plugin'
-import { type Plugin, type PluginOption } from 'vite'
+import { type Plugin, type PluginOption, normalizePath } from 'vite'
 import {
   applicationPackages,
   databasePackage,
   jobsPackage,
 } from '../application-packages.js'
+import { findAppClasses } from '../autoload/app-classes.js'
 import { autoload, workerEntry } from '../autoload/index.js'
 import { databaseBinding, defaultDatabase } from '../database/binding.js'
+import {
+  type ScheduleConfig,
+  readSchedule,
+  scheduleFile,
+} from '../schedules/read.js'
 import { workerSettings } from '../worker-settings.js'
+import { restartOnChange } from './restart.js'
 
 const maxQueueName = 63
 
@@ -15,13 +23,19 @@ const maxQueueName = 63
 export function piston(): PluginOption[] {
   let database = false
   let jobs = false
+  let failedJobs = false
+  let schedule: ScheduleConfig | undefined
 
   const packages: Plugin = {
     name: 'piston:packages',
-    config: ({ root = process.cwd() }, { command, isPreview, mode }) => {
+    async config(config, { command, isPreview, mode }) {
+      const root = normalizePath(realpathSync(config.root ?? process.cwd()))
       const dependencies = applicationPackages(root)
       database = dependencies.has(databasePackage)
       jobs = dependencies.has(jobsPackage)
+      failedJobs = jobs && findAppClasses(root).has('FailedJob')
+
+      schedule = isPreview ? undefined : await readSchedule(root, mode, config)
 
       return {
         define: {
@@ -31,6 +45,24 @@ export function piston(): PluginOption[] {
             mode === 'development',
         },
       }
+    },
+    configureServer(server) {
+      const app = `${server.config.root}/app/`
+
+      const files = new Set([
+        `${server.config.root}/${scheduleFile}`,
+        ...(schedule?.files ?? []),
+      ])
+
+      restartOnChange(
+        server,
+        (event, file) =>
+          files.has(file) ||
+          (jobs &&
+            event !== 'change' &&
+            file.startsWith(app) &&
+            file.endsWith('/failed_job.ts')),
+      )
     },
   }
 
@@ -67,6 +99,17 @@ export function piston(): PluginOption[] {
             )
           }
 
+          for (const trigger of worker.triggers ?? []) {
+            if (
+              trigger.type === 'queue' &&
+              [queue, failedQueue].includes(trigger.name)
+            ) {
+              throw new Error(
+                `Piston sets the consumer of the queue ${trigger.name}. Remove its trigger from cloudflare.config.ts.`,
+              )
+            }
+          }
+
           worker.env = {
             ...worker.env,
             JOBS: { type: 'queue', name: queue },
@@ -83,6 +126,34 @@ export function piston(): PluginOption[] {
               maxBatchSize: 1,
               deadLetterQueue: failedQueue,
             },
+            ...(failedJobs
+              ? [
+                  {
+                    type: 'queue' as const,
+                    name: failedQueue,
+                    maxRetries: 100,
+                    maxBatchSize: 1,
+                  },
+                ]
+              : []),
+          ]
+        }
+
+        if (schedule !== undefined && schedule.crons.length > 0) {
+          const { cronKey, crons } = schedule
+          const triggers = worker.triggers ?? []
+
+          const configured = new Set(
+            triggers.flatMap((trigger) =>
+              trigger.type === 'scheduled' ? [cronKey(trigger.schedule)] : [],
+            ),
+          )
+
+          worker.triggers = [
+            ...triggers,
+            ...crons
+              .filter((cron) => !configured.has(cronKey(cron)))
+              .map((cron) => ({ type: 'scheduled' as const, schedule: cron })),
           ]
         }
 

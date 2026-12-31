@@ -1,10 +1,17 @@
 import { env } from 'cloudflare:workers'
+import { jsonRoundTrip } from './json.js'
 import {
   type JobMessage,
+  checkedMessageBytes,
   maxBatchBytes,
   maxBatchCount,
   maxDelaySeconds,
 } from './message.js'
+
+export interface EnqueueJobInput {
+  readonly job: string
+  readonly args: unknown
+}
 
 const secondsPerUnit = { second: 1, minute: 60, hour: 3600 }
 
@@ -37,11 +44,31 @@ export function jobsQueue(): Queue<JobMessage> {
 
   if (JOBS === undefined) {
     throw new Error(
-      'There is no queue binding named JOBS here. In db/seeds.ts, run the job with now(). In a Worker, add piston() to vite.config.ts or pistonTest() to vitest.config.ts.',
+      'There is no queue binding named JOBS here. In a Worker, add piston() to vite.config.ts or pistonTest() to vitest.config.ts.',
     )
   }
 
   return JOBS
+}
+
+/** Sends a job to the queue by class name without loading the class. */
+export async function enqueueJob({
+  job,
+  args,
+}: EnqueueJobInput): Promise<void> {
+  if (job.trim() === '') {
+    throw new TypeError('A job name cannot be empty.')
+  }
+
+  const encoded = jsonRoundTrip(args)
+
+  if (encoded === undefined) {
+    throw new TypeError(`${job} arguments must round-trip through JSON.`)
+  }
+
+  const body: JobMessage = { job, args: JSON.parse(encoded) }
+  checkedMessageBytes(body)
+  await jobsQueue().send(body, { contentType: 'json' })
 }
 
 interface EnqueuedMessage {
