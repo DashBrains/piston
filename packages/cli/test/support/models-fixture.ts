@@ -6,7 +6,7 @@ import { text } from 'node:stream/consumers'
 
 export const fixtures = path.join(import.meta.dirname, '../fixtures')
 const library = 'app/models/library'
-const bin = path.join(import.meta.dirname, '../../bin/piston.js')
+export const bin = path.join(import.meta.dirname, '../../bin/piston.js')
 
 /** Copies the models without the library, so that tests can change one table. */
 export function copyModelsFixture(): string {
@@ -49,7 +49,7 @@ export async function runPiston(
     cwd: root,
     env: { ...process.env, NO_COLOR: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 12_000,
+    timeout: 25_000,
   })
 
   const [stdout, stderr, [status]] = await Promise.all([

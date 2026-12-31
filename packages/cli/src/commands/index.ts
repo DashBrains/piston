@@ -5,8 +5,10 @@ import {
 import { type Command } from './command.js'
 import { dbMigrate } from './db-migrate.js'
 import { generateMigration } from './generate-migration.js'
+import { test } from './test.js'
+import { types } from './types.js'
 
-const commands: readonly Command[] = [generateMigration, dbMigrate]
+const commands: readonly Command[] = [generateMigration, dbMigrate, test, types]
 
 /** Runs one command and returns the exit code. */
 export async function run(args: readonly string[]): Promise<number> {

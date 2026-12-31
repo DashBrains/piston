@@ -12,15 +12,13 @@ test('a post stores its title and publication date', async () => {
 })
 
 test('published posts leave out drafts', async () => {
-  await Post.create({ title: 'Draft' })
-  await Post.create({ title: 'Published', publishedAt: new Date() })
+  const draft = await PostFactory.create()
+  const published = await PostFactory.create({ publishedAt: new Date() })
 
   const posts = await Post.published()
 
-  const titles = posts.map(({ title }) => title)
-
-  expect(titles).toContain('Published')
-  expect(titles).not.toContain('Draft')
+  expect(posts.map(({ id }) => id)).toEqual([published.id])
+  expect(draft.publishedAt).toBeNull()
 })
 
 test('a title has at most 120 characters', async () => {
@@ -30,11 +28,11 @@ test('a title has at most 120 characters', async () => {
 })
 
 test('deleting a post deletes its comments', async () => {
-  const post = await Post.create({ title: 'First post' })
-  await Comment.create({ body: 'Nice', postId: post.id })
+  const post = await PostFactory.create()
+  const comment = await CommentFactory.create({ postId: post.id })
 
   const found = await Post.include('comments').find(post.id)
-  expect(found.comments.map(({ body }) => body)).toEqual(['Nice'])
+  expect(found.comments.map(({ id }) => id)).toEqual([comment.id])
 
   await post.destroy()
   expect(await Comment.where({ postId: post.id }).count()).toBe(0)

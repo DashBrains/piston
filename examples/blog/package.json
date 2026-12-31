@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "test": "piston test",
+    "typecheck": "piston types && tsc --noEmit && tsc --noEmit -p test",
     "preview": "vite preview",
     "db:migrate": "piston db migrate"
   },

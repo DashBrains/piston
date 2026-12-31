@@ -46,6 +46,7 @@ export default {
         plugins: [pistonTest()],
         test: { name: 'forms' },
       },
+      './test/fixtures/testing/vitest.config.ts',
     ],
   },
 }

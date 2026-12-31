@@ -1,0 +1,7 @@
+CREATE TABLE comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  body TEXT NOT NULL,
+  post_id INTEGER NOT NULL REFERENCES posts (id),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
