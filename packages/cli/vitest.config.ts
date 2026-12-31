@@ -1,5 +1,12 @@
 import { pistonTest } from './dist/vitest/index.js'
 
+const devServerTests = [
+  'test/application.test.ts',
+  'test/dev-command.test.ts',
+  'test/errors-application.test.ts',
+  'test/views-application.test.ts',
+]
+
 export default {
   test: {
     projects: [
@@ -7,7 +14,17 @@ export default {
         test: {
           name: 'tools',
           include: ['test/*.test.ts', 'test/generators/*.test.ts'],
+          exclude: devServerTests,
           // These tests build applications and start the Workers runtime.
+          testTimeout: 30_000,
+        },
+      },
+      {
+        test: {
+          name: 'dev-server',
+          include: devServerTests,
+          // Two dev servers that start together can pick the same inspector port.
+          fileParallelism: false,
           testTimeout: 30_000,
         },
       },

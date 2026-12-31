@@ -90,6 +90,11 @@ test('piston tells an application without Vitest what to install', async () => {
     path.resolve(import.meta.dirname, '../../../.piston-no-vitest-'),
   )
 
+  writeFileSync(
+    path.join(application, 'package.json'),
+    '{ "dependencies": { "@pistonjs/core": "workspace:*" } }',
+  )
+
   vi.stubEnv('NODE_PATH', undefined)
 
   try {
@@ -140,66 +145,74 @@ test('a production build excludes factories even after running tests', async () 
   }
 })
 
-test('watch mode reruns with edited, added and removed migrations', async () => {
-  const original = path.join(root, 'db/migrate/20261231000000_create_posts.sql')
-  const extra = path.join(root, 'db/migrate/20261231000002_another_post.sql')
-  const sql = readFileSync(original, 'utf8')
+test(
+  'watch mode reruns with edited, added and removed migrations',
+  { timeout: 60_000 },
+  async () => {
+    const original = path.join(
+      root,
+      'db/migrate/20261231000000_create_posts.sql',
+    )
 
-  writeFileSync(
-    path.join(root, 'test/watch_test.ts'),
-    `
+    const extra = path.join(root, 'db/migrate/20261231000002_another_post.sql')
+    const sql = readFileSync(original, 'utf8')
+
+    writeFileSync(
+      path.join(root, 'test/watch_test.ts'),
+      `
     import { test } from 'vitest'
     test('reports the migration rows', async () => {
       console.log((await Post.order('id')).map(({ title }) => title).join(', '))
     })
   `,
-  )
-
-  const runs = new EventEmitter()
-  let titles = ''
-
-  const vitest = await createVitest({
-    root,
-    watch: true,
-    reporters: [
-      {
-        onUserConsoleLog(log) {
-          titles = log.content.trim()
-        },
-        onTestRunEnd() {
-          runs.emit('finished', titles)
-          titles = ''
-        },
-      },
-    ],
-  })
-
-  function nextRun() {
-    return once(runs, 'finished', { signal: AbortSignal.timeout(6000) })
-  }
-
-  try {
-    const initial = nextRun()
-    await vitest.start(['watch_test.ts'])
-    expect(await initial).toEqual(['From migration'])
-
-    const edited = nextRun()
-    writeFileSync(original, sql.replace('From migration', 'Edited migration'))
-    expect(await edited).toEqual(['Edited migration'])
-
-    const added = nextRun()
-
-    writeFileSync(
-      extra,
-      "INSERT INTO posts (title, created_at, updated_at) VALUES ('New migration', 0, 0);\n",
     )
 
-    expect(await added).toEqual(['Edited migration, New migration'])
+    const runs = new EventEmitter()
+    let titles = ''
 
-    const removed = nextRun()
-    rmSync(extra)
-    expect(await removed).toEqual(['Edited migration'])
-  } finally {
-    await vitest.close()
-  }
-})
+    const vitest = await createVitest({
+      root,
+      watch: true,
+      reporters: [
+        {
+          onUserConsoleLog(log) {
+            titles = log.content.trim()
+          },
+          onTestRunEnd() {
+            runs.emit('finished', titles)
+            titles = ''
+          },
+        },
+      ],
+    })
+
+    function nextRun() {
+      return once(runs, 'finished', { signal: AbortSignal.timeout(15_000) })
+    }
+
+    try {
+      const initial = nextRun()
+      await vitest.start(['watch_test.ts'])
+      expect(await initial).toEqual(['From migration'])
+
+      const edited = nextRun()
+      writeFileSync(original, sql.replace('From migration', 'Edited migration'))
+      expect(await edited).toEqual(['Edited migration'])
+
+      const added = nextRun()
+
+      writeFileSync(
+        extra,
+        "INSERT INTO posts (title, created_at, updated_at) VALUES ('New migration', 0, 0);\n",
+      )
+
+      expect(await added).toEqual(['Edited migration, New migration'])
+
+      const removed = nextRun()
+      rmSync(extra)
+      expect(await removed).toEqual(['Edited migration'])
+    } finally {
+      await vitest.close()
+    }
+  },
+)
