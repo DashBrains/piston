@@ -279,3 +279,17 @@ test('runs a queued job whose arguments were removed since', async () => {
   expect(run).toHaveBeenCalledOnce()
   expect(failed.send).not.toHaveBeenCalled()
 })
+
+test('shortens a job name that fills the whole message', async () => {
+  const item = message('x'.repeat(127_800), {})
+  const failed = failedQueue()
+
+  await consume(batch(item), { FAILED_JOBS: failed })
+
+  const [record] = failed.send.mock.calls[0] ?? []
+
+  if (record === undefined) throw new Error('No failure record was sent.')
+
+  expect(messageBytes(record)).toBeLessThanOrEqual(128_000)
+  expect(item.ack).toHaveBeenCalledOnce()
+})

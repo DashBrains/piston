@@ -9,6 +9,8 @@ import { autoload, workerEntry } from '../autoload/index.js'
 import { databaseBinding, defaultDatabase } from '../database/binding.js'
 import { workerSettings } from '../worker-settings.js'
 
+const maxQueueName = 63
+
 /** Runs and builds a Piston application with Vite. */
 export function piston(): PluginOption[] {
   let database = false
@@ -58,6 +60,12 @@ export function piston(): PluginOption[] {
 
           const queue = `${worker.name}-jobs`
           const failedQueue = `${queue}-failed`
+
+          if (failedQueue.length > maxQueueName) {
+            throw new Error(
+              `The queue name ${failedQueue} has ${failedQueue.length} characters. Cloudflare allows ${maxQueueName}, so shorten the Worker name.`,
+            )
+          }
 
           worker.env = {
             ...worker.env,

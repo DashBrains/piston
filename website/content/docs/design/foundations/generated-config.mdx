@@ -11,13 +11,13 @@ features:
 ---
 
 <Callout title="Draft">
-  Worker settings without a config file, an automatic D1 binding named `DB` when
-  `@pistonjs/database` is in `package.json`, and automatic `JOBS` and
-  `FAILED_JOBS` bindings with a queue consumer when `@pistonjs/jobs` is in
-  `package.json` are agreed and built, for development, builds and tests.
-  Deriving other bindings from classes, custom Cloudflare settings through
-  `piston.config.ts` and resource names for each environment are not designed
-  yet.
+  Worker settings without a config file and an automatic D1 binding named `DB`
+  when `@pistonjs/database` is in `package.json` are agreed and built, for
+  development, builds and tests. So are the `JOBS` and `FAILED_JOBS` bindings
+  with a queue consumer when `@pistonjs/jobs` is in `package.json`, for
+  development and builds. Deriving other bindings from classes, custom
+  Cloudflare settings through `piston.config.ts` and resource names for each
+  environment are not designed yet.
 </Callout>
 
 An application with `@pistonjs/database` in its `package.json` gets a D1 database named `DB` without a config file, in development, builds and tests.

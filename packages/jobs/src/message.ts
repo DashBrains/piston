@@ -73,6 +73,7 @@ export function failedJobMessage(
   // Piston never sends arguments this large, but other producers can.
   return {
     ...message,
+    job: message.job.slice(0, 200),
     args: null,
     error: {
       name: 'Error',

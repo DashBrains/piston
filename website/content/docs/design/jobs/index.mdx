@@ -68,6 +68,8 @@ await FetchFeedJob.now({ feedId: feed.id })
 - `laterAll` validates every item first and splits the list into batches that fit within Cloudflare Queues' [limit of 100 messages and 256 KB per batch](https://developers.cloudflare.com/queues/platform/limits/). If a later batch fails after an earlier batch succeeds, the thrown error reports how many jobs Cloudflare Queues already accepted.
 - `now` validates arguments and runs `perform` immediately without enqueueing or retrying. Use it in `db/seeds.ts`, where no queue is available.
 
+These calls throw when Cloudflare does not accept the message. A record that the action saved just before stays saved, so catch the error when the job matters less than the record.
+
 For delays longer than 24 hours, use a [Durable Object timer](/docs/design/durable-objects/timers) or a date column checked by a [scheduled job](/docs/design/jobs/schedules) once those features are built.
 
 ## Delivery
@@ -78,7 +80,7 @@ Cloudflare Queues delivers messages at least once, so `perform` must be safe to 
 
 When `@pistonjs/jobs` is in `package.json`, Piston adds two queue bindings and a consumer to the Worker configuration.
 
-- `JOBS` points to `<worker-name>-jobs`, where `<worker-name>` is the Worker name.
+- `JOBS` points to `<worker-name>-jobs`, where `<worker-name>` is the Worker name. Cloudflare allows 63 characters in a queue name, so the Worker name can have at most 51.
 - `FAILED_JOBS` points to `<worker-name>-jobs-failed`. Cloudflare moves an original message there without an error record only when every one of its 101 deliveries fails.
 
 An application cannot use these two names for its own bindings.
@@ -108,7 +110,7 @@ When `perform` throws, the wait before the next attempt is the attempt number to
 - Any other error retries up to `static retries` times. After the final attempt fails, Piston sends the job, its arguments, the attempt count, the timestamp and the error name, message and stack to `FAILED_JOBS`, then acknowledges the original message.
 - If the error details push the failed message past 128 KB, Piston keeps the arguments and trims the stack, then the message, then the name to fit. A message that another producer sent can be too large even then, and Piston records it without its arguments. If sending to `FAILED_JOBS` fails, Piston retries the message instead of acknowledging it.
 
-`FAILED_JOBS` has no consumer yet until failed-job storage and schedules arrive in the next part. Without a consumer, Cloudflare Queues keeps messages in a dead-letter queue for 4 days by default. See [Cloudflare: Dead letter queues](https://developers.cloudflare.com/queues/configuration/dead-letter-queues/).
+`FAILED_JOBS` has no consumer yet until failed-job storage and schedules arrive in the next part. Until then, Cloudflare Queues deletes a failed job after 4 days by default, or after 24 hours on the Free plan. See [Cloudflare: Dead letter queues](https://developers.cloudflare.com/queues/configuration/dead-letter-queues/).
 
 ## Logging
 

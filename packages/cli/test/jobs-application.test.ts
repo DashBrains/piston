@@ -148,3 +148,17 @@ test('refuses a binding that Piston sets itself', async () => {
     'Piston sets the JOBS binding',
   )
 })
+
+test('names the limit when the Worker name is too long for its queues', async () => {
+  writeFileSync(
+    path.join(root, 'cloudflare.config.ts'),
+    `export default { worker: {
+      name: '${'a'.repeat(52)}',
+      compatibilityDate: '2026-12-16',
+    } }`,
+  )
+
+  await expect(createServer(settings())).rejects.toThrow(
+    'has 64 characters. Cloudflare allows 63',
+  )
+})
