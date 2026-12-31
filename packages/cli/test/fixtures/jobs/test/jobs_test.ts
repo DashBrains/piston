@@ -96,6 +96,7 @@ test('a request can enqueue in waitUntil', async () => {
   await request.post('/jobs/4?background=1')
 })
 
-test('a job from the last test does not reach this one', () => {
+test('a job from the last test does not reach this one', async () => {
+  await scheduler.wait(100)
   assertNotEnqueued(WriteJob)
 })

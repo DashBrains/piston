@@ -79,7 +79,7 @@ Cloudflare Queues delivers messages at least once, so `perform` must be safe to 
 When `@pistonjs/jobs` is in `package.json`, Piston adds two queue bindings and a consumer to the Worker configuration.
 
 - `JOBS` points to `<worker-name>-jobs`, where `<worker-name>` is the Worker name.
-- `FAILED_JOBS` points to `<worker-name>-jobs-failed`. When a Worker stops in the middle of every attempt, Cloudflare moves the original message there without an error record.
+- `FAILED_JOBS` points to `<worker-name>-jobs-failed`. Cloudflare moves an original message there without an error record only when every one of its 101 deliveries fails.
 
 An application cannot use these two names for its own bindings.
 
@@ -99,7 +99,7 @@ Jobs run locally in `piston dev` and in `vite preview` through the local queue c
 
 ## Retries and failures
 
-By default, a job retries up to 5 times after the first attempt (`static retries = 5`). Set `static retries` to any whole number from 0 to 99. Cloudflare Queues allows 100 retries, and Piston keeps the last one to record a job that never finished. A value outside that range throws a `RangeError`.
+By default, a job retries up to 5 times after the first attempt (`static retries = 5`). Set `static retries` to any whole number from 0 to 16. Cloudflare Queues deletes a message after [4 days by default](https://developers.cloudflare.com/queues/platform/limits/), and the waits of 17 retries can take longer than that. The Free plan keeps messages for 24 hours, so use at most 12 there. A value outside the range throws a `RangeError`.
 
 When `perform` throws, the wait before the next attempt is the attempt number to the fourth power plus 2 seconds, plus up to 15 percent random jitter, rounded down to whole seconds and capped at 24 hours.
 

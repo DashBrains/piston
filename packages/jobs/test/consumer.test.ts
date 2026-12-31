@@ -101,13 +101,13 @@ test('runs the jobs concurrently and retries only the one that throws', async ()
   )
 })
 
-test('drops a missing record and caps the computed retry delay', async () => {
+test('drops a missing record and allows 16 retries', async () => {
   const missing = message('RunJob', { value: '10' })
-  const late = message('RunJob', { value: '20' }, 18)
+  const late = message('RunJob', { value: '20' }, 16)
   const failed = failedQueue()
 
   class LongJob extends RunJob {
-    static override retries = 99
+    static override retries = 16
   }
   late.body.job = 'LongJob'
 
@@ -126,7 +126,7 @@ test('drops a missing record and caps the computed retry delay', async () => {
 
   expect(missing.ack).toHaveBeenCalledOnce()
   expect(missing.retry).not.toHaveBeenCalled()
-  expect(late.retry).toHaveBeenCalledWith({ delaySeconds: 86_400 })
+  expect(late.retry).toHaveBeenCalledWith({ delaySeconds: 75_270 })
   expect(failed.send).not.toHaveBeenCalled()
 })
 
@@ -238,4 +238,44 @@ test('never logs the arguments', async () => {
 
   expect(log).toHaveBeenCalledTimes(4)
   expect(inspect(log.mock.calls)).not.toContain('private-value')
+})
+
+test('waits at most 24 hours when the failed queue keeps rejecting', async () => {
+  const item = message('RunJob', { value: '10' }, 40)
+  const failed = failedQueue()
+  failed.send.mockRejectedValueOnce(new Error('queue unavailable'))
+
+  await consume(batch(item), { FAILED_JOBS: failed })
+
+  expect(item.retry).toHaveBeenCalledWith({ delaySeconds: 86_400 })
+})
+
+test('keeps the body of a message that is not a job', async () => {
+  const body = { event: 'created', id: 4 }
+  const item = { ...message('unused', null), body }
+  const failed = failedQueue()
+
+  await consume(batch(item), { FAILED_JOBS: failed })
+
+  expect(failed.send.mock.calls[0]?.[0]).toMatchObject({
+    job: '<unknown>',
+    args: body,
+  })
+})
+
+test('runs a queued job whose arguments were removed since', async () => {
+  const run = vi.fn()
+
+  class PlainJob extends Job {
+    override perform(): void {
+      run()
+    }
+  }
+
+  const item = message('PlainJob', { feedId: 1 })
+  const failed = failedQueue()
+  await createJobConsumer({ PlainJob })(batch(item), { FAILED_JOBS: failed })
+
+  expect(run).toHaveBeenCalledOnce()
+  expect(failed.send).not.toHaveBeenCalled()
 })

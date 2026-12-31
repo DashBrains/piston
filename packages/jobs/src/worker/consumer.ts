@@ -12,6 +12,7 @@ import {
   jobMessageSchema,
   maxDelaySeconds,
 } from '../message.js'
+import { type Json, jsonRoundTrip } from '../json.js'
 
 interface JobBindings {
   readonly FAILED_JOBS: Pick<Queue<FailedJobMessage>, 'send'>
@@ -63,7 +64,7 @@ async function consume(
   if (!decoded.success) {
     await fail(
       message,
-      { job: '<unknown>', args: null },
+      { job: '<unknown>', args: jsonBody(message.body) },
       new Error('The queue message is not a Piston job.'),
       failedQueue,
       random,
@@ -83,7 +84,7 @@ async function consume(
 
     if (attempts > retries + 1) {
       throw new Error(
-        `${body.job} exceeded its attempt limit before it could finish.`,
+        `${body.job} used all its attempts without a recorded result.`,
       )
     }
 
@@ -119,6 +120,12 @@ async function consume(
   }
 
   message.ack()
+}
+
+function jsonBody(body: unknown): Json {
+  const encoded = jsonRoundTrip(body)
+
+  return encoded === undefined ? null : JSON.parse(encoded)
 }
 
 function findJob(classes: LoadedClasses, name: string): JobClass {

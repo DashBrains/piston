@@ -28,10 +28,13 @@ export function writeGeneratedFiles(
     [workerEntry]: renderWorker(packages.has(jobsPackage)),
     [classesFile]: renderClasses(classes),
     [loadedClassesFile]: renderLoadedClasses(classes),
-    [`${folder}/loaded-classes.d.ts`]: renderLoadedClassTypes(classes),
     // Not a .d.ts file, because skipLibCheck hides errors in those.
     [`${folder}/names.ts`]: renderNames(classes, packages, pistonNames),
     [`${folder}/runtime.d.ts`]: renderRuntimeTypes(new Set(classes.keys())),
+    // The queue consumer passes the classes on without looking at their types.
+    ...(packages.has(jobsPackage) && {
+      [`${folder}/loaded-classes.d.ts`]: `${generatedNotice}\nexport {}\n`,
+    }),
   }
 
   mkdirSync(`${root}/${folder}`, { recursive: true })
@@ -83,18 +86,6 @@ export function renderLoadedClasses(classes: AppClasses): string {
     'export function setClasses(classes) {',
     ...names.map((name) => `  ${name} = classes.${name}`),
     '}',
-    '',
-  ].join('\n')
-}
-
-function renderLoadedClassTypes(classes: AppClasses): string {
-  return [
-    generatedNotice,
-    'export function setClasses(classes: Record<string, unknown>): void',
-    ...[...classes].map(
-      ([name, file]) =>
-        `export let ${name}: typeof import('${importPath(file)}').${name}`,
-    ),
     '',
   ].join('\n')
 }

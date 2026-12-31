@@ -4,7 +4,6 @@ import {
   type input,
   type output,
   object,
-  strictObject,
 } from 'zod'
 import {
   type JobDelay,
@@ -49,7 +48,7 @@ type WithArgs<Base extends JobBase, Schema extends ZodObject> = Omit<
 
 type ParametersFor<T> = unknown extends T ? [] : [args: T]
 type BatchItem<T> = unknown extends T ? undefined : T
-const noArgs = strictObject({})
+const noArgs = object({})
 
 /** Runs work now or sends it to the application's queue. */
 export class Job {
@@ -162,7 +161,7 @@ export function retryLimit(job: JobClass): number {
 
   if (!Number.isInteger(retries) || retries < 0 || retries > maxRetries) {
     throw new RangeError(
-      `${job.name}.retries must be a whole number from 0 to ${maxRetries}, because Cloudflare Queues allows 100 and Piston keeps the last one to record the failure.`,
+      `${job.name}.retries must be a whole number from 0 to ${maxRetries}, because Cloudflare Queues deletes a message after 4 days by default.`,
     )
   }
 

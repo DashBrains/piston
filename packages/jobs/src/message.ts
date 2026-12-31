@@ -25,8 +25,9 @@ export const maxMessageBytes = 128_000
 export const maxBatchBytes = 256_000
 export const maxBatchCount = 100
 export const maxDelaySeconds = 24 * 60 * 60
-// Queues allows 100 retries. The last one records a job that never finished.
-export const maxRetries = 99
+// The waits of 17 retries can add up to more than the 4 days that Queues keeps
+// a message by default. A deleted message leaves no record.
+export const maxRetries = 16
 
 const encoder = new TextEncoder()
 

@@ -26,7 +26,7 @@ An application with `@pistonjs/jobs` in its `package.json` gets two queue bindin
 
 - `JOBS` binds to `<worker-name>-jobs`, where `<worker-name>` is the Worker name.
 - `FAILED_JOBS` binds to `<worker-name>-jobs-failed`.
-- The queue consumer reads from `<worker-name>-jobs` with `maxRetries` set to 100, `maxBatchSize` set to 10, `maxBatchTimeout` set to 1 and `deadLetterQueue` set to `<worker-name>-jobs-failed`.
+- The queue consumer reads from `<worker-name>-jobs` with `maxRetries` set to 100, `maxBatchSize` set to 1 and `deadLetterQueue` set to `<worker-name>-jobs-failed`.
 - `.piston/worker.ts` exports both `fetch` and `queue`, and `.piston/names.ts` adds `JOBS` and `FAILED_JOBS` to `Cloudflare.Env`.
 
 In tests, `pistonTest()` installs an in-memory job recorder on `JOBS` instead of binding a real queue.

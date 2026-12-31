@@ -71,8 +71,8 @@ export function piston(): PluginOption[] {
               type: 'queue',
               name: queue,
               maxRetries: 100,
-              maxBatchSize: 10,
-              maxBatchTimeout: 1,
+              // Jobs in one batch would share its CPU limit and its crashes.
+              maxBatchSize: 1,
               deadLetterQueue: failedQueue,
             },
           ]
