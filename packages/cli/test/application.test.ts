@@ -21,6 +21,7 @@ import { isRuntimeGlobal } from '../src/autoload/runtime-types.js'
 import { piston } from '../src/vite/index.js'
 
 const fixture = path.join(import.meta.dirname, 'fixtures/app')
+const routingFixture = path.join(import.meta.dirname, 'fixtures/routing')
 
 const answer = {
   greeting: 'Hello guest, meet Post and User',
@@ -35,13 +36,16 @@ let server: ViteDevServer | PreviewServer | undefined
 beforeEach(() => {
   // Beside the fixture, so that it finds the installed packages.
   root = mkdtempSync(path.join(import.meta.dirname, 'fixtures/copy-'))
+  copyFixture(fixture, root)
+})
 
+function copyFixture(source: string, destination: string): void {
   for (const entry of ['app', 'config', 'package.json', 'tsconfig.json']) {
-    cpSync(path.join(fixture, entry), path.join(root, entry), {
+    cpSync(path.join(source, entry), path.join(destination, entry), {
       recursive: true,
     })
   }
-})
+}
 
 afterEach(async () => {
   await server?.close()
@@ -99,6 +103,24 @@ test('the production build runs and keeps every class name', async () => {
   server = await preview({ ...settings(), preview: { port: 0 } })
 
   expect(await read()).toEqual(answer)
+})
+
+test('resource paths and pathTo use the controller names in a production build', async () => {
+  const routing = path.join(root, 'routing')
+  mkdirSync(routing)
+  copyFixture(routingFixture, routing)
+  await buildApp(routing)
+  server = await preview({ ...settings(routing), preview: { port: 0 } })
+  const url = server.resolvedUrls?.local[0]
+
+  if (url === undefined) throw new Error('The server is not listening.')
+
+  const resource = await fetch(new URL('/blog_posts', url))
+  expect(resource.status).toBe(200)
+  expect(resource.headers.get('x-before')).toBe('index')
+  expect(await resource.json()).toEqual({ path: '/blog_posts' })
+  const nested = await fetch(new URL('/blog_posts/4/comments/5', url))
+  expect(await nested.json()).toEqual({ blogPostId: '4', id: '5' })
 })
 
 test('an app opened through a linked folder builds and runs', async () => {

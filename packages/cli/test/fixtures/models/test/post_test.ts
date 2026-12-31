@@ -31,3 +31,13 @@ test('every value that database exports is autoloaded', () => {
     Object.keys(database).sort(),
   )
 })
+
+export function types(query: Query<Post>, updates: Updates<Post>): void {
+  const exportedQuery: database.Query<Post> = query
+  const exportedUpdates: database.Updates<Post> = updates
+  // @ts-expect-error Query is a type-only export.
+  void Query
+  // @ts-expect-error Updates is a type-only export.
+  void Updates
+  void [exportedQuery, exportedUpdates]
+}

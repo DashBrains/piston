@@ -1,28 +1,140 @@
-import { Hono } from 'hono'
+import { type Handler, Hono, type MiddlewareHandler } from 'hono'
+import { csrf } from 'hono/csrf'
 import {
   type ActionName,
   type Controller,
   type ControllerClass,
   runAction,
 } from '../controllers/index.js'
+import { formMethod } from './form-method.js'
+import { type ActionRoute, rememberPaths } from './path-to.js'
+import { parentId, resourceName } from './resource-name.js'
+
+interface RouteMethod {
+  <P extends string>(
+    path: P,
+    handler: Handler<{ Bindings: Cloudflare.Env }, P>,
+  ): void
+  <C extends Controller>(
+    path: string,
+    controllerClass: ControllerClass<C>,
+    action: ActionName<NoInfer<C>>,
+  ): void
+}
 
 export interface RouteBuilder {
   /** Answers `GET /` with an action. */
   root<C extends Controller>(
     controllerClass: ControllerClass<C>,
-    action: ActionName<C>,
+    action: ActionName<NoInfer<C>>,
+  ): void
+  get: RouteMethod
+  post: RouteMethod
+  put: RouteMethod
+  patch: RouteMethod
+  delete: RouteMethod
+  use(...handlers: MiddlewareHandler[]): void
+  use(path: string, ...handlers: MiddlewareHandler[]): void
+  resources(
+    controllerClass: ControllerClass<Controller>,
+    nested?: (r: RouteBuilder) => void,
   ): void
 }
+
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete'
+
+const resourceRoutes = [
+  ['index', '', 'get'],
+  ['new', '/new', 'get'],
+  ['create', '', 'post'],
+  ['show', '/:id', 'get'],
+  ['edit', '/:id/edit', 'get'],
+  ['update', '/:id', 'patch', 'put'],
+  ['destroy', '/:id', 'delete'],
+] as const
 
 /** Draws the application's routes and returns the Hono app that serves them. */
 export function routes(draw: (r: RouteBuilder) => void): Hono {
   const app = new Hono()
+  const actionRoutes: ActionRoute[] = []
 
-  draw({
-    root: (controllerClass, action) => {
-      app.get('/', runAction(controllerClass, action))
-    },
-  })
+  app.use(csrf())
+  app.post('*', formMethod(app))
+
+  function builder(prefix: string): RouteBuilder {
+    // Hono accepts paths with or without a leading slash.
+    const fullPath = (path: string): string =>
+      path === '/' ? prefix || '/' : `${prefix}/${path.replace(/^\//, '')}`
+
+    function addAction(
+      method: Method,
+      path: string,
+      controller: ControllerClass<Controller>,
+      action: PropertyKey,
+      create = false,
+    ): void {
+      app[method](path, runAction(controller, action, create))
+      actionRoutes.push({ controller, action, path })
+    }
+
+    function verb(method: Method): RouteMethod {
+      return (
+        path: string,
+        ...target: [Handler] | [ControllerClass<Controller>, PropertyKey]
+      ): void => {
+        if (target.length === 1) {
+          app[method](fullPath(path), target[0])
+
+          return
+        }
+
+        addAction(method, fullPath(path), ...target)
+      }
+    }
+
+    return {
+      root: (controller, action) =>
+        addAction('get', fullPath('/'), controller, action),
+      get: verb('get'),
+      post: verb('post'),
+      put: verb('put'),
+      patch: verb('patch'),
+      delete: verb('delete'),
+      use(path: string | MiddlewareHandler, ...handlers: MiddlewareHandler[]) {
+        if (typeof path === 'string') app.use(fullPath(path), ...handlers)
+        else app.use(prefix ? `${prefix}/*` : '*', path, ...handlers)
+      },
+      resources(controller, nested) {
+        const name = resourceName(controller.name)
+        const path = fullPath(name)
+
+        const actions = resourceRoutes.filter(
+          ([action]) => typeof controller.prototype[action] === 'function',
+        )
+
+        if (actions.length === 0) {
+          throw new Error(`${controller.name} defines no resource actions.`)
+        }
+
+        for (const [action, suffix, ...methods] of actions) {
+          for (const method of methods) {
+            addAction(
+              method,
+              `${path}${suffix}`,
+              controller,
+              action,
+              action === 'create',
+            )
+          }
+        }
+
+        nested?.(builder(`${path}/:${parentId(name)}`))
+      },
+    }
+  }
+
+  draw(builder(''))
+  rememberPaths(actionRoutes)
 
   return app
 }

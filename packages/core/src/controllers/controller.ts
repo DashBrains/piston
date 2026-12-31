@@ -1,9 +1,13 @@
 import { type Context } from 'hono'
+import { type Before } from './before.js'
 
 type ControllerContext = Context<{ Bindings: Cloudflare.Env }>
 
 /** Answers HTTP requests. Each public method without arguments is an action. */
 export abstract class Controller {
+  declare static before?: Before
+  declare static skipBefore?: Before
+
   /** The Hono context of the current request. */
   readonly c: ControllerContext
 
@@ -18,6 +22,7 @@ export type ActionName<C extends Controller> = Exclude<
   keyof Controller
 >
 
-export type ControllerClass<C extends Controller> = new (
+export type ControllerClass<C extends Controller> = (new (
   c: ControllerContext,
-) => C
+) => C) &
+  Pick<typeof Controller, 'before' | 'skipBefore'>
