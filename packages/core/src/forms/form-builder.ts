@@ -1,6 +1,7 @@
 import { type core } from 'zod'
 import { acceptsList, emptyValue } from '../params/index.js'
 import {
+  acceptsEmptyText,
   fieldText,
   initialValue,
   inputStep,
@@ -184,7 +185,10 @@ export class FormBuilder<Subject> implements Form<Subject> {
     return {
       id: this.#id(name),
       name,
-      required: schema._zod.optin === undefined && emptyValue(schema) === '',
+      required:
+        schema._zod.optin === undefined &&
+        emptyValue(schema) === '' &&
+        !acceptsEmptyText(schema),
       ...(hasErrors && {
         'aria-invalid': 'true' as const,
         'aria-describedby': this.#errorId(name),

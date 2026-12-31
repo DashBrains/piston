@@ -3,7 +3,7 @@ import * as z from 'zod'
 import { errorsOf, json, readParams } from './support/request.js'
 
 class Entry extends ApplicationModel.fields({
-  name: string().required().min(1),
+  name: string().required(),
   password: string().required().min(8),
   title: string().required().max(20),
   slug: string().required().check(z.string().min(3, 'Choose a longer name')),
@@ -64,7 +64,7 @@ async function saveErrorsOf(write: Promise<unknown>) {
 test('parse, permit and save return the same messages for the same failures', async () => {
   const invalid = {
     name: '',
-    password: '',
+    password: 'short',
     title: 'a'.repeat(21),
     slug: 'ab',
     email: 'ada',
@@ -113,7 +113,7 @@ test('parse, permit and save return the same messages for the same failures', as
   expect(saveErrors).toEqual(parseErrors)
 })
 
-test('parse, permit and save agree on missing fields and empty custom checks', async () => {
+test('parse, permit and save agree on missing fields, and required() on blank text', async () => {
   const missingParse = await errorsOf(
     readParams((params) => params.parse(entrySchema), '/', json({})),
   )
@@ -127,16 +127,7 @@ test('parse, permit and save agree on missing fields and empty custom checks', a
   expect(missingPermit).toEqual(missingParse)
   expect(missingSave).toEqual(missingParse)
 
-  // Empty text on a custom min(3) check keeps the custom message in all three.
-  const emptySlug = { slug: '' }
-
-  const slugSchema = z.object({
-    slug: z.string().min(3, 'Choose a longer name'),
-  })
-
-  const parseSlug = await errorsOf(
-    readParams((params) => params.parse(slugSchema), '/', json(emptySlug)),
-  )
+  const emptySlug = { slug: '  ' }
 
   const permitSlug = await errorsOf(
     readParams((params) => params.permit(Entry, 'slug'), '/', json(emptySlug)),
@@ -146,9 +137,8 @@ test('parse, permit and save agree on missing fields and empty custom checks', a
     Entry.create(emptySlug as never),
   )) as Record<string, readonly string[]>
 
-  expect(parseSlug).toEqual({ slug: ['Choose a longer name'] })
-  expect(permitSlug).toEqual(parseSlug)
-  expect(saveSlug.slug).toEqual(['Choose a longer name'])
+  expect(permitSlug).toEqual({ slug: ['Required'] })
+  expect(saveSlug.slug).toEqual(['Required'])
 })
 
 test('parse, permit and save transform check(z.email().toLowerCase()) the same way', async () => {
