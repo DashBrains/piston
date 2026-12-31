@@ -80,62 +80,67 @@ async function develop(): Promise<void> {
   await dev.listen()
 }
 
-test('migrations become visible to the running Worker and a rebuild keeps its rows', async () => {
-  await expectWrote(/create_posts\.sql/)
+// Five commands run beside a dev server, which takes long on a busy machine.
+test(
+  'migrations become visible to the running Worker and a rebuild keeps its rows',
+  { timeout: 60_000 },
+  async () => {
+    await expectWrote(/create_posts\.sql/)
 
-  write(
-    `${migrationFolder}/${files()[0]?.slice(0, 14)}_seed.sql`,
-    "INSERT INTO posts (id, title, body, created_at, updated_at) VALUES (1, 'Kept', 'Draft', 1, 1);",
-  )
+    write(
+      `${migrationFolder}/${files()[0]?.slice(0, 14)}_seed.sql`,
+      "INSERT INTO posts (id, title, body, created_at, updated_at) VALUES (1, 'Kept', 'Draft', 1, 1);",
+    )
 
-  await develop()
-  expect(await request('/')).toEqual({ hasTable: false })
-  expect(await migrate()).toMatchObject({ status: 0, stderr: '' })
-  expect(await request('/')).toEqual({ hasTable: true })
+    await develop()
+    expect(await request('/')).toEqual({ hasTable: false })
+    expect(await migrate()).toMatchObject({ status: 0, stderr: '' })
+    expect(await request('/')).toEqual({ hasTable: true })
 
-  expect(await request('/?id=1')).toMatchObject({
-    title: 'Kept',
-    body: 'Draft',
-  })
+    expect(await request('/?id=1')).toMatchObject({
+      title: 'Kept',
+      body: 'Draft',
+    })
 
-  write(
-    modelPath,
-    model
-      .replace('  body:', "  category: string().default('General'),\n  body:")
-      .replace(
-        'title: string().required()',
-        "title: string().default('Untitled')",
-      ),
-  )
+    write(
+      modelPath,
+      model
+        .replace('  body:', "  category: string().default('General'),\n  body:")
+        .replace(
+          'title: string().required()',
+          "title: string().default('Untitled')",
+        ),
+    )
 
-  await expectWrote(/change_posts\.sql/)
-  const change = files().find((file) => file.endsWith('_change_posts.sql'))
+    await expectWrote(/change_posts\.sql/)
+    const change = files().find((file) => file.endsWith('_change_posts.sql'))
 
-  expect(read(`${migrationFolder}/${change}`)).toContain(
-    'PRAGMA defer_foreign_keys = true;',
-  )
+    expect(read(`${migrationFolder}/${change}`)).toContain(
+      'PRAGMA defer_foreign_keys = true;',
+    )
 
-  expect(read(`${migrationFolder}/${change}`)).not.toContain(
-    'PRAGMA foreign_keys',
-  )
+    expect(read(`${migrationFolder}/${change}`)).not.toContain(
+      'PRAGMA foreign_keys',
+    )
 
-  expect(await migrate()).toMatchObject({
-    status: 0,
-    stdout: `Applied ${change}`,
-    stderr: '',
-  })
+    expect(await migrate()).toMatchObject({
+      status: 0,
+      stdout: `Applied ${change}`,
+      stderr: '',
+    })
 
-  expect(await request('/?id=1')).toMatchObject({
-    title: 'Kept',
-    category: 'General',
-  })
+    expect(await request('/?id=1')).toMatchObject({
+      title: 'Kept',
+      category: 'General',
+    })
 
-  expect(await migrate()).toEqual({
-    status: 0,
-    stdout: 'No pending migrations.',
-    stderr: '',
-  })
-})
+    expect(await migrate()).toEqual({
+      status: 0,
+      stdout: 'No pending migrations.',
+      stderr: '',
+    })
+  },
+)
 
 test('a failing file rolls back its own statements and keeps earlier migrations', async () => {
   await expectWrote(/create_posts\.sql/)

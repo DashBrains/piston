@@ -9,11 +9,12 @@ import {
   type SQLiteIntegerBuilderInitial,
   type SQLiteTableWithColumns,
   type SQLiteTimestampBuilderInitial,
+  index,
   integer,
   sqliteTable,
 } from 'drizzle-orm/sqlite-core'
 import { type FieldSet } from '../fields/index.js'
-import { columnName } from './names.js'
+import { columnName, foreignKeyOf, tableName } from './names.js'
 
 type Id = IsPrimaryKey<NotNull<HasDefault<SQLiteIntegerBuilderInitial<''>>>>
 type Timestamp = NotNull<HasDefault<SQLiteTimestampBuilderInitial<''>>>
@@ -35,9 +36,62 @@ export type ModelTable<F extends FieldSet> = SQLiteTableWithColumns<{
 /** Fields that every model has. Piston sets them. */
 export const ownFields = ['id', 'createdAt', 'updatedAt'] as const
 
-export function buildTable(
+/** What a base class knows about the row of each of its models. */
+export interface OwnRow {
+  readonly id: number
+  readonly createdAt: Date
+  readonly updatedAt: Date
+}
+
+export function isOwnField(field: string): boolean {
+  return (ownFields as readonly string[]).includes(field)
+}
+
+interface TableSource {
+  readonly name: string
+  readonly tableName?: string
+  readonly definedFields?: FieldSet
+  readonly definedParents?: Readonly<Record<string, unknown>>
+}
+
+const tables = new WeakMap<TableSource, ModelTable<FieldSet>>()
+
+/**
+ * Builds the table of a model on first use, because the class has no name yet
+ * when `fields()` runs.
+ */
+export function tableOf(model: TableSource): ModelTable<FieldSet> {
+  const known = tables.get(model)
+
+  if (known) return known
+
+  if (model.definedFields === undefined) {
+    throw new Error(
+      `${model.name} has no fields. Extend ApplicationModel.fields({ … }) to give it some.`,
+    )
+  }
+
+  if (Object.hasOwn(model, 'definedFields')) {
+    throw new Error(
+      'A model needs a class of its own. Write "export class Post extends ApplicationModel.fields({ … }) {}".',
+    )
+  }
+
+  const table = buildTable(
+    model.tableName ?? tableName(model.name),
+    model.definedFields,
+    Object.keys(model.definedParents ?? {}).map(foreignKeyOf),
+  )
+
+  tables.set(model, table)
+
+  return table
+}
+
+function buildTable(
   name: string,
   fields: FieldSet,
+  foreignKeys: readonly string[],
 ): ModelTable<FieldSet> {
   const columns: Record<string, SQLiteColumnBuilderBase> = {
     // Without autoincrement, SQLite can give a new record a deleted one's ID.
@@ -70,5 +124,15 @@ export function buildTable(
   columns.createdAt = timestamp('created_at')
   columns.updatedAt = timestamp('updated_at').$onUpdateFn(now)
 
-  return sqliteTable(name, columns) as unknown as ModelTable<FieldSet>
+  const table = sqliteTable(name, columns, (built) =>
+    // SQLite does not index a foreign key, so it would read every child to find
+    // those of one parent. A unique field already has an index.
+    Object.entries(built)
+      .filter(
+        ([field, { isUnique }]) => foreignKeys.includes(field) && !isUnique,
+      )
+      .map(([, column]) => index(`${name}_${column.name}_index`).on(column)),
+  )
+
+  return table as unknown as ModelTable<FieldSet>
 }

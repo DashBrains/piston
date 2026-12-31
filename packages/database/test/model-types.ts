@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { expectTypeOf } from 'vitest'
 import {
   Model,
+  type Updates,
   boolean,
   datetime,
   db,
@@ -32,6 +33,17 @@ class ApplicationModel<T> extends Model {
   override async save(): Promise<void> {
     await super.save()
   }
+
+  override async update(values: Updates<this>): Promise<void> {
+    await super.update(values)
+  }
+
+  isNewerThan(other: Model): boolean {
+    // @ts-expect-error records cannot assign an ID in a base class either.
+    this.id = other.id
+
+    return this.createdAt > other.updatedAt
+  }
 }
 
 class TextModel extends ApplicationModel<string> {}
@@ -44,6 +56,13 @@ class Post extends TextModel.fields({
   published: boolean().default(() => false),
   publishedAt: datetime(),
 }) {
+  rename(title: string): Promise<void> {
+    // @ts-expect-error summary is not a field.
+    void this.update({ summary: 'Extra' })
+
+    return this.update({ title })
+  }
+
   get headline(): string {
     return this.title.toUpperCase()
   }

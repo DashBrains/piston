@@ -3,6 +3,8 @@ export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
   '@pistonjs/core': ['Controller', 'routes'],
   '@pistonjs/database': [
     'Model',
+    'RecordHasChildren',
+    'RecordInvalid',
     'RecordNotFound',
     'db',
     'string',
@@ -11,6 +13,8 @@ export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
     'float',
     'boolean',
     'datetime',
+    'belongsTo',
+    'hasMany',
   ],
 }
 

@@ -123,28 +123,22 @@ describe('field persistence', () => {
     expect(nextCode).toHaveBeenCalledTimes(2)
   })
 
-  it('rejects missing required fields and null defaults in D1', async () => {
+  it('rejects missing required fields and null defaults', async () => {
     // @ts-expect-error A JavaScript caller can omit a required field.
     const missing = Reading.create({})
 
     await expect(missing).rejects.toMatchObject({
-      cause: expect.objectContaining({
-        message: expect.stringContaining(
-          'NOT NULL constraint failed: readings.label',
-        ),
-      }),
-    } satisfies Partial<DrizzleQueryError>)
+      name: 'RecordInvalid',
+      errors: { label: ['Required'] },
+    })
 
     // @ts-expect-error A JavaScript caller can pass null for a field with a default.
     const nullDefault = Reading.create({ label: 'null default', unit: null })
 
     await expect(nullDefault).rejects.toMatchObject({
-      cause: expect.objectContaining({
-        message: expect.stringContaining(
-          'NOT NULL constraint failed: readings.unit',
-        ),
-      }),
-    } satisfies Partial<DrizzleQueryError>)
+      name: 'RecordInvalid',
+      errors: { unit: ['Required'] },
+    })
   })
 
   it('rejects unique violations on insert and update', async () => {
