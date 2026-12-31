@@ -20,6 +20,7 @@ function SiteNav({ label }: { label: string }): ReactElement {
       <Link to="/docs/$" params={{ _splat: '' }}>
         Docs
       </Link>
+      <Link to="/features">Features</Link>
       <Link to="/blog">Blog</Link>
       <Link to="/docs/$" params={{ _splat: railsSlug }}>
         Coming from Rails

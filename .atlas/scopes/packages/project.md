@@ -8,3 +8,4 @@
 - A class file imports only what it needs while it loads, such as its base class. Never make generated files and class files import each other in a circle, because Vite can stop on one when two reloads overlap.
 - Keep `keepNames` on in the bundle. Piston derives routes and tables from class names, and a bundle renames classes.
 - Test application behavior in workerd through a fixture app in `cli/test/fixtures/` or `examples/blog`. Test the production build too when a change affects generated code.
+- When a feature starts working, change its state in the `features` list of its page in `website/content/docs/design/`. The website builds its features page from those lists.
