@@ -5,7 +5,7 @@ import {
   objectsPackage,
 } from '../application-packages.js'
 import { objectTarget } from '../migrations/directory.js'
-import { type Migration, readMigrations } from '../migrations/read.js'
+import { type Migration, readObjectMigrations } from '../migrations/read.js'
 import { scheduleFile } from '../schedules/read.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
 import { type AppClasses } from './app-classes.js'
@@ -43,7 +43,7 @@ export async function writeGeneratedFiles(
 
   const objectMigrations =
     objects && database
-      ? await readObjectMigrations(root, objectClasses)
+      ? await migrationsOf(root, objectClasses)
       : new Map<string, readonly Migration[]>()
 
   const files = {
@@ -88,7 +88,7 @@ export async function writeObjectsFile(
   database: boolean,
 ): Promise<void> {
   const migrations = database
-    ? await readObjectMigrations(root, objects)
+    ? await migrationsOf(root, objects)
     : new Map<string, readonly Migration[]>()
 
   mkdirSync(`${root}/${folder}`, { recursive: true })
@@ -99,16 +99,16 @@ export async function writeObjectsFile(
   )
 }
 
-async function readObjectMigrations(
+async function migrationsOf(
   root: string,
   objects: AppClasses,
 ): Promise<Map<string, readonly Migration[]>> {
   const entries = await Promise.all(
-    [...objects.keys()].map(
-      async (name) =>
+    [...objects].map(
+      async ([name, file]) =>
         [
           name,
-          await readMigrations(root, objectTarget(name).directory),
+          await readObjectMigrations(root, objectTarget(name, file).directory),
         ] as const,
     ),
   )

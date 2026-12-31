@@ -1,8 +1,6 @@
-import { applicationPackages } from '../application-packages.js'
-import { findAppClasses } from '../autoload/app-classes.js'
 import { type StagedClass } from '../autoload/index.js'
 import { classesFile, loadedClassesFile } from '../autoload/generated-files.js'
-import { findObjectClasses } from '../autoload/objects.js'
+import { readObjectClasses } from '../autoload/objects.js'
 import { explainLoadError, runInNode } from '../run-in-node.js'
 
 type Classes = Readonly<Record<string, unknown>>
@@ -24,13 +22,7 @@ export function loadSchemas(
   return runInNode(root, { routes: false, staged }, async (server) => {
     const resolvedRoot = server.config.root
 
-    const objectNames = [
-      ...findObjectClasses(
-        resolvedRoot,
-        findAppClasses(resolvedRoot),
-        applicationPackages(resolvedRoot),
-      ).keys(),
-    ]
+    const objectNames = [...readObjectClasses(resolvedRoot).keys()]
 
     try {
       await server.ssrLoadModule(`/${classesFile}`, { fixStacktrace: true })

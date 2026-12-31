@@ -53,22 +53,26 @@ export async function writeChanges(
   requireSafeName(name, databaseTarget.directory)
 
   const { loadSchemas } = await import('../database/load-tables.js')
+  const { readObjectClasses } = await import('../autoload/objects.js')
   const { askRename } = await import('./ask-rename.js')
   const schemas = await loadSchemas(root)
-  const objectNames = Object.keys(schemas.objects).sort()
 
-  await requireKnownObjectFolders(root, objectNames)
+  const objects = [...readObjectClasses(root)]
+    .filter(([name]) => Object.hasOwn(schemas.objects, name))
+    .map(([name, file]) => ({
+      target: objectTarget(name, file),
+      tables: schemas.objects[name] ?? {},
+    }))
+
+  await requireKnownObjectFolders(
+    root,
+    objects.map(({ target }) => target.directory),
+  )
 
   const targets: {
     readonly target: MigrationTarget
     readonly tables: Readonly<Record<string, unknown>>
-  }[] = [
-    { target: databaseTarget, tables: schemas.database },
-    ...objectNames.map((className) => ({
-      target: objectTarget(className),
-      tables: schemas.objects[className] ?? {},
-    })),
-  ]
+  }[] = [{ target: databaseTarget, tables: schemas.database }, ...objects]
 
   const plans: MigrationPlan[] = []
 
@@ -149,18 +153,12 @@ async function resolveObjectTarget(
   root: string,
   object: string,
 ): Promise<MigrationTarget> {
-  const { applicationPackages } = await import('../application-packages.js')
-  const { findAppClasses } = await import('../autoload/app-classes.js')
-  const { findObjectClasses } = await import('../autoload/objects.js')
+  const { readObjectClasses } = await import('../autoload/objects.js')
   const { loadSchemas } = await import('../database/load-tables.js')
 
-  const objectClasses = findObjectClasses(
-    root,
-    findAppClasses(root),
-    applicationPackages(root),
-  )
+  const file = readObjectClasses(root).get(object)
 
-  if (!objectClasses.has(object)) {
+  if (file === undefined) {
     throw new Error(
       `${object}: No Durable Object class named ${object} exists in app/objects/.`,
     )
@@ -174,12 +172,12 @@ async function resolveObjectTarget(
     )
   }
 
-  return objectTarget(object)
+  return objectTarget(object, file)
 }
 
 async function requireKnownObjectFolders(
   root: string,
-  objectNames: readonly string[],
+  directories: readonly string[],
 ): Promise<void> {
   let entries
 
@@ -194,9 +192,7 @@ async function requireKnownObjectFolders(
   }
 
   const expected = new Set(
-    objectNames.map((name) =>
-      path.posix.basename(objectTarget(name).directory),
-    ),
+    directories.map((directory) => path.posix.basename(directory)),
   )
 
   const folder = entries

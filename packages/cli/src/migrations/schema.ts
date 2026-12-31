@@ -28,7 +28,7 @@ export async function schemaChanges(
 ): Promise<SchemaChanges> {
   const previous = await readSnapshot(root, target.schemaFile)
   const snapshot = await snapshotOf(tables, target.schemaFile)
-  const renamed = await applyRenames(previous, snapshot, ask, target.schemaFile)
+  const renamed = await applyRenames(previous, snapshot, ask, target)
   const changes = await migrationSql(renamed, snapshot)
 
   if (changes.sql.length > 0) await rehearse(root, previous, changes, target)

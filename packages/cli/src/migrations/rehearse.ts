@@ -5,7 +5,7 @@ import {
 import { applyMigrations } from './apply.js'
 import { type MigrationTarget, databaseTarget } from './directory.js'
 import { requireNoHandEdits } from './hand-edits.js'
-import { readMigrations } from './read.js'
+import { readMigrations, readObjectMigrations } from './read.js'
 import { type Snapshot } from './snapshot.js'
 import { type Replaced, createTable } from './table-sql.js'
 
@@ -27,7 +27,7 @@ export async function rehearse(
   const [database, generated] = databases
 
   try {
-    await applyOldMigrations(root, database, target.directory)
+    await applyOldMigrations(root, database, target)
     await requireSafeReferences(database, changes)
 
     if (changes.replaced.length > 0) {
@@ -101,9 +101,12 @@ async function runBatch(
 async function applyOldMigrations(
   root: string,
   database: LocalDatabase,
-  directory: string,
+  { directory, object }: MigrationTarget,
 ): Promise<void> {
-  const migrations = await readMigrations(root, directory)
+  const migrations =
+    object === undefined
+      ? await readMigrations(root, directory)
+      : await readObjectMigrations(root, directory)
 
   try {
     await applyMigrations(database, migrations, undefined, directory)

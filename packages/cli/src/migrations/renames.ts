@@ -1,14 +1,11 @@
-import {
-  type ForeignKey,
-  type Snapshot,
-  type Table,
-  own,
-  schemaFile,
-} from './snapshot.js'
+import { type MigrationTarget } from './directory.js'
+import { type ForeignKey, type Snapshot, type Table, own } from './snapshot.js'
 
 export interface RenameQuestion {
   /** What to name in an error, such as a table or the schema file. */
   readonly subject: string
+  /** The Durable Object class that holds the table, if it is not in D1. */
+  readonly object?: string | undefined
   readonly kind: 'table' | 'column'
   readonly removed: string
   readonly added: readonly string[]
@@ -32,14 +29,14 @@ export async function applyRenames(
   previous: Snapshot,
   current: Snapshot,
   ask: AskRename,
-  file: string = schemaFile,
+  { schemaFile, object }: MigrationTarget,
 ): Promise<Renamed> {
   let snapshot = previous
   const sql: string[] = []
   const oldNames = new Map<string, string>()
 
   const tables = await findRenames(previous.tables, current.tables, (names) =>
-    ask({ subject: file, kind: 'table', ...names }),
+    ask({ subject: schemaFile, object, kind: 'table', ...names }),
   )
 
   for (const [from, to] of tables) {
@@ -54,7 +51,7 @@ export async function applyRenames(
     if (before === undefined) continue
 
     const renames = await findRenames(before.columns, columns, (names) =>
-      ask({ subject: name, kind: 'column', ...names }),
+      ask({ subject: name, object, kind: 'column', ...names }),
     )
 
     for (const [from, to] of renames) {

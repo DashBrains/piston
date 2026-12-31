@@ -33,13 +33,13 @@ export class Store extends ApplicationObject {
 }
 ```
 
-A model listed in `static models` has no table in D1. Calling it outside a method of an object class that lists it throws an error naming the classes that hold it. Two object classes can list the same model, and each object keeps its own rows. A subclass inherits `static models` like any static field.
+A model listed in `static models` has no table in D1. The methods, field initializers and constructor of that object can use the model, and so can a test through `runInObject`. Calling the model anywhere else throws an error naming the classes that hold it. Two object classes can list the same model, and each object keeps its own rows. A subclass inherits `static models` like any static field.
 
 `belongsTo()` inside an object requires its parent model in the same `static models`. A D1 model cannot belong to a model stored in objects, and an object model cannot belong to a D1 model. `piston generate migration` refuses both and names the two models.
 
 ### Generating object migrations
 
-`piston generate migration` plans D1 migrations first and then each object class with `static models`. For `Store`, it writes `<time>_<name>.sql` and `schema.json` in `db/objects/store/`. Commit both files. If any target fails, Piston writes nothing.
+`piston generate migration` plans D1 migrations first and then each object class with `static models`. For `Store`, it writes `<time>_<name>.sql` and `schema.json` in `db/objects/store/`, a folder named after `app/objects/store.ts`. Commit both files. If any target fails, Piston leaves every SQL file and snapshot as it was.
 
 Model generators (`piston generate model`, `piston generate resource`, `piston generate scaffold`) still plan D1 migrations because a new model is not in any `static models` yet. To create a new model for an object, generate it with `--no-migration`, add it to `static models`, then run `piston generate migration`.
 
@@ -54,7 +54,9 @@ To write a blank migration by hand for an object, pass `--empty` and `--object`:
 piston generate migration backfill_prices --empty --object Store
 ```
 
-`--object` works only with `--empty`. Moving an existing model from D1 into `static models` generates a D1 migration that drops its table with its data and an object migration that creates it.
+`--object` works only with `--empty`. Objects skip a file that holds no SQL statement and run it once it has one. Piston refuses a file that contains `BEGIN TRANSACTION`, because it runs each migration in a transaction.
+
+Moving an existing model from D1 into `static models` generates a D1 migration that drops its table with its data and an object migration that creates it.
 
 If you rename an object class that has tables, rename its folder under `db/objects/` to match. If you delete the class or remove its `static models`, delete its folder under `db/objects/`. Otherwise `piston generate migration` stops so it does not write a new create migration against existing tables.
 
@@ -64,7 +66,7 @@ Each object has its own database, so no single command migrates them all at once
 
 Each migration runs in one `transactionSync` together with its record under `~piston:migrations` in the object's synchronous KV storage. Because existing objects wake at different times and hold different data, every migration must be able to run on every existing object.
 
-If a migration fails, the object stays at its last good version and throws `MigrationFailed`. Every call to that object stops with `MigrationFailed` until a deploy fixes the SQL, and HTTP requests answer 500 without details. Cloudflare resets an object that [blocks for 30 seconds](https://developers.cloudflare.com/durable-objects/api/state/#blockconcurrencywhile), so split a long data change into several migrations.
+If a migration fails, the object stays at its last good version and throws `MigrationFailed`. Every call to that object stops with `MigrationFailed` until a deploy fixes the SQL, and HTTP requests in production answer 500 without details. The development error page names the file and shows SQLite's error.
 
 Calling `this.ctx.storage.deleteAll()` also removes the object's tables and its migration record. The object creates its tables again when it next wakes.
 

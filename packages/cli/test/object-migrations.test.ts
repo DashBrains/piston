@@ -389,7 +389,7 @@ test('renaming a column or table inside an object refuses without a terminal and
     status: 1,
     stdout: '',
     stderr:
-      'products: Run piston generate migration in a terminal to confirm whether a name changed.',
+      'products: Run piston generate migration in a terminal to confirm whether a name changed in Store.',
   })
 
   expect(sqlFiles('db/objects/store')).toHaveLength(1)
@@ -398,7 +398,10 @@ test('renaming a column or table inside an object refuses without a terminal and
   expect(renamedColumn.stderr).toBe('')
   expect(renamedColumn.status).toBe(0)
   expect(renamedColumn.prompts).toBe(1)
-  expect(renamedColumn.stdout).toContain('column products.price')
+
+  expect(renamedColumn.stdout).toContain(
+    'The models in Store no longer have the column products.price.',
+  )
 
   expect(renamedColumn.stdout).toMatch(
     /Wrote db\/objects\/store\/\d{14}_change_products\.sql/,
@@ -423,7 +426,7 @@ test('renaming a column or table inside an object refuses without a terminal and
     status: 1,
     stdout: '',
     stderr:
-      'db/objects/store/schema.json: Run piston generate migration in a terminal to confirm whether a name changed.',
+      'db/objects/store/schema.json: Run piston generate migration in a terminal to confirm whether a name changed in Store.',
   })
 
   const renamedTable = await generateWithTerminal(['1\n'])
@@ -443,6 +446,66 @@ test('renaming a column or table inside an object refuses without a terminal and
     stdout: 'No schema changes.',
     stderr: '',
   })
+})
+
+test('classes whose names have the same snake case form keep separate folders', async () => {
+  for (const [file, name] of [
+    ['a_b_c', 'ABC'],
+    ['abc', 'Abc'],
+  ]) {
+    write(
+      `app/objects/${file}.ts`,
+      `export class ${name} extends ApplicationObject {\n  static models = [Category]\n}\n`,
+    )
+  }
+
+  const generated = await generate()
+  expect(generated.status, generated.stderr).toBe(0)
+
+  for (const file of ['a_b_c', 'abc']) {
+    expect(sqlFiles(`db/objects/${file}`)).toEqual([
+      expect.stringMatching(/_create_categories\.sql$/),
+    ])
+  }
+
+  expect(await generate()).toMatchObject({ stdout: 'No schema changes.' })
+  const note = await generate('note', '--empty', '--object', 'ABC')
+  expect(note.stdout).toMatch(/^Wrote db\/objects\/a_b_c\/\d{14}_note\.sql$/)
+})
+
+test('leaves object migrations without a statement out of the Worker', async () => {
+  write('db/objects/store/20270101000000_blank.sql', '')
+
+  write(
+    'db/objects/store/20270101000001_notes.sql',
+    '-- Backfill; later.\n/* It is not\nready. */\n;\n',
+  )
+
+  write(
+    'db/objects/store/20270101000002_filled.sql',
+    "-- Fill; now.\nUPDATE products SET name = '-- none';\n-- Done.\n",
+  )
+
+  expect((await runPiston(root, ['types'])).status).toBe(0)
+  const objects = read('.piston/objects.ts')
+  expect(objects).not.toContain('_blank.sql')
+  expect(objects).not.toContain('_notes.sql')
+  expect(objects).toContain('_filled.sql')
+  expect(objects).toContain("UPDATE products SET name = '-- none'")
+})
+
+test('refuses an object migration that starts its own transaction', async () => {
+  write(
+    'db/objects/store/20270101000000_change.sql',
+    "BEGIN TRANSACTION;\nUPDATE products SET name = 'a';\nCOMMIT;\n",
+  )
+
+  const result = await runPiston(root, ['types'])
+  expect(result.status).toBe(1)
+
+  expect(result.stderr).toContain(
+    'db/objects/store/20270101000000_change.sql: Remove the text BEGIN TRANSACTION.',
+  )
 })
 
 test('piston types and vite build write the same .piston/objects.ts, and apps without @pistonjs/database omit objectTables', async () => {

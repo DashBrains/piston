@@ -1,4 +1,4 @@
-import { snakeCase } from '@pistonjs/core/names'
+import path from 'node:path'
 
 export const migrationsDirectory = 'db/migrate'
 export const objectsMigrationsDirectory = 'db/objects'
@@ -17,8 +17,12 @@ export const databaseTarget: MigrationTarget = {
   schemaFile,
 }
 
-export function objectTarget(className: string): MigrationTarget {
-  const directory = `${objectsMigrationsDirectory}/${snakeCase(className)}`
+/**
+ * The folder has the name of the class's file. Two class names can become the
+ * same snake case name, such as `ABC` in `a_b_c.ts` and `Abc` in `abc.ts`.
+ */
+export function objectTarget(className: string, file: string): MigrationTarget {
+  const directory = `${objectsMigrationsDirectory}/${path.posix.basename(file, '.ts')}`
 
   return {
     directory,

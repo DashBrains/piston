@@ -100,7 +100,7 @@ Use [Queries and scopes](/docs/design/models/queries) for `where`, `order`, `lim
 
 For a query that these methods do not cover, drop down to Drizzle with `db()` and `Post.table`. `db()` returns the Drizzle D1 client without `transaction()`, because D1 rejects `BEGIN`. Use `db().batch()` to commit several writes together (see [Transactions](/docs/design/models/transactions)).
 
-A model listed in a Durable Object's `static models` has no table in D1 and uses that object's SQLite storage inside its methods, with the same queries, associations and errors. Calling it outside an object class that lists it throws an error. `db()` still refers to D1, and `this.ctx.storage.sql` runs raw SQL inside an object. See [Object migrations](/docs/design/durable-objects/migrations).
+A model listed in a Durable Object's `static models` has no table in D1 and uses that object's SQLite storage inside its methods, with the same queries, associations and errors. Calling it outside an object class that lists it throws an error. `db()` always refers to D1, also inside an object, and `this.ctx.storage.sql` runs raw SQL inside an object. See [Object migrations](/docs/design/durable-objects/migrations).
 
 When D1 rejects a query that a model runs, the error holds only D1's own message. An error from your own `db()` query comes from Drizzle and lists every value of the query, so do not log it when a value is a secret.
 

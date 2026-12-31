@@ -488,6 +488,20 @@ test(
       'db/objects/store/20990101000000_add_sku.sql',
     )
 
+    const restartsBeforeBlank = dev.stdout().split('server restarted.').length
+    writeFileSync(addedFile, '-- The SQL comes later.\n')
+
+    await vi.waitFor(
+      () =>
+        expect(dev.stdout().split('server restarted.').length).toBeGreaterThan(
+          restartsBeforeBlank,
+        ),
+      { timeout: 20_000, interval: 150 },
+    )
+
+    // The object wakes without recording the file, so its SQL still runs below.
+    expect(await columns()).not.toContain('sku')
+
     const restartsBeforeAdd = dev.stdout().split('server restarted.').length
 
     writeFileSync(addedFile, 'ALTER TABLE `products` ADD `sku` text;\n')
