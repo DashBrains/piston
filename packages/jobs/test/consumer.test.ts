@@ -1,3 +1,4 @@
+import { inspect } from 'node:util'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as z from 'zod'
 import { Job } from '../src/index.js'
@@ -106,7 +107,7 @@ test('drops a missing record and caps the computed retry delay', async () => {
   const failed = failedQueue()
 
   class LongJob extends RunJob {
-    static override retries = 100
+    static override retries = 99
   }
   late.body.job = 'LongJob'
 
@@ -204,4 +205,37 @@ test('retries a message when the failed queue send rejects', async () => {
   expect(item.ack).not.toHaveBeenCalled()
   expect(item.retry).toHaveBeenCalledOnce()
   expect(log).toHaveBeenCalledOnce()
+})
+
+test('keeps a record when the arguments leave no room for the failure', async () => {
+  const item = message('MissingJob', { secret: 'x'.repeat(127_800) })
+  const failed = failedQueue()
+
+  await consume(batch(item), { FAILED_JOBS: failed })
+
+  expect(failed.send.mock.calls[0]?.[0]).toMatchObject({
+    job: 'MissingJob',
+    args: null,
+    error: { message: expect.stringContaining('128 KB') },
+  })
+
+  expect(item.ack).toHaveBeenCalledOnce()
+  expect(item.retry).not.toHaveBeenCalled()
+})
+
+test('never logs the arguments', async () => {
+  perform.mockRejectedValue(new Error('job failed'))
+
+  await consume(
+    batch(
+      message('RunJob', { value: 'private-value' }),
+      message('RunJob', { value: 'private-value' }, 9),
+      message('RunJob', { value: ['private-value'] }),
+      message('MissingJob', { value: 'private-value' }),
+    ),
+    { FAILED_JOBS: failedQueue() },
+  )
+
+  expect(log).toHaveBeenCalledTimes(4)
+  expect(inspect(log.mock.calls)).not.toContain('private-value')
 })

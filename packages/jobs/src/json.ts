@@ -1,18 +1,28 @@
 export type Json =
   null | boolean | number | string | Json[] | { [key: string]: Json }
 
-export type JsonInput<T> = T extends undefined
-  ? never
-  : unknown extends T
-    ? Json
-    : T extends Json
-      ? T
-      : T extends (...args: never[]) => unknown
-        ? never
+type NotJson =
+  | undefined
+  | bigint
+  | symbol
+  | ((...args: never[]) => unknown)
+  | Date
+  | ReadonlyMap<unknown, unknown>
+  | ReadonlySet<unknown>
+
+export type JsonInput<T> = unknown extends T
+  ? Json
+  : T extends Json
+    ? T
+    : T extends NotJson
+      ? never
+      : T extends readonly unknown[]
+        ? { [K in keyof T]: JsonInput<T[K]> }
         : T extends object
           ? {
-              [K in keyof T]:
-                JsonInput<Exclude<T[K], undefined>> | Extract<T[K], undefined>
+              [K in keyof T]: undefined extends T[K]
+                ? JsonInput<Exclude<T[K], undefined>> | undefined
+                : JsonInput<T[K]>
             }
           : never
 

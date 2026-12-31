@@ -21,15 +21,21 @@ interface JobInstance {
   perform(): unknown
 }
 
-export interface JobClass {
+interface JobStatics {
   readonly name: string
   readonly prototype: JobInstance
   readonly '~schema'?: ZodObject
   readonly retries: number
+}
+
+export interface JobClass extends JobStatics {
   new (args: never): JobInstance
 }
 
-type WithArgs<Base extends JobClass, Schema extends ZodObject> = Omit<
+/** An application's base class may be abstract. */
+type JobBase = JobStatics & (abstract new (args: never) => JobInstance)
+
+type WithArgs<Base extends JobBase, Schema extends ZodObject> = Omit<
   Base,
   'prototype' | 'args' | '~schema'
 > & {
@@ -59,11 +65,11 @@ export class Job {
     throw new Error(`${this.constructor.name} must implement perform().`)
   }
 
-  static args<Base extends JobClass, Schema extends ZodObject>(
+  static args<Base extends JobBase, Schema extends ZodObject>(
     this: Base,
     schema: Schema,
   ): WithArgs<Base, Schema>
-  static args<Base extends JobClass, Shape extends ZodRawShape>(
+  static args<Base extends JobBase, Shape extends ZodRawShape>(
     this: Base,
     shape: Shape,
   ): WithArgs<Base, ZodObject<Shape>>
@@ -156,7 +162,7 @@ export function retryLimit(job: JobClass): number {
 
   if (!Number.isInteger(retries) || retries < 0 || retries > maxRetries) {
     throw new RangeError(
-      `${job.name}.retries must be a whole number from 0 to the Cloudflare Queues limit of ${maxRetries}.`,
+      `${job.name}.retries must be a whole number from 0 to ${maxRetries}, because Cloudflare Queues allows 100 and Piston keeps the last one to record the failure.`,
     )
   }
 

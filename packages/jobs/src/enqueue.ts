@@ -37,7 +37,7 @@ export function jobsQueue(): Queue<JobMessage> {
 
   if (JOBS === undefined) {
     throw new Error(
-      'This Worker has no queue binding named JOBS. Add piston() to vite.config.ts or pistonTest() to vitest.config.ts.',
+      'There is no queue binding named JOBS here. In db/seeds.ts, run the job with now(). In a Worker, add piston() to vite.config.ts or pistonTest() to vitest.config.ts.',
     )
   }
 

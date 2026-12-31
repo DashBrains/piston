@@ -80,15 +80,21 @@ export function assertNotEnqueued<J extends JobType>(
 function assertQueued(job: string, args: unknown, expected: boolean): void {
   const { messages } = recorder()
 
+  // The queue carries JSON, which leaves out undefined properties.
+  const encoded = JSON.stringify(args)
+
+  const queuedArgs: unknown =
+    encoded === undefined ? undefined : JSON.parse(encoded)
+
   const found = messages.some(
     (message) =>
       message.job === job &&
-      (args === undefined || isDeepStrictEqual(message.args, args)),
+      (args === undefined || isDeepStrictEqual(message.args, queuedArgs)),
   )
 
   if (found === expected) return
 
-  const wanted = args === undefined ? job : `${job} ${JSON.stringify(args)}`
+  const wanted = args === undefined ? job : `${job} ${encoded}`
 
   const actual = messages.map(
     (message) => `${message.job} ${JSON.stringify(message.args)}`,

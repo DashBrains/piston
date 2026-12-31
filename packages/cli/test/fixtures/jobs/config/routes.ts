@@ -6,6 +6,14 @@ export default routes((r) => {
 
     const id = Number(c.req.param('id'))
 
+    if (c.req.query('background')) {
+      c.executionCtx.waitUntil(
+        scheduler.wait(20).then(() => WriteJob.later({ id })),
+      )
+
+      return c.body(null, 202)
+    }
+
     if (c.req.query('retry')) await WriteJob.later({ id, fail: 'once' })
     else await WriteJob.later({ id, follow: true })
 

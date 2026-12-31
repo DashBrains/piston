@@ -20,12 +20,30 @@ class NestedJob extends Job.args({
   nested: z.object({ date: z.date() }).array(),
 }) {}
 
+abstract class BaseJob extends Job {
+  abstract override perform(): Promise<void>
+}
+
+class ListJob extends BaseJob.args({
+  names: z.array(z.string().optional()),
+  extra: z.unknown(),
+  when: z.union([z.string(), z.date()]).optional(),
+}) {
+  override async perform(): Promise<void> {}
+}
+
 async function jobTypes(): Promise<void> {
   await CleanJob.later()
   await CleanJob.laterIn('1 second')
   await CleanJob.laterAll([undefined, undefined])
   await DateJob.now({ value: new Date() })
   await ParseJob.later({ value: '1' })
+
+  await ListJob.later({ names: ['a'], extra: undefined, when: undefined })
+  // @ts-expect-error JSON turns undefined in an array into null.
+  await ListJob.later({ names: [undefined], extra: 1 })
+  // @ts-expect-error Only the string half of the union can be queued.
+  await ListJob.later({ names: [], extra: 1, when: new Date() })
 
   // @ts-expect-error Dates can run locally but cannot go over the queue.
   await DateJob.later({ value: new Date() })

@@ -1,5 +1,5 @@
 import * as jobs from '@pistonjs/jobs'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { namesByPackage } from '../../../../src/autoload/piston-names.js'
 
 test('every public job value is autoloaded', () => {
@@ -64,4 +64,38 @@ test('drops RecordNotFound and preserves another job’s error stack', async () 
 test('stops when jobs keep enqueueing themselves', async () => {
   await LoopJob.later()
   await expect(runJobs()).rejects.toThrow('runJobs() reached 1000 jobs')
+})
+
+test('an optional argument that is undefined matches its absence', async () => {
+  await WriteJob.later({ id: 5, follow: undefined })
+
+  assertEnqueued(WriteJob, { id: 5, follow: undefined })
+  assertEnqueued(WriteJob, { id: 5 })
+  expect(() => assertNotEnqueued(WriteJob, { id: 5 })).toThrow()
+})
+
+test('waiting jobs still run after one fails', async () => {
+  await WriteJob.laterAll([{ id: 1, fail: 'always' }, { id: 2 }])
+
+  await expect(runJobs()).rejects.toThrow('The write failed.')
+  await request.post('/jobs/9')
+  await runJobs()
+
+  await expect((await request.get('/jobs')).json()).resolves.toEqual([
+    { job_id: 2, completed: 1 },
+    { job_id: 9, completed: 1 },
+    { job_id: 19, completed: 1 },
+  ])
+})
+
+test('a request can enqueue in waitUntil', async () => {
+  await request.post('/jobs/3?background=1')
+  await vi.waitFor(() => assertEnqueued(WriteJob, { id: 3 }))
+
+  // The next test checks that this one does not reach it.
+  await request.post('/jobs/4?background=1')
+})
+
+test('a job from the last test does not reach this one', () => {
+  assertNotEnqueued(WriteJob)
 })

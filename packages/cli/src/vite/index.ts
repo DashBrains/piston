@@ -48,6 +48,14 @@ export function piston(): PluginOption[] {
         }
 
         if (jobs) {
+          for (const name of ['JOBS', 'FAILED_JOBS']) {
+            if (worker.env !== undefined && name in worker.env) {
+              throw new Error(
+                `Piston sets the ${name} binding. Use another name in cloudflare.config.ts.`,
+              )
+            }
+          }
+
           const queue = `${worker.name}-jobs`
           const failedQueue = `${queue}-failed`
 

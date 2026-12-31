@@ -134,3 +134,18 @@ test.each([false, true])(
     await expectRetriedJob()
   },
 )
+
+test('refuses a binding that Piston sets itself', async () => {
+  writeFileSync(
+    path.join(root, 'cloudflare.config.ts'),
+    `export default { worker: {
+      name: 'own',
+      compatibilityDate: '2026-12-16',
+      env: { JOBS: { type: 'queue', name: 'mine' } },
+    } }`,
+  )
+
+  await expect(createServer(settings())).rejects.toThrow(
+    'Piston sets the JOBS binding',
+  )
+})

@@ -25,7 +25,8 @@ export const maxMessageBytes = 128_000
 export const maxBatchBytes = 256_000
 export const maxBatchCount = 100
 export const maxDelaySeconds = 24 * 60 * 60
-export const maxRetries = 100
+// Queues allows 100 retries. The last one records a job that never finished.
+export const maxRetries = 99
 
 const encoder = new TextEncoder()
 
@@ -66,13 +67,19 @@ export function failedJobMessage(
     failure[field] = value.slice(0, low)
   }
 
-  if (messageBytes(message) > maxMessageBytes) {
-    throw new Error(
-      'The failed job exceeds the Cloudflare Queues 128 KB message limit.',
-    )
-  }
+  if (messageBytes(message) <= maxMessageBytes) return message
 
-  return message
+  // Piston never sends arguments this large, but other producers can.
+  return {
+    ...message,
+    args: null,
+    error: {
+      name: 'Error',
+      message:
+        'The job failed and its arguments exceed the Cloudflare Queues 128 KB message limit.',
+      stack: '',
+    },
+  }
 }
 
 /** Reserves enough room to send a failure even when the arguments are large. */
