@@ -3,7 +3,7 @@ import {
   assertInvalid,
   assertRedirect,
   request,
-} from '@pistonjs/cli/testing'
+} from '../../../../dist/testing/index.js'
 
 test('a browser GET sends query fields and uses the requested host', async () => {
   const response = await request.get(

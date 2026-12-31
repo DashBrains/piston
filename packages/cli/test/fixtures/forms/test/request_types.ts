@@ -1,4 +1,4 @@
-import { request } from '@pistonjs/cli/testing'
+import { request } from '../../../../dist/testing/index.js'
 
 async function sendRequests(): Promise<void> {
   const response: Response = await request.get('/posts', {
