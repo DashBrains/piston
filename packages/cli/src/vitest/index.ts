@@ -11,6 +11,7 @@ import {
   objectsPackage,
 } from '../application-packages.js'
 import { type AppClasses, findAppClasses } from '../autoload/app-classes.js'
+import { writeObjectsFile } from '../autoload/generated-files.js'
 import { autoload, workerEntry } from '../autoload/index.js'
 import {
   findObjectClasses,
@@ -18,7 +19,10 @@ import {
   objectsDirectory,
 } from '../autoload/objects.js'
 import { databaseBinding } from '../database/binding.js'
-import { migrationsDirectory } from '../migrations/directory.js'
+import {
+  migrationsDirectory,
+  objectsMigrationsDirectory,
+} from '../migrations/directory.js'
 import { scheduleFile } from '../schedules/read.js'
 import { restartOnChange } from '../vite/restart.js'
 import { workerSettings } from '../worker-settings.js'
@@ -85,6 +89,7 @@ export function pistonTest(): PluginOption[] {
       },
       configureServer(server) {
         const migrations = path.posix.join(root, migrationsDirectory)
+        const objectMigrations = `${path.posix.join(root, objectsMigrationsDirectory)}/`
         let pending = Promise.resolve()
 
         // workerd learns the names of the Durable Objects when it starts.
@@ -111,15 +116,29 @@ export function pistonTest(): PluginOption[] {
             path.posix.dirname(changed) === migrations &&
             changed.endsWith('.sql')
 
+          const isObjectMigration =
+            database &&
+            objects &&
+            changed.startsWith(objectMigrations) &&
+            changed.endsWith('.sql')
+
           const isSchedule =
             jobs &&
             event !== 'change' &&
             changed === path.posix.join(root, scheduleFile)
 
-          if (!isMigration && !isSchedule) return
+          if (!isMigration && !isObjectMigration && !isSchedule) return
 
           pending = pending
-            .then(() => writeStorageSetup(root, { database, jobs, objects }))
+            .then(async () => {
+              if (isObjectMigration) {
+                await writeObjectsFile(root, objectClasses, database)
+              }
+
+              if (isMigration || isSchedule) {
+                await writeStorageSetup(root, { database, jobs, objects })
+              }
+            })
             .catch((error: unknown) => {
               server.config.logger.error(String(error))
             })

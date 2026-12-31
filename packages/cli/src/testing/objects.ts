@@ -28,13 +28,14 @@ type InObject<C extends ObjectType> = C['prototype'] & {
 export interface ObjectRunner {
   readonly runInDurableObject: <Result>(
     stub: unknown,
-    callback: (instance: object) => Result | Promise<Result>,
+    callback: (instance: object) => Result | PromiseLike<Result>,
   ) => Promise<Result>
   readonly durableObjectStub: (object: ObjectType, name?: string) => unknown
-  readonly objectInstance: <T extends object>(
+  readonly runWithObjectInstance: <T extends object, Result>(
     object: ObjectType<T>,
     entrypoint: object,
-  ) => T
+    callback: (instance: T) => Result | PromiseLike<Result>,
+  ) => Promise<Result>
 }
 
 let runner: ObjectRunner | undefined
@@ -47,20 +48,20 @@ export function setObjectRunner(next: ObjectRunner): void {
 /** Runs a test callback inside the shared Durable Object for `object`. */
 export function runInObject<C extends ObjectType, Result>(
   object: C,
-  callback: (instance: InObject<C>) => Result | Promise<Result>,
+  callback: (instance: InObject<C>) => Result | PromiseLike<Result>,
 ): Promise<Result>
 /** Runs a test callback inside the named Durable Object for `object`. */
 export function runInObject<C extends ObjectType, Result>(
   object: C,
   name: string,
-  callback: (instance: InObject<C>) => Result | Promise<Result>,
+  callback: (instance: InObject<C>) => Result | PromiseLike<Result>,
 ): Promise<Result>
 
 export async function runInObject<C extends ObjectType, Result>(
   object: C,
   nameOrCallback:
-    string | ((instance: InObject<C>) => Result | Promise<Result>),
-  maybeCallback?: (instance: InObject<C>) => Result | Promise<Result>,
+    string | ((instance: InObject<C>) => Result | PromiseLike<Result>),
+  maybeCallback?: (instance: InObject<C>) => Result | PromiseLike<Result>,
 ): Promise<Result> {
   if (runner === undefined) {
     throw new Error(
@@ -81,6 +82,8 @@ export async function runInObject<C extends ObjectType, Result>(
   const stub = active.durableObjectStub(object, name)
 
   return active.runInDurableObject(stub, (entrypoint) =>
-    callback(active.objectInstance(object, entrypoint) as InObject<C>),
+    active.runWithObjectInstance(object, entrypoint, (instance) =>
+      callback(instance as InObject<C>),
+    ),
   )
 }

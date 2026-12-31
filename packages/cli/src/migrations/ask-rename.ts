@@ -4,13 +4,16 @@ import { type RenameQuestion } from './renames.js'
 /** Asks in the terminal whether a removed table or column has a new name. */
 export async function askRename({
   subject,
+  object,
   kind,
   removed,
   added,
 }: RenameQuestion): Promise<string | undefined> {
+  const place = object === undefined ? '' : ` in ${object}`
+
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error(
-      `${subject}: Run piston generate migration in a terminal to confirm whether a name changed.`,
+      `${subject}: Run piston generate migration in a terminal to confirm whether a name changed${place}.`,
     )
   }
 
@@ -24,7 +27,7 @@ export async function askRename({
 
   process.stdout.write(
     [
-      `The models no longer have the ${kind} ${name}. What happened to it?`,
+      `The models${place} no longer have the ${kind} ${name}. What happened to it?`,
       ...choices.map((choice, index) => `  ${index + 1}. ${choice}`),
       '',
     ].join('\n'),

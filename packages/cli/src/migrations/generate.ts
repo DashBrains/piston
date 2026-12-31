@@ -1,12 +1,19 @@
+import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { type StagedClass } from '../autoload/index.js'
 import { type FileWrite, readTarget, writeFiles } from '../file-writes.js'
-import { migrationsDirectory } from './directory.js'
+import {
+  type MigrationTarget,
+  databaseTarget,
+  objectTarget,
+} from './directory.js'
+import { type AskRename } from './renames.js'
 
 interface Options {
   readonly name: string | undefined
   readonly empty: boolean
+  readonly object?: string | undefined
 }
 
 interface MigrationPlan {
@@ -15,73 +22,157 @@ interface MigrationPlan {
   readonly deleted: readonly string[]
 }
 
-/** Writes a migration, blank or with the SQL for what changed in the models. */
+/** Writes migrations, blank or with the SQL for what changed in the models. */
 export async function writeChanges(
   root: string,
-  { name, empty }: Options,
+  { name, empty, object }: Options,
 ): Promise<void> {
-  requireSafeName(name)
+  if (object !== undefined && !empty) {
+    throw new Error('--object works only with --empty.')
+  }
 
   if (empty) {
+    const target =
+      object === undefined
+        ? databaseTarget
+        : await resolveObjectTarget(root, object)
+
+    requireSafeName(name, target.directory)
+
     if (name === undefined) {
-      throw new Error('db/migrate: Give the empty migration a name.')
+      throw new Error(`${target.directory}: Give the empty migration a name.`)
     }
 
-    const file = await migrationFile(root, name, '')
+    const file = await migrationFile(root, target.directory, name, '')
     await writeFiles(root, [file])
     process.stdout.write(`Wrote ${file.path}\n`)
 
     return
   }
 
-  const plan = await planMigration(root, { name })
+  requireSafeName(name, databaseTarget.directory)
 
-  if (plan === undefined) {
+  const { loadSchemas } = await import('../database/load-tables.js')
+  const { readObjectClasses } = await import('../autoload/objects.js')
+  const { askRename } = await import('./ask-rename.js')
+  const schemas = await loadSchemas(root)
+
+  const objects = [...readObjectClasses(root)]
+    .map(([name, file]) => ({
+      target: objectTarget(name, file),
+      tables: schemas.objects[name] ?? {},
+    }))
+    // Without its last model, a class still has tables to remove.
+    .filter(
+      ({ target }) =>
+        Object.hasOwn(schemas.objects, target.object) ||
+        existsSync(path.join(root, target.schemaFile)),
+    )
+
+  const targets: {
+    readonly target: MigrationTarget
+    readonly tables: Readonly<Record<string, unknown>>
+  }[] = [{ target: databaseTarget, tables: schemas.database }, ...objects]
+
+  const plans: MigrationPlan[] = []
+
+  for (const { target, tables } of targets) {
+    const plan = await planTarget(root, target, tables, name, askRename)
+
+    if (plan !== undefined) plans.push(plan)
+  }
+
+  if (plans.length === 0) {
     process.stdout.write('No schema changes.\n')
 
     return
   }
 
-  await writeFiles(root, [plan.migration, plan.schema])
-  process.stdout.write(`Wrote ${plan.migration.path}\n`)
+  await writeFiles(
+    root,
+    plans.flatMap((plan) => [plan.migration, plan.schema]),
+  )
 
-  for (const part of plan.deleted) {
-    process.stdout.write(`It deletes the ${part} with its data.\n`)
+  for (const plan of plans) {
+    process.stdout.write(`Wrote ${plan.migration.path}\n`)
+
+    for (const part of plan.deleted) {
+      process.stdout.write(`It deletes the ${part} with its data.\n`)
+    }
   }
 }
 
-/** Rehearses the schema changes and returns the files without writing them. */
+/** Rehearses D1 schema changes for a model generator without writing files. */
 export async function planMigration(
   root: string,
   { name, staged }: { name?: string | undefined; staged?: StagedClass },
 ): Promise<MigrationPlan | undefined> {
-  const { loadTables } = await import('../database/load-tables.js')
-  const { schemaChanges } = await import('./schema.js')
-  const { schemaFile } = await import('./snapshot.js')
+  const { loadSchemas } = await import('../database/load-tables.js')
   const { askRename } = await import('./ask-rename.js')
-  const previous = await readTarget(root, schemaFile)
+  const { database } = await loadSchemas(root, staged)
 
-  const changes = await schemaChanges(
+  return planTarget(
     root,
-    await loadTables(root, staged),
+    databaseTarget,
+    database,
+    name,
     staged === undefined ? askRename : requireSeparateRename,
   )
+}
+
+async function planTarget(
+  root: string,
+  target: MigrationTarget,
+  tables: Readonly<Record<string, unknown>>,
+  name: string | undefined,
+  ask: AskRename,
+): Promise<MigrationPlan | undefined> {
+  const { schemaChanges } = await import('./schema.js')
+  const previous = await readTarget(root, target.schemaFile)
+  const changes = await schemaChanges(root, tables, ask, target)
 
   if (changes.sql.length === 0) return undefined
 
   return {
     migration: await migrationFile(
       root,
+      target.directory,
       name ?? changes.name,
       `${changes.sql.join('\n--> statement-breakpoint\n')}\n`,
     ),
     schema: {
-      path: schemaFile,
+      path: target.schemaFile,
       content: `${JSON.stringify(changes.snapshot, null, 2)}\n`,
       previous,
     },
     deleted: changes.deleted,
   }
+}
+
+async function resolveObjectTarget(
+  root: string,
+  object: string,
+): Promise<MigrationTarget> {
+  const { readObjectClasses } = await import('../autoload/objects.js')
+  const { loadSchemas } = await import('../database/load-tables.js')
+
+  const file = readObjectClasses(root).get(object)
+
+  if (file === undefined) {
+    throw new Error(
+      `${object}: No Durable Object class named ${object} exists in app/objects/.`,
+    )
+  }
+
+  const schemas = await loadSchemas(root)
+
+  if (!Object.hasOwn(schemas.objects, object)) {
+    throw new Error(
+      `${object}: Add models to static models on ${object} before creating a migration for it.`,
+    )
+  }
+
+  return objectTarget(object, file)
 }
 
 function requireSeparateRename(): never {
@@ -91,24 +182,25 @@ function requireSeparateRename(): never {
 }
 
 /** The name becomes part of a path, so it cannot hold a slash or a dot. */
-function requireSafeName(name: string | undefined): void {
+function requireSafeName(name: string | undefined, directory: string): void {
   if (name === undefined || /^[a-z0-9][a-z0-9_-]*$/i.test(name)) return
 
   throw new Error(
-    'db/migrate: Use letters, numbers, underscores or hyphens in a migration name. Start with a letter or number.',
+    `${directory}: Use letters, numbers, underscores or hyphens in a migration name. Start with a letter or number.`,
   )
 }
 
 async function migrationFile(
   root: string,
+  directory: string,
   name: string,
   content: string,
 ): Promise<MigrationPlan['migration']> {
-  const directory = path.join(root, migrationsDirectory)
-  const file = `${await nextVersion(directory)}_${name}.sql`
+  const folder = path.join(root, directory)
+  const file = `${await nextVersion(folder)}_${name}.sql`
 
   return {
-    path: `${migrationsDirectory}/${file}`,
+    path: `${directory}/${file}`,
     content,
     previous: undefined,
   }

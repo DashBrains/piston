@@ -9,11 +9,20 @@ export interface ObjectClass<
   readonly name: string
   readonly prototype: T
   readonly location?: DurableObjectLocationHint | undefined
+  readonly models?: readonly ModelClass[] | undefined
+}
+
+/** A database model's static shape. The objects package does not load it. */
+interface ModelClass {
+  readonly name: string
+  readonly prototype: object
+  readonly table: object
 }
 
 /** Runs application methods next to their own Durable Object storage. */
 export class DurableObject<Env = Cloudflare.Env> extends CloudflareObject<Env> {
   static readonly location?: DurableObjectLocationHint | undefined
+  static readonly models?: readonly ModelClass[] | undefined
 
   readonly #cache = new ObjectCache(this.ctx.storage)
 

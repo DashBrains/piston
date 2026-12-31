@@ -6,12 +6,12 @@ import { reportConstraints } from '../validations/index.js'
 type Values = Readonly<Record<string, unknown>>
 export type SavedRow = Record<string, unknown> & { id: number }
 
-/** Inserts a row and returns it as D1 stored it. */
+/** Inserts a row and returns it as it was stored. */
 export async function insertRow(
   model: Source,
   values: Values,
 ): Promise<SavedRow> {
-  const write = runQuery((database) =>
+  const write = runQuery(model, (database) =>
     database
       .insert(model.table)
       .values(values as never)
@@ -39,7 +39,7 @@ export async function updateRow(
 
   const { table } = model
 
-  const write = runQuery((database) =>
+  const write = runQuery(model, (database) =>
     database
       .update(table)
       .set(edits as never)

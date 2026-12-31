@@ -6,7 +6,7 @@ export const generateMigration: Command = {
   name: 'generate migration',
   usage: [
     ['[name]', 'Write a migration for what changed in the models'],
-    ['<name> --empty', 'Write a blank migration to fill in'],
+    ['<name> --empty [--object <name>]', 'Write a blank migration to fill in'],
   ],
   requires: databasePackage,
   read(args) {
@@ -21,19 +21,26 @@ export const generateMigration: Command = {
   },
 }
 
-function readOptions(
-  args: string[],
-): { name: string | undefined; empty: boolean } | undefined {
+function readOptions(args: string[]):
+  | {
+      readonly name: string | undefined
+      readonly empty: boolean
+      readonly object: string | undefined
+    }
+  | undefined {
   try {
     const { positionals, values } = parseArgs({
       args,
-      options: { empty: { type: 'boolean', default: false } },
+      options: {
+        empty: { type: 'boolean', default: false },
+        object: { type: 'string' },
+      },
       allowPositionals: true,
     })
 
     if (positionals.length > 1) return undefined
 
-    return { name: positionals[0], empty: values.empty }
+    return { name: positionals[0], empty: values.empty, object: values.object }
   } catch (error) {
     if (!(error instanceof Error)) throw error
 

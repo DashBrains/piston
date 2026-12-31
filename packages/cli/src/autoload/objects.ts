@@ -34,13 +34,18 @@ export function findObjectClasses(
   )
 }
 
-/** Compares the Durable Objects in the files with the ones found before. */
-export function objectsChanged(root: string, before: AppClasses): boolean {
-  const now = findObjectClasses(
+/** Finds the Durable Object classes that the files hold now. */
+export function readObjectClasses(root: string): AppClasses {
+  return findObjectClasses(
     root,
     findAppClasses(root),
     applicationPackages(root),
   )
+}
+
+/** Compares the Durable Objects in the files with the ones found before. */
+export function objectsChanged(root: string, before: AppClasses): boolean {
+  const now = readObjectClasses(root)
 
   return (
     now.size !== before.size ||

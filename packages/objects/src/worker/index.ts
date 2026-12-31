@@ -9,25 +9,75 @@ export { durableObjectStub } from '../rpc/client.js'
 export { registerObjectErrors } from '../rpc/errors.js'
 
 const applicationObject = Symbol('applicationObject')
+const objectScope = Symbol('objectScope')
+const postponeAlarm = Symbol('postponeAlarm')
+
+interface ObjectTables {
+  open(storage: DurableObjectStorage): void
+  run<T>(storage: DurableObjectStorage, callback: () => T): T
+}
 
 /** Gives Cloudflare an entrypoint for the RPC methods on one application class. */
 export function exportDurableObject<Env, T extends DurableObject<Env>>(
-  ObjectClass: new (ctx: DurableObjectState, env: Env) => T,
+  ObjectClass: ObjectClass<T> & (new (ctx: DurableObjectState, env: Env) => T),
+  tables?: ObjectTables,
 ): new (
   ctx: DurableObjectState,
   env: Env,
 ) => CloudflareObject<Env> & ObjectStub<T> {
+  if (tables === undefined && ObjectClass.models?.length) {
+    throw new Error(
+      `${ObjectClass.name} declares static models. Add @pistonjs/database and use piston() or pistonTest() to load its tables.`,
+    )
+  }
+
   class ObjectExport extends CloudflareObject<Env> {
-    readonly [applicationObject]: T
+    readonly #application:
+      { readonly instance: T } | { readonly error: unknown }
 
     constructor(ctx: DurableObjectState, env: Env) {
       super(ctx, env)
 
       try {
-        this[applicationObject] = new ObjectClass(ctx, env)
+        tables?.open(ctx.storage)
+      } catch (error) {
+        // A thrown constructor rolls back earlier migrations in workerd.
+        this.#application = { error }
+
+        return
+      }
+
+      try {
+        const instance = this[objectScope](() => new ObjectClass(ctx, env))
+        this.#application = { instance }
       } catch (error) {
         throw outgoingObjectError(error)
       }
+    }
+
+    [applicationObject](): T {
+      const application = this.#application
+
+      if ('error' in application) throw application.error
+
+      return application.instance
+    }
+
+    /** Cloudflare deletes an alarm that keeps failing, so ask for a new one. */
+    async [postponeAlarm](): Promise<boolean> {
+      if (!('error' in this.#application)) return false
+
+      // eslint-disable-next-line no-console -- No caller receives an alarm's error.
+      console.error(this.#application.error)
+      await this.ctx.storage.setAlarm(Date.now() + 60_000)
+
+      return true
+    }
+
+    [objectScope]<Result>(callback: () => Result): Result {
+      return tables === undefined
+        ? callback()
+        : tables.run(this.ctx.storage, callback)
     }
   }
 
@@ -40,18 +90,23 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
     Object.defineProperty(ObjectExport.prototype, name, {
       async value(this: ObjectExport, ...args: unknown[]): Promise<unknown> {
         try {
-          const instance = this[applicationObject]
-          const method: unknown = Reflect.get(instance, name)
+          if (name === 'alarm' && (await this[postponeAlarm]())) return
 
-          if (typeof method !== 'function') {
-            throw new TypeError(
-              `${ObjectClass.name}.${name} is no longer a method.`,
-            )
-          }
+          const instance = this[applicationObject]()
 
-          const result: unknown = await Reflect.apply(method, instance, args)
+          return await this[objectScope](async () => {
+            const method: unknown = Reflect.get(instance, name)
 
-          return handler ? result : objectResult(result)
+            if (typeof method !== 'function') {
+              throw new TypeError(
+                `${ObjectClass.name}.${name} is no longer a method.`,
+              )
+            }
+
+            const result: unknown = await Reflect.apply(method, instance, args)
+
+            return handler ? result : objectResult(result)
+          })
         } catch (error) {
           throw handler ? error : outgoingObjectError(error)
         }
@@ -71,7 +126,10 @@ export function objectInstance<T extends DurableObject<unknown>>(
   object: ObjectClass<T>,
   entrypoint: object,
 ): T {
-  const inner: unknown = Reflect.get(entrypoint, applicationObject)
+  const read: unknown = Reflect.get(entrypoint, applicationObject)
+
+  const inner: unknown =
+    typeof read === 'function' ? Reflect.apply(read, entrypoint, []) : undefined
 
   if (
     inner === null ||
@@ -84,4 +142,24 @@ export function objectInstance<T extends DurableObject<unknown>>(
   }
 
   return inner as T
+}
+
+/** Runs a test callback with the same storage context as an object method. */
+export async function runWithObjectInstance<
+  T extends DurableObject<unknown>,
+  Result,
+>(
+  object: ObjectClass<T>,
+  entrypoint: object,
+  callback: (instance: T) => Result | PromiseLike<Result>,
+): Promise<Result> {
+  const instance = objectInstance(object, entrypoint)
+
+  // Only Piston's wrapper has an application instance under that symbol.
+  const wrapper = entrypoint as {
+    [objectScope]<Value>(run: () => Value): Value
+  }
+
+  // A returned query runs when it is awaited, which must happen in the scope.
+  return wrapper[objectScope](async () => await callback(instance))
 }

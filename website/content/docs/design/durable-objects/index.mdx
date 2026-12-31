@@ -6,6 +6,7 @@ features:
   One object for everyone: built
   Cached answers inside an object: built
   Records and errors across the call: built
+  Tables inside an object: built
   Choosing a region: built
 ---
 
@@ -114,6 +115,32 @@ test('caches scores in object storage', async () => {
 
 Pass a name as the second argument to inspect a named instance, as in `runInObject(RateLimiter, '127.0.0.1', (object) => ...)`.
 
+A model in `static models` works only inside its object, and so does its factory. Use both in the callback.
+
+```ts title="test/models/product_test.ts"
+const product = await runInObject(Store, () => ProductFactory.create())
+```
+
+The test that `piston generate model` writes uses the model directly. Put its calls in `runInObject` when you move the model into an object.
+
+## Tables inside an object
+
+List a class's models in `static models` to store their tables inside each Durable Object instance instead of D1.
+
+```ts title="app/objects/store.ts"
+export class Store extends ApplicationObject {
+  static models = [Product]
+
+  addProduct(input: { name: string }) {
+    return Product.create(input)
+  }
+}
+```
+
+Inside `Store`, `Product` reads and writes that store's own SQLite database using the same model API and errors as D1. Outside objects that list it, `Product` throws an error naming the classes that hold it. Models not listed in any `static models` keep using D1 everywhere, including inside objects.
+
+`piston generate migration` writes each object's SQL files and snapshot to `db/objects/<name>/`, and each object applies its pending migrations when it wakes. See [Object migrations](/docs/design/durable-objects/migrations) for references, renames, failure handling and `deleteAll()`.
+
 ## Storage stays inside
 
 Code outside an object cannot reach its storage. Each access would be a separate network call, and another request could change the data between two of them. A method runs in one place, next to the data.
@@ -123,5 +150,5 @@ Code outside an object cannot reach its storage. Each access would be a separate
 - [One object per customer](/docs/design/durable-objects/registry), found by a domain or another key (agreed, not built).
 - [Tenants with `r.inside`](/docs/design/durable-objects/tenants), running a whole request inside an object (agreed, not built).
 - [One object per room](/docs/design/durable-objects/rooms), with WebSocket channels (agreed, not built).
-- [Object migrations](/docs/design/durable-objects/migrations), for `static models` inside an object (agreed, not built) and renaming or deleting classes in `cloudflare.config.ts` (built).
+- [Object migrations](/docs/design/durable-objects/migrations), for `static models` with migrations on wake (built), renaming or deleting classes in `cloudflare.config.ts` (built) and `piston objects migrate` (agreed, not built).
 - [Object timers](/docs/design/durable-objects/timers), with `this.laterIn` (agreed, not built).

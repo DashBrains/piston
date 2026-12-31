@@ -1,3 +1,4 @@
+import { type MigrationTarget, databaseTarget } from './directory.js'
 import { type Rebuild, deferForeignKeys, rebuildSql } from './rebuild.js'
 import { type Changes, rehearse } from './rehearse.js'
 import { type AskRename, type Renamed, applyRenames } from './renames.js'
@@ -23,13 +24,14 @@ export async function schemaChanges(
   root: string,
   tables: Readonly<Record<string, unknown>>,
   ask: AskRename,
+  target: MigrationTarget = databaseTarget,
 ): Promise<SchemaChanges> {
-  const previous = await readSnapshot(root)
-  const snapshot = await snapshotOf(tables)
-  const renamed = await applyRenames(previous, snapshot, ask)
+  const previous = await readSnapshot(root, target.schemaFile)
+  const snapshot = await snapshotOf(tables, target.schemaFile)
+  const renamed = await applyRenames(previous, snapshot, ask, target)
   const changes = await migrationSql(renamed, snapshot)
 
-  if (changes.sql.length > 0) await rehearse(root, previous, changes)
+  if (changes.sql.length > 0) await rehearse(root, previous, changes, target)
 
   return {
     name: changeName(previous, snapshot),

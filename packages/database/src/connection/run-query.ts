@@ -1,19 +1,67 @@
 import { DrizzleQueryError } from 'drizzle-orm'
-import { type Database, db } from './db.js'
+import { type RunnableQuery } from 'drizzle-orm/runnable-query'
+import { type BaseSQLiteDatabase, type Result } from 'drizzle-orm/sqlite-core'
+import { db } from './db.js'
+import { objectConnection } from './object-connection.js'
 
-/**
- * Runs a query of Piston's own, and fails with D1's error. Drizzle wraps that
- * in one whose message holds every value of the query, such as a token, and an
- * error message ends up in a log.
- */
+export type ResultKind = 'sync' | 'async'
+
+export type QueryDatabase<Kind extends ResultKind = ResultKind> = Pick<
+  BaseSQLiteDatabase<Kind, unknown>,
+  'select' | 'insert' | 'update' | 'delete'
+>
+
+/** Runs a model query against the database that owns its table. */
 export async function runQuery<T>(
-  query: (database: Database) => PromiseLike<T>,
+  model: { readonly name: string },
+  query: (database: QueryDatabase) => PromiseLike<T>,
 ): Promise<T> {
   try {
-    return await query(db())
+    return await query(objectConnection(model)?.database ?? db())
   } catch (error) {
-    if (!(error instanceof DrizzleQueryError)) throw error
-
-    throw error.cause ?? new Error('D1 could not run a query.')
+    throw queryError(error)
   }
+}
+
+interface RowQuery<T, Kind extends ResultKind> extends RunnableQuery<
+  T[],
+  'sqlite'
+> {
+  all(): Result<Kind, T[]>
+}
+
+/** Runs related writes together in the database that owns their tables. */
+export async function runBatch<T>(
+  model: { readonly name: string },
+  build: <Kind extends ResultKind>(
+    database: QueryDatabase<Kind>,
+  ) => readonly RowQuery<T, Kind>[],
+): Promise<T[][]> {
+  try {
+    const connection = objectConnection(model)
+
+    if (connection !== undefined) {
+      const queries = build(connection.database)
+
+      return connection.storage.transactionSync(() =>
+        queries.map((query) => query.all()),
+      )
+    }
+
+    const database = db()
+    const [first, ...rest] = build(database)
+
+    if (first === undefined) return []
+
+    return await database.batch([first, ...rest])
+  } catch (error) {
+    throw queryError(error)
+  }
+}
+
+/** Drizzle's error message includes bound values, which can contain secrets. */
+function queryError(error: unknown): unknown {
+  if (!(error instanceof DrizzleQueryError)) return error
+
+  return error.cause ?? new Error('The database could not run a query.')
 }

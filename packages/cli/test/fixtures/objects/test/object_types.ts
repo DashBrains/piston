@@ -13,6 +13,13 @@ async function objectTypes(): Promise<void> {
   const fromNative: { count: number; memory: number } = await nativeStub.add(2)
   void fromNative
 
+  const category = await Store.named('shop-a').addCategory('Books')
+  const categoryName: string = category.name
+  const storeStub = exports.Store.getByName('shop-a')
+  const storeProducts = await storeStub.products()
+  const firstCategoryName: string | undefined = storeProducts[0]?.category.name
+  void [categoryName, firstCategoryName]
+
   const response: Promise<Response> = exports.default.fetch('https://app.test/')
   void response
 

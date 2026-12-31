@@ -59,7 +59,7 @@ piston generate failed-jobs
 piston generate object LiveScores today refresh
 ```
 
-The model command creates `app/models/post.ts`, `test/models/post_test.ts`, and a test factory at `test/factories/post_factory.ts`. It generates SQL in `db/migrate/` and updates `db/schema.json`. Use `--no-migration` to create the source files alone. Run `piston db migrate` to apply the SQL.
+The model command creates `app/models/post.ts`, `test/models/post_test.ts`, and a test factory at `test/factories/post_factory.ts`. It generates SQL in `db/migrate/` and updates `db/schema.json`. Use `--no-migration` to create the source files alone. Run `piston db migrate` to apply the SQL. For a model that belongs inside a Durable Object, generate it with `--no-migration`, add it to `static models`, then run `piston generate migration`.
 
 The generated factory creates records through `factory()` with defaults that vary by `index` and stay within each field's `min`, `max` and `unique` rules so `createMany()` works immediately. Required references create their parent through the parent's factory unless the caller supplies an ID, and optional references stay out of the factory. Generating a model with a required reference fails before writing files if the parent's factory does not exist in `test/factories/`.
 

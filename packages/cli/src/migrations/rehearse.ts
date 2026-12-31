@@ -3,9 +3,9 @@ import {
   openBlankDatabases,
 } from '../database/open-database.js'
 import { applyMigrations } from './apply.js'
-import { migrationsDirectory } from './directory.js'
+import { type MigrationTarget, databaseTarget } from './directory.js'
 import { requireNoHandEdits } from './hand-edits.js'
-import { readMigrations } from './read.js'
+import { readMigrations, readObjectMigrations } from './read.js'
 import { type Snapshot } from './snapshot.js'
 import { type Replaced, createTable } from './table-sql.js'
 
@@ -21,12 +21,13 @@ export async function rehearse(
   root: string,
   previous: Snapshot,
   changes: Changes,
+  target: MigrationTarget = databaseTarget,
 ): Promise<void> {
   const { databases, close } = await openBlankDatabases()
   const [database, generated] = databases
 
   try {
-    await applyOldMigrations(root, database)
+    await applyOldMigrations(root, database, target)
     await requireSafeReferences(database, changes)
 
     if (changes.replaced.length > 0) {
@@ -37,12 +38,18 @@ export async function rehearse(
       await runBatch(generated, (await Promise.all(create)).flat())
 
       for (const replaced of changes.replaced) {
-        await requireNoHandEdits(database, generated, previous, replaced)
+        await requireNoHandEdits(
+          database,
+          generated,
+          previous,
+          replaced,
+          target,
+        )
       }
     }
 
-    await runChanges(database, changes.sql)
-    await requireWorkingObjects(database)
+    await runChanges(database, changes.sql, target.directory)
+    await requireWorkingObjects(database, target.directory)
   } finally {
     await close()
   }
@@ -51,12 +58,13 @@ export async function rehearse(
 async function runChanges(
   database: LocalDatabase,
   sql: readonly string[],
+  directory: string,
 ): Promise<void> {
   try {
     await runBatch(database, sql)
   } catch (cause) {
     throw new Error(
-      `${migrationsDirectory}: The SQL for this change fails on a blank database, so Piston did not write it. ${String(cause)}`,
+      `${directory}: The SQL for this change fails on a blank database, so Piston did not write it. ${String(cause)}`,
       { cause },
     )
   }
@@ -66,7 +74,10 @@ async function runChanges(
  * A view, or a trigger on another table, can use a column that is gone. SQLite
  * notices when it renames a table, and otherwise when the application uses it.
  */
-async function requireWorkingObjects(database: LocalDatabase): Promise<void> {
+async function requireWorkingObjects(
+  database: LocalDatabase,
+  directory: string,
+): Promise<void> {
   try {
     await runBatch(database, [
       'CREATE TABLE `__piston_check` (id INTEGER)',
@@ -74,7 +85,7 @@ async function requireWorkingObjects(database: LocalDatabase): Promise<void> {
     ])
   } catch (cause) {
     throw new Error(
-      `${migrationsDirectory}: This change breaks a view or a trigger that a migration made, so Piston did not write it. Drop that view or trigger in a migration from --empty, generate this change, and then make it again. ${String(cause)}`,
+      `${directory}: This change breaks a view or a trigger that a migration made, so Piston did not write it. Drop that view or trigger in a migration from --empty, generate this change, and then make it again. ${String(cause)}`,
       { cause },
     )
   }
@@ -90,11 +101,15 @@ async function runBatch(
 async function applyOldMigrations(
   root: string,
   database: LocalDatabase,
+  { directory, object }: MigrationTarget,
 ): Promise<void> {
-  const migrations = await readMigrations(root)
+  const migrations =
+    object === undefined
+      ? await readMigrations(root, directory)
+      : await readObjectMigrations(root, directory)
 
   try {
-    await applyMigrations(database, migrations)
+    await applyMigrations(database, migrations, undefined, directory)
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause)
 

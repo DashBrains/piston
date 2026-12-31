@@ -68,7 +68,7 @@ test/
   objects/live_scores_test.ts
 ```
 
-`app/controllers/`, `app/models/`, `app/jobs/`, `app/objects/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `config/schedule.ts`, `db/migrate/` and `db/schema.json` are built. Channels, services and `db/objects/` are planned.
+`app/controllers/`, `app/models/`, `app/jobs/`, `app/objects/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `config/schedule.ts`, `db/migrate/`, `db/schema.json` and `db/objects/` are built. Channels and services are planned.
 
 For `.ts` files outside `app/views/`, the file name is the class name in snake case, so `posts_controller.ts` holds `PostsController`. Subfolders only group those files and are not part of the class name.
 
@@ -99,12 +99,12 @@ Piston is split into packages that share one version number. `@pistonjs/core`, `
 
 Application code uses its own classes, its views in `app/views/` and Piston's names without importing them. A Worker cannot look up files while it runs, so Piston adds the imports at build time. A base class and its subclass can use each other.
 
-| Package              | Autoloaded values                                                                                                                                          | Autoloaded types   |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                   | `Before`, `Form`   |
-| `@pistonjs/database` | `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates` |
-| `@pistonjs/jobs`     | `Job`, `enqueueJob`, `schedule`                                                                                                                            | `JobFailure`       |
-| `@pistonjs/objects`  | `DurableObject`                                                                                                                                            |                    |
+| Package              | Autoloaded values                                                                                                                                                             | Autoloaded types   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                                      | `Before`, `Form`   |
+| `@pistonjs/database` | `MigrationFailed`, `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates` |
+| `@pistonjs/jobs`     | `Job`, `enqueueJob`, `schedule`                                                                                                                                               | `JobFailure`       |
+| `@pistonjs/objects`  | `DurableObject`                                                                                                                                                               |                    |
 
 Piston also writes `.piston/names.ts`, which lists the names for the editor and `tsc`. Git ignores the `.piston` folder, and running, building or testing the application writes it again. `piston types` writes it without starting anything, and also writes `test/.piston/names.ts` for the tests. The list holds no column or argument types, because TypeScript works those out from the classes and views.
 

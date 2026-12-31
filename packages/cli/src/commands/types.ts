@@ -8,7 +8,7 @@ export const types: Command = {
 
     return async (root) => {
       const { writeTypes } = await import('../autoload/index.js')
-      writeTypes(root)
+      await writeTypes(root)
     }
   },
 }

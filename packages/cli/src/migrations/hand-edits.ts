@@ -1,5 +1,6 @@
 import { type LocalDatabase } from '../database/open-database.js'
 import { type Fact, describeTable } from './describe.js'
+import { type MigrationTarget, databaseTarget } from './directory.js'
 import { deferForeignKeys, quoted, rebuild, rebuildSql } from './rebuild.js'
 import { type Snapshot, own } from './snapshot.js'
 import { type Replaced, createTable } from './table-sql.js'
@@ -14,6 +15,7 @@ export async function requireNoHandEdits(
   generated: LocalDatabase,
   previous: Snapshot,
   { name, removedColumns, indexes }: Replaced,
+  target: MigrationTarget = databaseTarget,
 ): Promise<void> {
   const table = own(previous.tables, name)
 
@@ -48,10 +50,15 @@ export async function requireNoHandEdits(
     ? undoObjects(added, missing)
     : undoTable(name, facts, expected, await createTable(previous, table))
 
+  const command =
+    target.object === undefined
+      ? 'piston generate migration <name> --empty'
+      : `piston generate migration <name> --empty --object ${target.object}`
+
   throw new Error(
     [
       `${name}: This change would undo what a migration changed by hand: ${[...names].join(', ')}.`,
-      'Undo it yourself first. Run piston generate migration <name> --empty and put this SQL in the new file.',
+      `Undo it yourself first. Run ${command} and put this SQL in the new file.`,
       ...undo,
       '',
       'Then generate this change again, and add what you still need to its file.',

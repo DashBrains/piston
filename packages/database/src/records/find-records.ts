@@ -13,7 +13,7 @@ export async function findRecords(
   source: Source,
   { conditions = [], orders = [], limit }: Selection,
 ): Promise<object[]> {
-  const rows = await runQuery((database) => {
+  const rows = await runQuery(source, (database) => {
     const query = database
       .select()
       .from(source.table)

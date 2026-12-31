@@ -10,6 +10,7 @@ export async function applyMigrations(
   database: LocalDatabase,
   migrations: readonly Migration[],
   onApplied: (name: string) => void = () => {},
+  directory: string = migrationsDirectory,
 ): Promise<void> {
   await database
     .prepare(
@@ -35,7 +36,7 @@ export async function applyMigrations(
       const statements = queries.map((sql) => database.prepare(sql))
       await database.batch([...statements, record.bind(name)])
     } catch (cause) {
-      throw new Error(`${migrationsDirectory}/${name}: ${String(cause)}`, {
+      throw new Error(`${directory}/${name}: ${String(cause)}`, {
         cause,
       })
     }

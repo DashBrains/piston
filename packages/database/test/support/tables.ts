@@ -1,14 +1,14 @@
 import { type Column } from 'drizzle-orm'
 import { getTableConfig } from 'drizzle-orm/sqlite-core'
 import { vi } from 'vitest'
-import { tablesOf } from '../../src/schema/index.js'
+import { schemasOf } from '../../src/schema/index.js'
 import { d1 } from '../d1.js'
 
 /** Creates empty tables with the keys and indexes that the models declare. */
 export async function createTables(
   models: Readonly<Record<string, unknown>>,
 ): Promise<void> {
-  const tables = Object.values(tablesOf(models)).map(getTableConfig)
+  const tables = Object.values(schemasOf(models).database).map(getTableConfig)
 
   const statements = tables.flatMap(
     ({ name, columns, foreignKeys, indexes }) => [

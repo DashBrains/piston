@@ -8,7 +8,8 @@ declare global {
 
     interface GlobalProps {
       mainModule: typeof Worker
-      durableNamespaces: 'Counter' | 'Library'
+      durableNamespaces:
+        'Counter' | 'Empty' | 'Library' | 'Outlet' | 'Store' | 'WakeStore'
     }
   }
 }
