@@ -17,12 +17,13 @@ features:
 
 When the application uses `@pistonjs/database`, `piston dev` checks the local D1 database on start and whenever a new SQL file appears in `db/migrate/`. If migrations are pending, it prints a notice to run `piston db migrate` and never applies them automatically. If all migrations are applied, it prints nothing extra.
 
+Local data lives in `.cloudflare/state/v3`. [`piston db reset`](/docs/design/models/seeds) empties the database and leaves other storage alone.
+
 Running queues, cron, objects and storage together under `piston dev` is planned.
 
 ## To settle
 
 - How a developer triggers cron jobs and delayed jobs on demand
-- Where local data lives and how a developer resets it
 - How local code can use remote data safely
 - How a code change reloads running Durable Objects
 

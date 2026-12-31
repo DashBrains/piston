@@ -1,6 +1,7 @@
 import {
-  applicationPackages,
+  corePackage,
   databasePackage,
+  requireApplication,
 } from '../application-packages.js'
 import { type Command } from './command.js'
 import { dbMigrate } from './db-migrate.js'
@@ -59,7 +60,10 @@ export async function run(args: readonly string[]): Promise<number> {
   try {
     const root = process.cwd()
 
-    if (command.needsDatabase) requireDatabase(root)
+    requireApplication(
+      root,
+      command.needsDatabase ? databasePackage : corePackage,
+    )
 
     return (await runCommand(root)) ?? 0
   } catch (error) {
@@ -97,12 +101,4 @@ function helpText(): string {
   )
 
   return `Usage:\n${rows.join('')}`
-}
-
-function requireDatabase(root: string): void {
-  if (applicationPackages(root).has(databasePackage)) return
-
-  throw new Error(
-    'Run this command from the application root, where package.json lists @pistonjs/database in dependencies.',
-  )
 }

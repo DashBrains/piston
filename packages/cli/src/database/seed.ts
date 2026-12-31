@@ -2,6 +2,7 @@ import { realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import {
+  type DevEnvironment,
   type Plugin,
   type ViteDevServer,
   createServer,
@@ -130,10 +131,29 @@ async function prepareWorker(server: ViteDevServer): Promise<void> {
   )
 
   for (const environment of workers) {
-    await environment.warmupRequest(`/${classesFile}`)
-    await environment.warmupRequest(`/${seedFile}`)
-    await environment.waitForRequestsIdle()
+    const loaded = new Set<string>()
+    await loadImports(environment, `/${classesFile}`, loaded)
+    await loadImports(environment, `/${seedFile}`, loaded)
   }
+}
+
+/** Loads a file and its imports. A package loads once Vite has prepared it. */
+async function loadImports(
+  environment: DevEnvironment,
+  url: string,
+  loaded: Set<string>,
+): Promise<void> {
+  if (loaded.has(url)) return
+
+  loaded.add(url)
+  await environment.warmupRequest(url)
+
+  const file = await environment.moduleGraph.getModuleByUrl(url)
+  const imports = [...(file?.importedModules ?? [])]
+
+  await Promise.all(
+    imports.map((imported) => loadImports(environment, imported.url, loaded)),
+  )
 }
 
 /** Executes `db/seeds.ts` in workerd without checking for migrations. */
@@ -254,27 +274,22 @@ function formatSeedError(
   root: string,
 ): string {
   const message = rawMessage.replaceAll(`${root}/`, '').trim()
-  const location = findLocation(stack, root) ?? findLocation(message, root)
+  const location = findLocation(stack, root) ?? findLocation(rawMessage, root)
 
   if (location === undefined || message.includes(location)) return message
 
   return `${location}: ${message}`
 }
 
+/** Finds the first line that belongs to the application. */
 function findLocation(
   text: string | undefined,
   root: string,
 ): string | undefined {
-  if (text === undefined) return undefined
+  const [, location] =
+    /<app>\/(?!node_modules\/|\.piston\/)([^\s():?]+:\d+)/.exec(
+      text?.replaceAll(`${root}/`, '<app>/') ?? '',
+    ) ?? []
 
-  const normalized = text
-    .replaceAll(`file://${root}/`, '')
-    .replaceAll(`${root}/`, '')
-
-  const match =
-    /(?:^|[\s(/])((?:db\/seeds\.ts|(?:app|config)\/[^\s):?]+):\d+)/m.exec(
-      normalized,
-    )
-
-  return match?.[1]
+  return location
 }

@@ -168,6 +168,7 @@ test('db reset empties tables, views and triggers, resets IDs, keeps other stora
 
   try {
     await database.batch([
+      database.prepare('CREATE VIRTUAL TABLE book_search USING fts5(title)'),
       database.prepare(
         "INSERT INTO authors (id, name, created_at, updated_at) VALUES (1, 'Old Author', 1, 1)",
       ),

@@ -44,14 +44,6 @@ export interface RouteBuilder {
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete'
 
-const httpMethod = {
-  get: 'GET',
-  post: 'POST',
-  put: 'PUT',
-  patch: 'PATCH',
-  delete: 'DELETE',
-} as const satisfies Record<Method, ActionRoute['method']>
-
 const resourceRoutes = [
   ['index', '', 'get'],
   ['new', '/new', 'get'],
@@ -101,13 +93,7 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
       const handler = runAction(controller, action, create)
       app[method](path, handler)
 
-      drawnActions.push({
-        method: httpMethod[method],
-        path,
-        controller,
-        action,
-        handler,
-      })
+      drawnActions.push({ path, controller, action, handler })
     }
 
     function verb(method: Method): RouteMethod {

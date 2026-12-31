@@ -254,3 +254,24 @@ test('generate migration carries over resolve settings from vite.config.ts witho
   const [file] = files()
   expect(read(`${migrationFolder}/${file}`)).toContain('`summary` text')
 })
+
+test('commands stop outside an application and write nothing', async () => {
+  const folder = path.join(root, 'app')
+  const before = readdirSync(folder, { recursive: true })
+
+  for (const command of [
+    ['generate', 'error', 'Foo'],
+    ['generate', 'form', 'Foo', 'title'],
+    ['generate', 'controller', 'Foo', 'index'],
+    ['dev'],
+  ]) {
+    expect(await runPiston(folder, command)).toEqual({
+      status: 1,
+      stdout: '',
+      stderr:
+        'Run this command from the application root, where package.json lists @pistonjs/core in dependencies.',
+    })
+  }
+
+  expect(readdirSync(folder, { recursive: true })).toEqual(before)
+})

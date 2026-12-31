@@ -2,7 +2,7 @@ import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import { type CreateOptions, createApplication } from './create.js'
 import { type CommandRunner, InterruptedError } from './exec.js'
-import { type TargetApplication } from './name.js'
+import { type TargetApplication, resolveTarget } from './name.js'
 import {
   type PackageManager,
   detectPackageManager,
@@ -78,6 +78,7 @@ export async function run(
 
     const { directory, eslint } = await resolveInputs(
       parsed,
+      cwd,
       isTTY,
       stdin,
       stdout,
@@ -155,6 +156,7 @@ function parseCliArgs(args: readonly string[]): ParsedCli {
 
 async function resolveInputs(
   parsed: ParsedCli,
+  cwd: string,
   isTTY: boolean,
   stdin: NodeJS.ReadableStream,
   stdout: NodeJS.WritableStream,
@@ -186,6 +188,8 @@ async function resolveInputs(
       ).trim()
 
       directory = answer.length > 0 ? answer : defaultDirectory
+      // Reports a bad name before the next question.
+      resolveTarget(directory, cwd)
     }
 
     let eslint = parsed.eslint ?? false

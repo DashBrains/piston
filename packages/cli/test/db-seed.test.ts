@@ -178,6 +178,16 @@ test('a failing seed names the file and line, exits 1 and keeps earlier rows', a
   expect(missing.status).toBe(1)
   expect(missing.stderr).toContain('db/seeds.ts:3')
 
+  write(
+    'db/seed-data.ts',
+    'export function fail(): never {\n  throw new Error("Helper failed")\n}\n',
+  )
+
+  write('db/seeds.ts', "import { fail } from './seed-data'\n\nfail()\n")
+
+  const helper = await run('db', 'seed')
+  expect(helper.stderr).toContain('db/seed-data.ts:2')
+
   write('db/seeds.ts', 'const a = 1\nconst broken = (\n')
 
   const syntax = await run('db', 'seed')

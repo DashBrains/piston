@@ -159,3 +159,32 @@ test(
     ])
   },
 )
+
+test('a package that only the seeds import does not restart them on a cold cache', async () => {
+  await generateAndMigrate()
+
+  write(
+    'node_modules/seed-names/package.json',
+    '{ "name": "seed-names", "version": "1.0.0", "main": "index.js" }',
+  )
+
+  write('node_modules/seed-names/index.js', "module.exports = ['Ada']\n")
+
+  write(
+    'db/seeds.ts',
+    [
+      "import names from 'seed-names'",
+      'interface SeedInput { readonly title: string }',
+      "const input: SeedInput = { title: names[0] ?? '' }",
+      'await Post.create(input)',
+      '// Gives a late restart the time to show.',
+      'await new Promise((resolve) => setTimeout(resolve, 1500))',
+      "throw new Error('After the wait')",
+    ].join('\n'),
+  )
+
+  const seeded = await run('db', 'seed')
+
+  expect(seeded.stderr).toContain('db/seeds.ts:7: After the wait')
+  expect(await queryAll('SELECT title FROM posts')).toEqual([{ title: 'Ada' }])
+})

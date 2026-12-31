@@ -11,9 +11,13 @@ interface Reference {
   readonly parent: string
 }
 
-/** Leaves out the tables that SQLite and Cloudflare keep for themselves. */
+/**
+ * Leaves out the tables that SQLite and Cloudflare keep for themselves, such as
+ * the shadow tables that go away with their full-text search table.
+ */
 const ownObjects = `name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
-  AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\'`
+  AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\'
+  AND name NOT IN (SELECT name FROM pragma_table_list WHERE type = 'shadow')`
 
 /** Drops every table, view and trigger, or none of them when one fails. */
 export async function emptyDatabase(database: LocalDatabase): Promise<void> {

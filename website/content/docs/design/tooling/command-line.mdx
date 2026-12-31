@@ -2,7 +2,7 @@
 title: Command line
 description: The `piston` command that runs, changes and deploys an application.
 features:
-  npm create piston: designed
+  create-piston: built
   piston dev: built
   piston test: built
   piston routes: built
@@ -53,7 +53,7 @@ npm create piston@latest blog
 | `piston secrets set STRIPE_KEY`                       | Asks for a secret and stores it in Cloudflare                                                    |
 | `piston deploy`                                       | [Publishes the application](/docs/design/operations/deployment)                                  |
 
-`piston routes` loads `config/routes.ts` from the application root without starting a server or opening a database. It prints aligned rows in matching order, including routes added directly on the returned Hono app, mounted sub-apps and `app.all` handlers, while omitting middleware. It pairs `PATCH` and `PUT` for one action on one line as `PATCH|PUT`, and prints a plain Hono handler's name or `(handler)`. Pass text such as `piston routes posts` to filter matching lines, or `--json` to print an array for scripts.
+`piston routes` loads `config/routes.ts` from the application root without starting a server or opening a database. It prints aligned rows in matching order, including routes added directly on the returned Hono app, mounted sub-apps and `app.all` handlers, while omitting middleware. Like Hono, it counts a handler that declares a second parameter as middleware. It pairs `PATCH` and `PUT` for one action on one line as `PATCH|PUT`, and prints a plain Hono handler's name or `(handler)`. Pass text such as `piston routes posts` to filter matching lines, or `--json` to print an array for scripts.
 
 `piston dev` starts Vite's development server from the application's `vite.config.ts`, prints the server addresses, and checks local D1 for pending migrations without applying them. When migrations are waiting on start or when a new SQL file appears in `db/migrate/`, it prints a short notice to run `piston db migrate`. Support for local jobs, cron and storage in `piston dev` is planned.
 

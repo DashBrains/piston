@@ -9,7 +9,6 @@ import {
 export type RouteMethodName = string
 
 export interface ActionRoute {
-  readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   readonly path: string
   readonly controller: ControllerClass<Controller>
   readonly action: PropertyKey
