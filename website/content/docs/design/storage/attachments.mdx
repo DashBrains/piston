@@ -1,24 +1,108 @@
 ---
 title: Attachments
-description: Files that belong to a record.
+description: Planned files that belong to a record.
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  File fields on a model, private files by default and one record per file are
+  agreed. The rest is a proposal. Nothing on this page is built.
 </Callout>
 
-A model declares an attachment, and Piston stores the file in R2 and its details in the database.
+A file is a field on a model. Piston stores the file in R2 and its details on the record.
 
-## To settle
+```ts title="app/models/invoice.ts"
+export class Invoice extends ApplicationModel.fields({
+  number: string().required(),
+  pdf: file().mime(['application/pdf']).max('10mb').required(),
+}) {}
+```
 
-- How a model declares one file or many
-- Where Piston stores file metadata
-- How Piston deletes a stored file when its record is removed
-- How Piston checks file type and size
-- How an application serves private files
-- Whether `avatar = hasOneAttached({ maxSize: '5mb' })` is the right declaration
+```ts title="app/controllers/invoices_controller.ts"
+export class InvoicesController extends ApplicationController {
+  async create() {
+    const input = await this.params.permit(Invoice, 'number', 'pdf')
+    return Invoice.create(input)
+  }
+
+  async download() {
+    const invoice = await Invoice.find(this.params.id)
+    return invoice.pdf
+  }
+}
+```
+
+The file arrives through a normal HTML form. `mime` and `max` have the same names as in [Zod](https://zod.dev/api#files).
+
+## Private files
+
+A file is private unless its field says otherwise. There are two ways to give one out.
+
+- Return it from an action, as `download` does above. The action decides who may read it.
+- Create a temporary link with `await invoice.pdf.url({ expiresIn: '1h' })`. Anyone with the link can open the file until it expires. The default is five minutes.
+
+## Public files
+
+`file().public()` gives the file a permanent link, which suits an avatar or a product photo.
+
+```ts
+export class User extends ApplicationModel.fields({
+  avatar: file().mime(['image/png', 'image/jpeg']).public(),
+}) {}
+
+user.avatar?.url()
+```
+
+Browsers and Cloudflare can keep a copy for a long time, because a replaced file gets a new link. A deleted public file can stay in those copies until they expire.
+
+## Many files
+
+A record with many files has one record for each file. Each photo can then have a caption and a position, and two uploads at the same time cannot overwrite each other.
+
+```ts
+export class Photo extends ApplicationModel.fields({
+  image: file().public().required(),
+  caption: string(),
+}) {
+  post = belongsTo(() => Post)
+}
+
+export class Post extends ApplicationModel.fields({ title: string() }) {
+  photos = hasMany(() => Photo)
+}
+```
+
+## What the record holds
+
+One JSON column holds the R2 key, name, type, size and checksum. Reading a record needs no join and does not contact R2.
+
+JSON responses include the name, type and size. They include a link only for a public file.
+
+Inside a Durable Object, the key starts with the object's ID. Destroying a store also deletes its files.
+
+## Replacing and deleting
+
+R2 and the database cannot commit together, so Piston orders the steps to never lose a file that a record needs.
+
+1. A new file always gets a new key.
+2. Piston stores the file, then saves the record. If the save fails, it deletes the new file.
+3. After a replacement or a `destroy`, a job deletes the old file and retries if R2 fails.
+
+A Worker that stops between the first two steps can leave an unused file in R2. A bulk delete skips these steps, as it skips callbacks, and leaves its files too.
+
+## Safe files
+
+Piston reads the first bytes of a file to check its type, because a browser can claim any type. Formats that have no such signature keep the claimed type.
+
+Images, audio, video and PDF files open in the browser. Every other type downloads, including HTML and SVG, which could run a script on the application's domain.
+
+## Open questions
+
+- How does Piston find and delete unused files?
+- Does an email or a job take a file from a record without loading it into memory?
 
 ## References
 
 - [Rails: Active Storage](https://guides.rubyonrails.org/active_storage_overview.html)
+- [Rails: types that open in the browser](https://guides.rubyonrails.org/configuring.html#config-active-storage-content-types-allowed-inline)
+- [Laravel: File storage](https://laravel.com/docs/12.x/filesystem)
 - [Cruz: File storage](https://www.cruzjs.dev/advanced/file-storage/)

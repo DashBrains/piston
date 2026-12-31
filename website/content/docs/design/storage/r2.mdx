@@ -1,23 +1,43 @@
 ---
 title: R2 buckets
-description: Reading and writing objects without a model.
+description: Planned access to R2 without a model.
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  This is a first proposal. Nothing on this page is built.
 </Callout>
 
-Code can use a bucket directly for exports, backups and generated files.
+`bucket()` returns Cloudflare's own R2 object, for exports, backups and generated files.
 
-## To settle
+```ts
+await bucket().put('exports/june.csv', csv)
+const file = await bucket().get('exports/june.csv')
+```
 
-- How an application declares a second bucket
-- Which R2 methods Piston wraps and which it leaves alone
-- How Piston organizes bucket keys for each tenant
-- How old files expire
+Piston wraps none of its methods, so the [Cloudflare documentation](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) applies as written.
+
+## Several buckets
+
+A new application has one bucket, which also holds [attachments](/docs/design/storage/attachments). Name another one to use it. Piston adds the binding at build time.
+
+```ts
+await bucket('backups').put(key, data)
+```
+
+The name must be written in the code as text, because the build has to find it.
+
+## Inside a Durable Object
+
+`bucket()` is the same bucket everywhere. Attachments get a key that starts with the object's ID, but keys that you choose do not. Add the store's ID yourself when two stores could pick the same key.
+
+## Open questions
+
+- How does an application set an expiry for a group of files?
+- Who creates the bucket, the first deploy or a command?
 
 ## References
 
 - [Void: Object storage](https://void.cloud/guide/storage)
 - [Stratal: Storage](https://stratal.dev/integrations/storage/)
 - [Cloudflare: R2 Workers API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/)
+- [Cloudflare: Object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)

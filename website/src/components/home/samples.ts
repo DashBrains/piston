@@ -245,12 +245,12 @@ export const rails = {
 export const deployment = {
   heading: 'Deploying is the short part',
   description:
-    'Piston creates the databases, queues and buckets your code asks for, runs pending migrations, then publishes the Worker.',
+    'Piston creates the databases, queues and buckets your code needs once you confirm, runs pending migrations, then publishes the Worker.',
   command: 'piston deploy',
   output: [
     'Database blog-production is ready',
+    'Queue blog-production-jobs is ready',
     'Ran 1 migration: create_posts',
-    'Queue blog-jobs is ready',
     'Live at https://blog.example.workers.dev',
   ],
 }

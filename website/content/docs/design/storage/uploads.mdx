@@ -1,23 +1,51 @@
 ---
 title: Uploads
-description: Sending files from a browser straight to R2.
+description: Planned path of a file from a browser to R2.
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Uploads through the Worker in the first version are agreed. The rest is a
+  proposal. Nothing on this page is built.
 </Callout>
 
-A large upload goes to storage without passing through the Worker.
+In the first version, every upload is a normal form that passes through the Worker. It needs no code in the browser and no R2 keys.
 
-## To settle
+```tsx
+<form method="post" action="/invoices" encType="multipart/form-data">
+  <input type="file" name="pdf" />
+  <button>Upload</button>
+</form>
+```
 
-- How a browser gets permission to upload one file
-- How multipart uploads resume
-- How Piston confirms that a file arrived
-- How unfinished uploads are removed
+## Limits
+
+Cloudflare [limits a request](https://developers.cloudflare.com/workers/platform/limits/) to 100 MB on its Free and Pro plans, and 200 MB on Business. It rejects a larger one with a 413 before Piston runs.
+
+A Worker also has 128 MB of memory, which several requests can share. Reading a form loads its files into that memory. `file()` therefore needs a default maximum below the plan limit. It will be set from a measurement in the Workers runtime.
+
+## Files without a record
+
+A form can take a file that no model keeps, such as a CSV to import.
+
+```ts
+export class ImportForm extends ApplicationForm.fields({
+  csv: z.file().mime(['text/csv']).max(5_000_000),
+}) {}
+```
+
+## Later: straight to R2
+
+A larger file has to go from the browser to R2 without passing through the Worker. That needs code in the browser, R2 keys and cross-origin settings on the bucket, so it is not in the first version.
+
+Until then, an application can [sign an R2 upload link](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) itself.
+
+## Open questions
+
+- What is the default maximum size?
+- How does an application attach a file that is already in R2 to a record?
 
 ## References
 
-- [Rails: Direct uploads](https://guides.rubyonrails.org/active_storage_overview.html)
+- [Rails: Direct uploads](https://guides.rubyonrails.org/active_storage_overview.html#direct-uploads)
 - [Cruz: File uploads](https://www.cruzjs.dev/advanced/file-uploads/)
 - [Cloudflare: R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
