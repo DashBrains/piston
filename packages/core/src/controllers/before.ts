@@ -46,14 +46,15 @@ export function beforeHooks(
   )
 }
 
+/** Runs hooks until one answers. `ran` collects those that did not throw. */
 export async function runHooks(
   controller: Controller,
   hooks: readonly BeforeHook<Controller>[],
   ran?: Set<BeforeHook<Controller>>,
 ): Promise<Response | undefined> {
   for (const hook of hooks) {
-    ran?.add(hook)
     const response = await hook(controller)
+    ran?.add(hook)
 
     if (response instanceof Response) return response
   }

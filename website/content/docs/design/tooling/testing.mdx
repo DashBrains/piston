@@ -3,55 +3,96 @@ title: Testing
 description: Tests in the Workers runtime for models, controllers, jobs, cron and objects.
 features:
   Tests in the Workers runtime: built
-  Automatic D1 migrations per test file: built
-  Factories: designed
-  Clean storage for each test: designed
+  Automatic D1 migrations per test: built
+  Factories: built
+  Clean storage for each test: built
   Recorded jobs: designed
-  Response checks: designed
+  Response checks: built
   Fake services and HTTP answers: designed
 ---
 
 <Callout title="Draft">
   Tests in the Workers runtime with a local `DB` binding and automatic D1
-  migrations before each test file are agreed and built. Recorded jobs and
-  factories are agreed and planned. `piston test`, R2 and Durable Objects in
-  tests, generators writing tests, emptying storage between tests in one file,
-  response checks, fake services and the other helpers on this page are planned
-  proposals.
+  migrations before each test attempt are built, along with factories, request
+  helpers, response checks and `piston test`. Recorded jobs are agreed and
+  planned. R2 and Durable Object helpers, generators writing tests, fake
+  services and the other helpers on this page are planned proposals.
 </Callout>
 
-Tests run on Vitest inside the Workers runtime with a local D1 database. An application with `@pistonjs/database` in its `package.json` gets the `DB` binding without a config file, and Vitest applies pending migrations from `db/migrate/` before each test file runs. Model tests run against D1 today using `create()`, queries, `include()` and `RecordInvalid`.
+Add `pistonTest()` from `@pistonjs/cli/vitest` to the plugins in `vitest.config.ts`. Run `piston test` to run the suite once inside the Workers runtime. Add a file name, `-t`, or `--watch` to select tests or rerun them after edits. For `--coverage`, install the version of `@vitest/coverage-istanbul` that matches your Vitest version.
+
+An application with `@pistonjs/database` in its `package.json` gets a local `DB` binding without a config file. Piston applies the SQL in `db/migrate/` before each test attempt, including retries.
 
 ```ts title="test/controllers/posts_controller_test.ts"
 test('publishing a post notifies followers', async () => {
   const user = await UserFactory.create()
-  const post = await PostFactory.create({ author: user })
+  const post = await PostFactory.create({ authorId: user.id })
 
-  const response = await actingAs(user).post(`/posts/${post.id}/publish`)
+  const response = await request.post(`/posts/${post.id}/publish`)
 
-  response.assertOk()
+  expect(response.ok).toBe(true)
   assertEnqueued(NotifyFollowersJob, { postId: post.id })
   expect((await post.reload()).status).toBe('published')
 })
 ```
 
-In this sample, `post.reload()` is built, while the factories, `actingAs`, `response.assertOk()`, `assertEnqueued` and `NotifyFollowersJob` belong to the planned test helpers.
+`assertEnqueued` in this example is planned with jobs, and everything else is built. A helper that signs a user in comes with the sign-in feature.
+
+## Requests and response checks
+
+`request` calls the application's Worker and returns a standard `Response`. A path uses `https://app.test`. A full URL selects another host in the same test Worker. By default, the request accepts HTML, sends the request URL's origin and leaves redirects for the test to inspect.
+
+`request.get(path, fields)` adds query parameters. The `post`, `put`, `patch` and `delete` methods send form fields with the named HTTP method. Use text, numbers, booleans, dates or lists of those values. A list sends the name once per value. Dates use ISO 8601 text and `undefined` values are omitted. A form with a `File` uses multipart encoding. Pass `{ headers }` as the third argument to set or override request headers.
+
+```ts title="test/controllers/posts_controller_test.ts"
+test('an invalid title shows its error on the form', async () => {
+  const response = await request.post('/posts', { title: 'a'.repeat(121) })
+
+  await assertInvalid(response, 'title', 'Must have at most 120 characters')
+})
+
+test('a valid post redirects to its page', async () => {
+  const response = await request.post('/posts', { title: 'Hello' })
+  const post = await Post.where({ title: 'Hello' }).first()
+
+  if (!post) throw new Error('The request did not create a post.')
+
+  assertRedirect(response, pathTo(PostsController, 'show', post.id), 303)
+})
+```
+
+To send JSON and ask for a JSON response, use `request.json.post(path, data)`. It takes the JSON payload in the same position as form fields. `request.json.get(path, fields)` still sends query parameters.
+
+`assertRedirect(response, path, status?)` compares addresses after resolving them against the request URL. Omit the status to allow any redirect status, or pass a status such as 302 or 303 to require it.
+
+`await assertInvalid(response, field, message?)` checks for status 422 and an error on the named field. It reads the field's JSON messages or the HTML text linked from an invalid control through `aria-describedby`. Pass a message to require it in the response. The check leaves the original body available for further assertions.
 
 ## Test data
 
 A factory creates valid records, and a test passes only the values it cares about.
 
 ```ts title="test/factories/post_factory.ts"
-export class PostFactory extends Factory {
-  definition() {
-    return { title: 'Hello', author: UserFactory }
-  }
-}
+export const PostFactory = factory(Post, ({ index }) => ({
+  title: `Post ${index}`,
+}))
 ```
+
+```ts title="test/factories/comment_factory.ts"
+export const CommentFactory = factory(Comment, async ({ index, values }) => ({
+  body: `Comment ${index}`,
+  postId: values.postId ?? (await PostFactory.create()).id,
+}))
+```
+
+`PostFactory.create({ title: 'Mine' })` returns a `Post`. `PostFactory.createMany(3)` creates three posts. Each factory starts its index at 1. A supplied value overrides the default, including `null` for a nullable field. An `undefined` value leaves the default in place. The comment factory reads `values.postId` to use an existing post when one is supplied.
+
+Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. You can also import the four helpers from `@pistonjs/cli/testing`. For TypeScript, keep `test/` outside the application's `tsconfig.json` and give it a `test/tsconfig.json` that extends the application config. Include `./**/*`, `../.piston/**/*` and `.piston/names.ts` from that folder. Running the tests generates the declarations.
 
 ## A clean start
 
-Cloudflare's test tool [separates storage per file](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/), so tests in one file share their data. Vitest applies pending migrations once before each test file. Emptying storage before each individual test while keeping the tables will isolate tests inside one file.
+Piston [resets local storage](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/) before each test attempt and reapplies the migrations. Rows inserted by a migration are present at the start of every test. Create other records in `beforeEach` or in the test body. The reset clears storage written by `beforeAll`.
+
+Tests within a file run one at a time. In watch mode, adding, editing or removing a SQL migration reruns the tests with the updated SQL.
 
 ## Jobs
 

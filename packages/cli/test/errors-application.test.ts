@@ -87,6 +87,29 @@ test('Vite development shows escaped 500 details only in the browser page', asyn
   })
 })
 
+test('Vite in any other mode does not show the details', async () => {
+  const config = settings('errors', [
+    'app',
+    'config',
+    'package.json',
+    'tsconfig.json',
+  ])
+
+  const dev = await createServer({
+    ...config,
+    mode: 'staging',
+    server: { port: 0 },
+  })
+
+  server = dev
+  await dev.listen()
+
+  const response = await request('/crash')
+
+  expect(response.status).toBe(500)
+  expect(await response.text()).not.toContain('Private')
+})
+
 test('a production build keeps class names and omits development details', async () => {
   const chunks: string[] = []
 

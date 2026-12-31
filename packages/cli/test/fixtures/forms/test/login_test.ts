@@ -1,5 +1,5 @@
 import { exports } from 'cloudflare:workers'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import * as z from 'zod'
 
 test('a login form keeps submitted fields and never redisplays the password', async () => {
@@ -67,4 +67,27 @@ test('a field cannot override an inherited method', () => {
   expect(() => new Collision({ toString: 'value' })).toThrow(
     'already uses that name',
   )
+})
+
+test('an action gives its own error to a form, and other errors stay errors', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  const send = (email: string) =>
+    exports.default.fetch('https://app.test/sessions', {
+      method: 'POST',
+      headers: { accept: 'text/html' },
+      body: new URLSearchParams({ email, password: 'long enough' }),
+    })
+
+  const wrong = await send('ada@unknown.test')
+  const page = await wrong.text()
+
+  expect(wrong.status).toBe(422)
+  expect(page).toContain('Wrong email or password.</p>')
+  expect(page).toContain('value="ada@unknown.test"')
+  expect(log).not.toHaveBeenCalled()
+
+  expect((await send('ada@crash.test')).status).toBe(500)
+  expect(log).toHaveBeenCalledOnce()
+  log.mockRestore()
 })

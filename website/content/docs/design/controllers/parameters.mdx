@@ -170,22 +170,39 @@ export class CommentsController extends ApplicationController {
   }
 
   async rescue(error: unknown) {
-    if (error instanceof InvalidInput || error instanceof RecordInvalid) {
-      const post = await Post.include('comments').find(this.params.postId)
-
-      return this.render(
-        PostsShow,
-        { post, comments: post.comments, commentForm: this.form(Comment) },
-        { status: 422 },
-      )
+    if (!this.wantsHtml || !(error instanceof InvalidInput)) {
+      return super.rescue(error)
     }
 
-    return super.rescue(error)
+    const post = await Post.include('comments').find(this.params.postId)
+
+    return this.render(
+      PostsShow,
+      { post, comments: post.comments, commentForm: this.form(Comment) },
+      { status: 422 },
+    )
   }
 }
 ```
 
-`this.form(Comment)` carries the visitor's submitted text and validation errors back into `PostsShow`, while any other error (such as `RecordNotFound` for a missing post) passes through `super.rescue(error)`. An action can also catch the error itself and pass it on, as in `this.form(Comment, error)`.
+`this.form(Comment)` carries the visitor's submitted text and validation errors back into `PostsShow`, while any other error (such as `RecordNotFound` for a missing post) passes through `super.rescue(error)`. `this.wantsHtml` is true when a browser asks for a page, so a JSON client still gets the 422 JSON.
+
+An action can also catch an error or make one, and pass it to the form that shows it. The form takes any `InvalidInput` or `RecordInvalid`, and throws every other error again.
+
+```ts
+const login = await this.params.parse(LoginForm)
+const user = await findUser(login)
+
+if (!user) {
+  const error = new InvalidInput({ base: ['Wrong email or password.'] })
+
+  return this.render(
+    SessionsNew,
+    { form: this.form(LoginForm, error) },
+    { status: 422 },
+  )
+}
+```
 
 ## Open questions
 

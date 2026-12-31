@@ -58,7 +58,7 @@ Every controller inherits `ApplicationController.rescue`, and an individual cont
 
 Everything else goes to `rescue` on `ApplicationController`: an unmatched route (as `RouteNotFound`), middleware, a plain Hono handler in `config/routes.ts` and cross-site form posts blocked by CSRF protection. If the application does not define `ApplicationController`, Piston uses `Controller`. Before hooks (`static before`) do not run for these errors.
 
-TypeScript knows the fields of each error after `instanceof`. An override that forgets `return super.rescue(error)` does not compile. Because `error` is `unknown`, thrown values that are not an `Error` instance are also logged and answered with 500. If `rescue` itself throws, Piston logs that error and answers with the built-in 500 response instead of looping.
+TypeScript knows the fields of each error after `instanceof`. An override that forgets `return super.rescue(error)` does not compile. Because `error` is `unknown`, thrown values that are not an `Error` instance are also logged and answered with 500. If `rescue` itself throws, Piston logs both errors and answers with the built-in 500 response instead of looping. A header or cookie that `rescue` puts on its own `Response` wins over the same header of `this.c`.
 
 Rails uses a `rescue_from` list for this. Piston uses a method because TypeScript can check it.
 
@@ -66,16 +66,16 @@ Rails uses a `rescue_from` list for this. Piston uses a method because TypeScrip
 
 `super.rescue(error)` chooses JSON or HTML from the request's `Accept` header. A browser request that prefers `text/html` receives an HTML page; other clients (such as `Accept: application/json` or `Accept: */*`) receive JSON. For a failed browser form submission in `create` or `update`, `super.rescue(error)` first renders `new` or `edit` again with status 422 before falling back to an error answer (see [When a form fails](/docs/design/controllers/parameters#when-a-form-fails)).
 
-| Failure                     | Status                        | Code                     | Logged         |
-| --------------------------- | ----------------------------- | ------------------------ | -------------- |
-| `RouteNotFound`             | 404                           | `route_not_found`        | No             |
-| `RecordNotFound`            | 404                           | `record_not_found`       | No             |
-| `RecordHasChildren`         | 409                           | `record_has_children`    | No             |
-| `InvalidInput`              | 422                           | `invalid_input`          | No             |
-| `RecordInvalid`             | 422                           | `record_invalid`         | No             |
-| `ApplicationError` subclass | `static status` (default 422) | Class name in snake case | If 500 or more |
-| Hono `HTTPException`        | The exception's status        | Custom response          | No             |
-| Anything else               | 500                           | `internal_error`         | Yes            |
+| Failure                     | Status                        | Code                     | Logged          |
+| --------------------------- | ----------------------------- | ------------------------ | --------------- |
+| `RouteNotFound`             | 404                           | `route_not_found`        | No              |
+| `RecordNotFound`            | 404                           | `record_not_found`       | No              |
+| `RecordHasChildren`         | 409                           | `record_has_children`    | No              |
+| `InvalidInput`              | 422                           | `invalid_input`          | No              |
+| `RecordInvalid`             | 422                           | `record_invalid`         | No              |
+| `ApplicationError` subclass | `static status` (default 422) | Class name in snake case | If 500 or more  |
+| Hono `HTTPException`        | The exception's status        | Custom response          | From status 500 |
+| Anything else               | 500                           | `internal_error`         | Yes             |
 
 Error answers drop any `cache-control` header set on `this.c`, so a cache does not store an error in place of a public page. They also add `Vary: Accept` without removing other `Vary` values, because one address can answer in two formats. `HEAD` requests and 404 responses for missing static files keep working as expected.
 
@@ -113,7 +113,7 @@ An unmatched route throws `RouteNotFound` (exported by `@pistonjs/core` and auto
 }
 ```
 
-A Hono `HTTPException` keeps its own status, headers and body for non-browser clients, along with headers set on `this.c`. For a browser request, Piston renders the error page with the exception's status and message (or a short text for the status when the exception has no message), unless the exception carries its own `res`, which is sent as it is.
+A Hono `HTTPException` keeps its own status, headers and body for non-browser clients, along with headers set on `this.c`. For a browser request, Piston renders the error page with the exception's status and message (or a short text for the status when the exception has no message), unless the exception carries its own `res`. Every client then gets the body and headers of `res` with the status of the exception. Headers of the exception win over those set on `this.c`.
 
 Any other error is written to the Worker log with `console.error` and answers with 500 without exposing the original error message.
 

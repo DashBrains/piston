@@ -27,8 +27,8 @@ export function answerError(
 ): Response | Promise<Response> {
   const browser = wantsHtml(c)
 
-  if (browser && error instanceof HTTPException) {
-    if (error.res !== undefined) return exceptionResponse(c, error.res)
+  if (browser && error instanceof HTTPException && error.res === undefined) {
+    if (error.status >= 500) logError(error)
 
     return renderErrorPage(
       c,
@@ -40,7 +40,11 @@ export function answerError(
   }
 
   if (hasResponse(error)) {
-    return exceptionResponse(c, error.getResponse())
+    const response = error.getResponse()
+
+    if (response.status >= 500) logError(error)
+
+    return response
   }
 
   const answer = describeError(error)
@@ -137,24 +141,4 @@ function hasResponse(
     'getResponse' in error &&
     typeof error.getResponse === 'function'
   )
-}
-
-function exceptionResponse(c: Context, response: Response): Response {
-  // Reading c.res makes Hono merge into a copy of the context headers.
-  const hasContextCookies = c.res.headers.has('set-cookie')
-  const result = c.newResponse(response.body, response)
-
-  if (hasContextCookies && response.headers.has('set-cookie')) {
-    c.header('set-cookie', undefined)
-
-    for (const cookie of result.headers.getSetCookie()) {
-      c.header('set-cookie', cookie, { append: true })
-    }
-  }
-
-  return new Response(result.body, {
-    status: result.status,
-    statusText: response.statusText,
-    headers: result.headers,
-  })
 }

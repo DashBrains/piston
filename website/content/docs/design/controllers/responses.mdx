@@ -25,7 +25,7 @@ An action can return plain data, a record, a list, a `Response` or nothing.
 - Returning nothing (`undefined`) sends an empty body with status 204, unless the action set a status on `this.c` (such as `this.c.status(202)`).
 - Returning any other value (including `null`, plain objects, arrays or model records) sends JSON with status 200, or status 201 for a resource `create` action drawn with `r.resources()`, unless the action set a status on `this.c`.
 
-Headers, cookies (`set-cookie`) and a custom `content-type` set on `this.c` by middleware or the action are kept on `render`, `redirect`, `json` and plain return values. A `Response` that you build yourself holds only its own headers.
+Headers, cookies (`set-cookie`) and a custom `content-type` set on `this.c` by middleware or the action are kept on `render`, `redirect`, `json` and plain return values. A `Response` that you build yourself in an action holds only its own headers. One that `rescue` returns also gets those of `this.c`, and its own win.
 
 ## Response helpers
 
