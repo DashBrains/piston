@@ -10,7 +10,7 @@ features:
 
 <Callout title="Draft">
   File fields on a model, private files by default and one record per file are
-  agreed. The rest is a proposal. Nothing on this page is built.
+  agreed. File fields and the attachment API on this page are planned proposals.
 </Callout>
 
 A file is a field on a model. Piston stores the file in R2 and its details on the record.
@@ -67,9 +67,8 @@ A record with many files has one record for each file. Each photo can then have 
 export class Photo extends ApplicationModel.fields({
   image: file().public().required(),
   caption: string(),
-}) {
-  post = belongsTo(() => Post)
-}
+  post: belongsTo(() => Post),
+}) {}
 
 export class Post extends ApplicationModel.fields({ title: string() }) {
   photos = hasMany(() => Photo)

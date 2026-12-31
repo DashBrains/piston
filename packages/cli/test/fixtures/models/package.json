@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@pistonjs/database": "workspace:*",
-    "drizzle-orm": "0.45.4"
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7"
   }
 }

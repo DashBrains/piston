@@ -1,21 +1,19 @@
 ---
 title: Associations
-description: Relations between models and how they load.
+description: Belongs-to and has-many relations between models, eager loading with include and child deletes.
 features:
-  Belongs to and has many: not designed
-  Loading associations and include: designed
-  Deleting child records: designed
+  Belongs to and has many: built
+  Loading associations and include: built
+  Deleting child records: built
   Many to many: not designed
 ---
 
 <Callout title="Draft">
-  Loading associations through `await post.comments` and `include`, and failing
-  parent deletes unless `hasMany` sets `onDelete: 'delete'`, are agreed and
-  planned. Nothing on this page is built yet. The rest of the API remains to
-  settle.
+  `belongsTo`, `hasMany`, `include` and `onDelete: 'delete'` are agreed and
+  built on D1. Nested `include` and many-to-many relations are not designed yet.
 </Callout>
 
-Models can declare relationships to other models, such as a `Post` with many `Comment` records where each comment belongs to one post.
+Models declare parent references inside `fields()` with `belongsTo()` and child collections in the class body with `hasMany()`.
 
 ```ts title="app/models/post.ts"
 export class Post extends ApplicationModel.fields({
@@ -23,18 +21,68 @@ export class Post extends ApplicationModel.fields({
 }) {
   comments = hasMany(() => Comment, { onDelete: 'delete' })
 }
-
-const comments = await post.comments
 ```
 
-`ApplicationModel.fields` and `string().required()` are built. `hasMany`, `onDelete: 'delete'`, `include` and `await post.comments` are planned and not built yet.
+```ts title="app/models/comment.ts"
+export class Comment extends ApplicationModel.fields({
+  body: text().required(),
+  post: belongsTo(() => Post).required(),
+  parent: belongsTo<Comment>(() => Comment),
+}) {
+  replies = hasMany(() => Comment, { onDelete: 'delete' })
+}
+```
 
-`await post.comments` will run the query to load the child records, or return what `include` already loaded so a list of posts does not run one query per row. Deleting a parent record that still has children will fail unless `hasMany` sets `onDelete: 'delete'`.
+## Belongs to
+
+`post: belongsTo(() => Post)` goes inside `fields()` because it adds a real column (`postId`, stored as `post_id`), a foreign key to `posts.id`, an index on `post_id` and `await comment.post`.
+
+A parent is optional (`postId` is `number | null` and `await comment.post` is `Post | null`) unless you chain `.required()`. Chain `.unique()` to allow at most one child per parent without adding a second index.
+
+TypeScript cannot infer the class when a model refers to itself or when foreign keys form a circle. Name the type once in those cases, as in `parent: belongsTo<Comment>(() => Comment)`.
+
+Defining both `post` and `postId`, or naming a parent after an existing model method such as `save`, throws when the class loads.
+
+## Has many
+
+`comments = hasMany(() => Comment)` stays in the class body because it adds no column. Piston matches it to the single `belongsTo()` on `Comment` pointing at `Post` and returns children ordered by `id` ascending. On an unsaved record, `await post.comments` returns an empty list without running a query.
+
+If the child model has no `belongsTo()` pointing at the parent, or has more than one (such as `sender` and `receiver`), loading throws an error. Query the child model by one of those foreign key fields instead.
+
+## Loading associations
+
+```ts
+const posts = await Post.order('id').include('comments')
+const firstPostComments = posts[0]?.comments // readonly Comment[] | undefined
+
+const comment = await Comment.include('post', 'parent').find(1)
+const title = comment.post.title // string
+```
+
+Without `include()`, `await post.comments` or `await comment.post` runs a query each time you await it, unless the record has no parent, or has no children yet because it was never saved. Using `post.comments` as a list (for example `post.comments.map(...)`) or reading `comment.post.title` without `include()` fails to compile, because TypeScript keeps unloaded associations as a union with a thenable.
+
+`include('comments')` loads the association for every returned record with one more query. It skips that query when no records match or when every foreign key is `null`. Because `include()` passes parent IDs as one JSON parameter, it works past D1's limit of 100 SQL parameters. You can pass several names or chain `.include()`, and combine it with `find`, `first`, `where`, `order` and `limit`.
+
+`reload()` re-reads the record together with the associations already included on it. `toJSON()` writes included associations and leaves unloaded ones out. Putting an unloaded association such as `post.comments` into JSON yourself throws, because it needs `await` or `include()`.
+
+After you change `comment.postId`, an included `comment.post` is no longer loaded, although its type does not show that. Await it to load the new parent, or save the record and call `reload()`.
+
+`include()` takes no nested names such as `'comments.author'`, and TypeScript rejects a name that is not an association.
+
+## Deleting child records
+
+Calling `destroy()` on a record that still has children, without `onDelete`, throws `RecordHasChildren` (with `model` and `id`) and leaves the database unchanged.
+
+Adding `{ onDelete: 'delete' }` to `hasMany()` deletes those children and their parent in one `db().batch()` call. Deletes continue through child models that also set `{ onDelete: 'delete' }`, including self-referential trees such as `replies` through a recursive SQL query. If any grandchild without `{ onDelete: 'delete' }` still points to a row being deleted, D1 rolls back the batch and throws `RecordHasChildren`.
+
+A cycle of `{ onDelete: 'delete' }` across two or more models throws an error naming the circle, once each of them has a record.
+
+Two children can also refer to each other, such as a channel with its last message and a message with its channel. SQLite then has no order in which it can delete both, so `destroy()` of their parent can throw `RecordHasChildren`. Set one of the two references to `null` first.
 
 ## To settle
 
-- How an application declares belongs-to relations and foreign keys
 - How an application declares many-to-many relations
+- Whether `include` supports nested associations
 - Whether an association can cross databases
 
 ## References

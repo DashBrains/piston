@@ -43,6 +43,11 @@ export function columnName(field: string): string {
   return snakeCase(field)
 }
 
+/** The parent `post` has its ID in the field `postId`. */
+export function foreignKeyOf(parent: string): string {
+  return `${parent}Id`
+}
+
 /** `BlogPost` becomes `blog_posts`. */
 export function tableName(className: string): string {
   const words = snakeCase(className).split('_')

@@ -5,8 +5,10 @@ import path from 'node:path'
 import { text } from 'node:stream/consumers'
 
 export const fixtures = path.join(import.meta.dirname, '../fixtures')
+const library = 'app/models/library'
 const bin = path.join(import.meta.dirname, '../../bin/piston.js')
 
+/** Copies the models without the library, so that tests can change one table. */
 export function copyModelsFixture(): string {
   const root = mkdtempSync(path.join(fixtures, 'copy-models-'))
 
@@ -16,7 +18,16 @@ export function copyModelsFixture(): string {
     })
   }
 
+  rmSync(path.join(root, library), { recursive: true })
+
   return root
+}
+
+/** Adds two models that refer to each other. */
+export function copyLibrary(root: string): void {
+  cpSync(path.join(fixtures, 'models', library), path.join(root, library), {
+    recursive: true,
+  })
 }
 
 export function copyCoreApplication(root: string): void {

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import { piston } from '../src/vite/index.js'
 import {
   copyCoreApplication,
+  copyLibrary,
   copyModelsFixture,
   runPiston,
 } from './support/models-fixture.js'
@@ -107,6 +108,43 @@ test.each([false, true])(
     expect(await request('/?id=1')).toMatchObject({ title: 'Hello' })
   },
 )
+
+test('a production build loads models that refer to each other', async () => {
+  copyLibrary(root)
+
+  writeFileSync(
+    path.join(root, 'app/controllers/posts_controller.ts'),
+    `export class PostsController extends Controller {
+      async index() {
+        const author = await Author.create({ name: 'Ada' })
+        const book = await Book.create({ title: 'First', authorId: author.id })
+        await author.update({ bestBookId: book.id })
+        const refused = await author.destroy().catch((error) => error.name)
+        const invalid = await Book.create({ title: 'Second', authorId: 99 }).catch((error) => error)
+        const [found] = await Author.include('books', 'bestBook')
+
+        return { found, refused, message: invalid.message, errors: invalid.errors }
+      }
+    }`,
+  )
+
+  await expectWrote(/create_authors_and_books_and_posts\.sql/)
+  expect(await migrate()).toMatchObject({ status: 0, stderr: '' })
+  const builder = await createBuilder(settings())
+  await builder.buildApp()
+  server = await preview({ ...settings(), preview: { port: 0 } })
+
+  expect(await request('/')).toMatchObject({
+    found: {
+      name: 'Ada',
+      bestBook: { title: 'First' },
+      books: [{ title: 'First', authorId: 1 }],
+    },
+    refused: 'RecordHasChildren',
+    message: 'Book is invalid. authorId: Does not exist.',
+    errors: { authorId: ['Does not exist'] },
+  })
+})
 
 test('an application without database gets neither the command nor its global names', async () => {
   copyCoreApplication(root)

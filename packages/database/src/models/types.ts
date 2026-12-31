@@ -1,8 +1,19 @@
 import { type InferInsertModel, type InferSelectModel } from 'drizzle-orm'
 import { type FieldSet } from '../fields/index.js'
-import { type ModelTable, type ownFields } from './table.js'
+import { type QueryMethods } from '../queries/index.js'
+import { type ModelTable, type ownFields } from '../records/index.js'
 
 type OwnField = (typeof ownFields)[number]
+
+/** Names a property that exists only for TypeScript. */
+export declare const updates: unique symbol
+
+/**
+ * The values that `update()` takes. Each model has its own, so a base class
+ * writes `Updates<this>`.
+ */
+export type Updates<Model extends { readonly [updates]: unknown }> =
+  Model[typeof updates]
 
 /** Shows the resulting fields in an editor in place of the calculation. */
 type Show<T> = { [K in keyof T]: T[K] } & {}
@@ -21,21 +32,31 @@ export type BaseClass = abstract new (...args: any) => object
 type ModelRecord<
   Base extends BaseClass,
   F extends FieldSet,
+  Parents,
 > = InstanceType<Base> &
-  Show<Omit<Row<F>, OwnField>> &
-  Readonly<Pick<Row<F>, OwnField>> & {
-    /** Changes the given fields and saves the record. */
-    update(values: Partial<Values<F>>): Promise<void>
+  Parents &
+  Show<Omit<Row<F>, OwnField>> & {
+    readonly [updates]: Partial<Values<F>>
   }
 
 /** What `ApplicationModel.fields({ … })` returns for a model to extend. */
-export type ModelClass<Base extends BaseClass, F extends FieldSet> = Omit<
+export type ModelClass<
+  Base extends BaseClass,
+  F extends FieldSet,
+  Parents,
+> = Omit<
   Base,
-  'prototype' | 'fields' | 'table' | 'create'
-> & {
-  new (values: Values<F>): ModelRecord<Base, F>
-  /** The Drizzle table, for a query that the model has no method for. */
-  readonly table: ModelTable<F>
-  /** Saves a new record and returns it. */
-  create<M>(this: new (values: Values<F>) => M, values: Values<F>): Promise<M>
-}
+  'prototype' | 'fields' | 'table' | 'create' | keyof QueryMethods<Row<F>>
+> &
+  QueryMethods<Row<F>> & {
+    /**
+     * Makes a record without saving it. Fields that the values leave out have
+     * their default, or null. `id`, `createdAt` and `updatedAt` are undefined
+     * until the first save, although their types do not say so.
+     */
+    new (values: Values<F>): ModelRecord<Base, F, Parents>
+    /** The Drizzle table, for a query that the model has no method for. */
+    readonly table: ModelTable<F>
+    /** Saves a new record and returns it. */
+    create<M>(this: new (values: Values<F>) => M, values: Values<F>): Promise<M>
+  }

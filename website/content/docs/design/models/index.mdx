@@ -9,15 +9,14 @@ features:
 ---
 
 <Callout title="Draft">
-  The `fields` syntax, custom methods, types without generated code,
-  `RecordInvalid` on invalid saves, `await post.comments` with `include` and
-  `onDelete: 'delete'` on `hasMany` are agreed. Typed fields, `required`,
-  `unique` and `default`, automatic `id` and timestamps, table and column names
-  with `static tableName`, `create`, `find`, `save`, `update`, `reload`,
-  `destroy`, `RecordNotFound`, `Post.table` and `db()` are built on D1. Queries
-  such as `where`, associations, validation rules (`max`, `check` and
-  `RecordInvalid`), turning `RecordNotFound` into a 404 in controllers, Postgres
-  and Durable Object storage are planned.
+  Typed fields, `required`, `unique`, `default`, `min`, `max`, `check`,
+  automatic `id` and timestamps, table and column names with `static tableName`,
+  `create`, `find`, `save`, `update`, `reload`, `destroy`, `toJSON`, queries
+  (`where`, `order`, `limit`, `include`, `first`, `count`), associations
+  (`belongsTo`, `hasMany` with `onDelete: 'delete'`), `RecordNotFound`,
+  `RecordInvalid`, `RecordHasChildren`, `Post.table` and `db()` are agreed and
+  built on D1. Turning `RecordNotFound` into a 404 and `RecordInvalid` into a
+  422 in controllers, Postgres and Durable Object storage are planned.
 </Callout>
 
 An application defines `ApplicationModel extends Model` in `app/models/application_model.ts`, and each model extends `ApplicationModel.fields({ ... })` to declare its columns and keep its behavior in the class body.
@@ -25,7 +24,7 @@ An application defines `ApplicationModel extends Model` in `app/models/applicati
 ```ts title="app/models/post.ts"
 export class Post extends ApplicationModel.fields({
   slug: string().required().unique(),
-  title: string().required(),
+  title: string().required().min(1).max(120),
   body: text(),
   published: boolean().default(false),
   publishedAt: datetime(),
@@ -46,7 +45,7 @@ export class Post extends ApplicationModel.fields({
 }
 ```
 
-The `fields` call, the field types and rules shown above, getters such as `excerpt` and instance methods such as `rename` are built. Methods on `ApplicationModel` are available in every model. `hasMany`, `onDelete: 'delete'` and `this.where` in the sample are planned and not built yet.
+Methods on `ApplicationModel` are available in every model.
 
 ## Field types and rules
 
@@ -61,15 +60,13 @@ Six field types are built for D1.
 | `boolean()`  | `boolean`       | `integer` in boolean mode |
 | `datetime()` | `Date`          | `integer` in milliseconds |
 
-Three column rules are built. `required()` adds `NOT NULL`, `unique()` adds a unique constraint, and `default(value)` or `default(() => value)` sets the value for a new record that leaves the field out. A field with `default()` is never empty, and a function runs once for each new record.
+Fields support `required()`, `unique()`, `default(value)` or `default(() => value)`, `min()`, `max()` and `check()` with Zod, plus `belongsTo()` for parent foreign keys. See [Validations](/docs/design/models/validations) for field rules and `RecordInvalid`, and [Associations](/docs/design/models/associations) for `belongsTo()`, `hasMany()` and `include()`.
 
-Every record also gets `id` (an auto-incrementing integer primary key), `createdAt` and `updatedAt`. Piston rejects a field that reuses `id`, `createdAt`, `updatedAt` or the name of a method that every model has.
-
-Validation rules such as `max` and `check` with Zod are planned and not built yet. Once validations are built, saving an invalid record will throw `RecordInvalid`.
+A new record gets its defaults and `null` in its empty fields when you construct it with `new Post(...)`. A field with `default()` is never `null`, and a default function runs once for each new record. Every record also gets `id` (an auto-incrementing integer primary key), `createdAt` and `updatedAt`, which the first save sets. Piston rejects a field that reuses `id`, `createdAt`, `updatedAt` or the name of a method that every model has.
 
 ## Types
 
-TypeScript infers every field type from `ApplicationModel.fields`, without generated code. `post.body` is `string | null`, `post.published` is `boolean` because it has a default, `post.id`, `post.createdAt` and `post.updatedAt` are read-only, and `Post.create({ title: 'Hello' })` fails to compile because `slug` is missing. Runtime validation with Zod is planned and not built yet.
+TypeScript infers every field type from `ApplicationModel.fields()`, without generated code. `post.body` is `string | null`, `post.published` is `boolean` because it has a default, `post.id`, `post.createdAt` and `post.updatedAt` are read-only, and `Post.create({ title: 'Hello' })` fails to compile because `slug` is missing. `check()` narrows a field's type to what Zod returns, and `include()` narrows associations from `PromiseLike` to loaded values.
 
 ## Reading and writing
 
@@ -84,22 +81,24 @@ await post.reload()
 await post.destroy()
 ```
 
-- `Post.create` builds a record and inserts it into the table.
-- `Post.find` loads a record by its whole-number ID or the text form of that ID (such as from a URL) and throws `RecordNotFound` for a missing ID or any non-numeric text. Turning `RecordNotFound` into a 404 in controllers is planned and not built yet.
-- `post.save` inserts a new record or updates only the fields that changed since the last save, skipping the query when nothing changed.
+- `Post.create` builds a record, validates it and inserts it into the table.
+- `Post.find` loads a record by its whole-number ID or the text form of that ID (such as from a URL) and throws `RecordNotFound` for a missing ID or any non-numeric text. See [Errors](/docs/design/foundations/errors) for planned HTTP status mapping.
+- `post.save` validates the whole record, then inserts a new record or updates only the fields that changed since the last save, skipping the query when nothing changed. On one record, `save`, `update`, `reload` and `destroy` each wait for the one before.
 - `post.update` assigns the given fields and calls `save`.
-- `post.reload` reads the record from the database again and drops unsaved changes.
-- `post.destroy` deletes the record by ID.
+- `post.reload` reads the record and any included associations from the database again and drops the unsaved changes made before the call.
+- `post.destroy` deletes the record by ID, with any `hasMany()` children that set `{ onDelete: 'delete' }`, or throws `RecordHasChildren`.
 
 Saving a change to a record that is no longer in the table, reloading it or deleting it throws `RecordNotFound`.
 
-A constructor that you write also runs each time `find` loads a record, so keep it free of side effects.
+A constructor that you write also runs each time a query loads a record, so keep it free of side effects.
 
-Every model also implements `toJSON`, which returns `id`, the model's fields and the timestamps so a controller can send a record as JSON.
+Every model implements `toJSON`, which returns `id`, the model's fields, the timestamps and any included associations so a controller can send a record as JSON.
 
-Query builders (`where`, `order`, `limit`, `include`) and associations are planned and not built yet. Once associations are built, `await post.comments` will run the query or return what `include` loaded, and deleting a parent with children will fail unless `hasMany` sets `onDelete: 'delete'`.
+Use [Queries and scopes](/docs/design/models/queries) for `where`, `order`, `limit`, `first` and `count`, and [Associations](/docs/design/models/associations) for `belongsTo`, `hasMany` and `include`.
 
-For a query that these methods do not cover, drop down to Drizzle with `db()` and `Post.table`. Both are built. `db()` returns the Drizzle D1 client without `transaction()`, because D1 rejects `BEGIN`. Use `db().batch()` to commit several writes together.
+For a query that these methods do not cover, drop down to Drizzle with `db()` and `Post.table`. `db()` returns the Drizzle D1 client without `transaction()`, because D1 rejects `BEGIN`. Use `db().batch()` to commit several writes together (see [Transactions](/docs/design/models/transactions)).
+
+When D1 rejects a query that a model runs, the error holds only D1's own message. An error from your own `db()` query comes from Drizzle and lists every value of the query, so do not log it when a value is a secret.
 
 ```ts
 const rows = await db().select().from(Post.table)

@@ -1,53 +1,87 @@
 import { eq } from 'drizzle-orm'
-import { db } from '../connection/db.js'
+import {
+  type Definitions,
+  type FieldsOf,
+  type Parents,
+  type ParentsOf,
+  attachChildren,
+  defineParents,
+  deleteRecord,
+  includedNames,
+  loadAssociations,
+  loadedNames,
+  readDefinitions,
+} from '../associations/index.js'
+import { runQuery } from '../connection/index.js'
 import { type FieldSet } from '../fields/index.js'
-import { tableName } from './names.js'
-import { RecordNotFound } from './record-not-found.js'
-import { type ModelTable, buildTable, ownFields } from './table.js'
-import { type BaseClass, type ModelClass } from './types.js'
+import { Queryable } from '../queries/index.js'
+import {
+  type ModelTable,
+  RecordNotFound,
+  isOwnField,
+  loadRow,
+  ownFields,
+  tableOf,
+} from '../records/index.js'
+import { validate } from '../validations/index.js'
+import { changesBetween, editsToSave } from './changes.js'
+import {
+  type BaseClass,
+  type ModelClass,
+  type Updates,
+  type updates,
+} from './types.js'
+import { type SavedRow, insertRow, updateRow } from './write-row.js'
 
 type AnyRow = Record<string, unknown>
 type AnyModel = typeof Model
-type SavedRow = AnyRow & { id: number }
 type RecordState =
   | { kind: 'new' }
   | { kind: 'saved'; row: SavedRow }
   | { kind: 'destroyed'; id: number }
 
-const tables = new WeakMap<AnyModel, ModelTable<FieldSet>>()
-
 /** Holds one row of a table, with the methods that change it. */
-export abstract class Model {
+export abstract class Model extends Queryable {
   /** Overrides the table name that Piston takes from the class. */
   static readonly tableName?: string
 
   /** The fields given to `fields()`. A class without fields has none. */
   static readonly definedFields?: FieldSet
 
+  /** The parents given to `fields()`, by name. */
+  static readonly definedParents?: Parents
+
+  /** Undefined until the first save, although the type does not say so. */
+  declare readonly id: number
+  declare readonly createdAt: Date
+  declare readonly updatedAt: Date
+
+  /** Exists only for TypeScript. See `Updates`. */
+  declare readonly [updates]: unknown
+
   #state: RecordState = { kind: 'new' }
+  #running: Promise<unknown> | undefined
 
   constructor(values: object = {}) {
+    super()
     this.#assign(values)
+    this.#fillIn()
   }
 
   /** Returns a base class whose records have the given fields. */
-  static fields<Base extends BaseClass, F extends FieldSet>(
+  static fields<Base extends BaseClass, D extends Definitions>(
     this: Base,
-    fields: F,
-  ): ModelClass<Base, F> {
+    definitions: D,
+  ): ModelClass<Base, FieldsOf<D>, ParentsOf<D>> {
     const Parent = this as unknown as typeof Model
-    const definitions = { ...fields }
+    const { fields, parents } = readDefinitions(definitions)
 
     class WithFields extends Parent {
-      static readonly definedFields = definitions
-
-      async update(values: object): Promise<void> {
-        this.#assign(values)
-        await this.save()
-      }
+      static readonly definedFields = fields
+      static readonly definedParents = parents
     }
 
-    for (const field of Object.keys(definitions)) {
+    for (const field of [...Object.keys(fields), ...Object.keys(parents)]) {
       if (field in WithFields.prototype || isOwnField(field)) {
         throw new Error(
           `A model cannot have a field named ${field}, because every record already has one. Rename the field.`,
@@ -55,34 +89,13 @@ export abstract class Model {
       }
     }
 
-    return WithFields as unknown as ModelClass<Base, F>
+    defineParents(WithFields.prototype, parents)
+
+    return WithFields as unknown as ModelClass<Base, FieldsOf<D>, ParentsOf<D>>
   }
 
   static get table(): ModelTable<FieldSet> {
-    const known = tables.get(this)
-
-    if (known) return known
-
-    if (this.definedFields === undefined) {
-      throw new Error(
-        `${this.name} has no fields. Extend ApplicationModel.fields({ … }) to give it some.`,
-      )
-    }
-
-    if (Object.hasOwn(this, 'definedFields')) {
-      throw new Error(
-        'A model needs a class of its own. Write "export class Post extends ApplicationModel.fields({ … }) {}".',
-      )
-    }
-
-    const table = buildTable(
-      this.tableName ?? tableName(this.name),
-      this.definedFields,
-    )
-
-    tables.set(this, table)
-
-    return table
+    return tableOf(this)
   }
 
   static async create(values: object): Promise<Model> {
@@ -95,106 +108,135 @@ export abstract class Model {
     return record
   }
 
-  /** Returns the record with this ID, or throws `RecordNotFound`. */
-  static async find<M extends Model>(
-    this: new (values: never) => M,
-    id: number | string,
-  ): Promise<M> {
-    const model = this as unknown as AnyModel
-    const row = await findRow(model, id)
-
+  static [loadRow](row: SavedRow): Model {
     const values = Object.fromEntries(
       Object.entries(row).filter(([field]) => !isOwnField(field)),
     )
 
-    // The row contains every declared attribute, including required ones.
-    const Constructor = this as new (values: object) => M
+    // The row holds every field, including the required ones.
+    const Constructor = this as unknown as new (values: object) => Model
     const record = new Constructor(structuredClone(values))
     record.#load(row)
 
     return record
   }
 
-  /** Writes a new record, or the fields that changed since the last save. */
-  async save(): Promise<void> {
-    const model = this.constructor as AnyModel
-    const { table } = model
-    const state = this.#state
-    const values = structuredClone(this.#values())
-
-    if (state.kind === 'destroyed') {
-      throw new RecordNotFound(model.name, state.id)
-    }
-
-    if (state.kind === 'new') {
-      const [row] = await db()
-        .insert(table)
-        .values(values as never)
-        .returning()
-
-      if (row === undefined) {
-        throw new Error(`${model.name} insert did not return a record.`)
-      }
-
-      // Drizzle's dynamic column map drops the known ID type from returning().
-      this.#loadSaved(row as SavedRow, values)
-
-      return
-    }
-
-    const changes = this.#changes(state.row)
-
-    if (Object.keys(changes).length === 0) return
-
-    const { id } = state.row
-
-    const [row] = await db()
-      .update(table)
-      .set(changes as never)
-      .where(eq(table.id, id))
-      .returning()
-
-    if (row === undefined) throw new RecordNotFound(model.name, id)
-
-    this.#loadSaved(row as SavedRow, values)
+  /**
+   * Changes the given fields and saves the record. To add to it in a base
+   * class, write `override async update(values: Updates<this>)`, which keeps the
+   * types of each model's fields.
+   */
+  async update(values: Updates<this>): Promise<void> {
+    this.#assign(values as object)
+    await this.save()
   }
 
-  /** Reads the record again and discards unsaved changes. */
+  /**
+   * Writes a new record, or the fields that changed since the last save. A
+   * second call waits for the first, so a new record is inserted once.
+   */
+  save(): Promise<void> {
+    return this.#inTurn(() => this.#save())
+  }
+
+  /**
+   * Reads the record and its included associations again, and discards the
+   * unsaved changes made before this call.
+   */
   async reload(): Promise<this> {
-    const model = this.constructor as AnyModel
-    const id = this.#savedId(model)
-    this.#load(await findRow(model, id))
+    const discarded = structuredClone(this.#values())
+    await this.#inTurn(() => this.#reload(discarded))
 
     return this
   }
 
-  async destroy(): Promise<void> {
+  /**
+   * Deletes the record, with the children whose `hasMany()` says so. Throws
+   * `RecordHasChildren` when others remain.
+   */
+  destroy(): Promise<void> {
+    return this.#inTurn(() => this.#destroy())
+  }
+
+  /**
+   * Returns the fields and the included associations, so a controller can send
+   * JSON.
+   */
+  toJSON(): Record<string, unknown> {
+    const record = this as unknown as AnyRow
+    const model = this.constructor as AnyModel
+    const [id, ...timestamps] = ownFields
+
+    const names = [
+      id,
+      ...Object.keys(model.definedFields ?? {}),
+      ...timestamps,
+      ...loadedNames(model, this),
+    ]
+
+    return Object.fromEntries(names.map((name) => [name, record[name]]))
+  }
+
+  /**
+   * Finishes one save, reload or destroy before the next one starts. An answer
+   * that arrives late would otherwise undo what a later call did. Without one
+   * to wait for, it starts at once, before the caller can edit the record.
+   */
+  async #inTurn(run: () => Promise<void>): Promise<void> {
+    while (this.#running !== undefined) await this.#running
+
+    const running = run()
+    this.#running = Promise.allSettled([running])
+
+    try {
+      await running
+    } finally {
+      this.#running = undefined
+    }
+  }
+
+  async #save(): Promise<void> {
+    this.#requireExisting()
+
+    const model = this.constructor as AnyModel
+    const values = structuredClone(this.#values())
+    const saved = this.#state.kind === 'saved' ? this.#state.row : undefined
+
+    // A check can change a date in place, and that is not an edit.
+    const valid = await validate(model, structuredClone(values))
+
+    const row =
+      saved === undefined
+        ? await insertRow(model, valid)
+        : await updateRow(model, saved, editsToSave(saved, values, valid))
+
+    this.#loadSaved(row, values)
+  }
+
+  async #reload(discarded: AnyRow): Promise<void> {
     const model = this.constructor as AnyModel
     const id = this.#savedId(model)
     const { table } = model
+    const names = includedNames(model, this)
 
-    const [row] = await db()
-      .delete(table)
-      .where(eq(table.id, id))
-      .returning({ id: table.id })
+    const [row] = await runQuery((database) =>
+      database.select().from(table).where(eq(table.id, id)),
+    )
 
     if (row === undefined) throw new RecordNotFound(model.name, id)
 
-    this.#state = { kind: 'destroyed', id }
+    const edits = this.#editsSince(discarded)
+    this.#load(row as SavedRow)
+    Object.assign(this, edits)
+    await loadAssociations(model, [this], names)
   }
 
-  /** Returns the fields and their values, so a controller can send JSON. */
-  toJSON(): Record<string, unknown> {
-    const record = this as unknown as AnyRow
-    const { definedFields = {} } = this.constructor as AnyModel
-    const [id, ...timestamps] = ownFields
+  async #destroy(): Promise<void> {
+    const model = this.constructor as AnyModel
+    const id = this.#savedId(model)
+    await deleteRecord(model, id)
 
-    return Object.fromEntries(
-      [id, ...Object.keys(definedFields), ...timestamps].map((field) => [
-        field,
-        record[field],
-      ]),
-    )
+    this.#state = { kind: 'destroyed', id }
   }
 
   #assign(values: object): void {
@@ -214,34 +256,55 @@ export abstract class Model {
     }
   }
 
+  /** Gives the fields that nobody set their default, or null. */
+  #fillIn(): void {
+    const record = this as unknown as AnyRow
+    const { definedFields = {} } = this.constructor as AnyModel
+
+    for (const [field, definition] of Object.entries(definedFields)) {
+      if (record[field] === undefined) {
+        record[field] = definition.initialValue()
+      }
+    }
+  }
+
   #load(row: SavedRow): void {
     // A mutable Date on the record must not change the saved snapshot.
     Object.assign(this, structuredClone(row))
     this.#state = { kind: 'saved', row }
+    attachChildren(this.constructor as AnyModel, this, row.id)
   }
 
   /** Loads what a save returned, and keeps edits made while it ran. */
   #loadSaved(row: SavedRow, sent: AnyRow): void {
-    const edits = Object.entries(this.#values()).filter(
-      ([field, value]) => !isSame(value, sent[field]),
-    )
-
+    const edits = changesBetween(sent, this.#values())
     this.#load(row)
-    Object.assign(this, Object.fromEntries(edits))
+    Object.assign(this, edits)
+  }
+
+  /** A save can change a value too, but only an edit differs from the row. */
+  #editsSince(earlier: AnyRow): AnyRow {
+    const saved = this.#state.kind === 'saved' ? this.#state.row : {}
+    const unsaved = changesBetween(saved, this.#values())
+
+    return changesBetween(earlier, { ...earlier, ...unsaved })
   }
 
   #savedId(model: AnyModel): number {
+    this.#requireExisting()
     const state = this.#state
 
-    if (state.kind === 'new') {
+    if (state.kind !== 'saved') {
       throw new Error(`${model.name} has not been saved.`)
     }
 
-    if (state.kind === 'destroyed') {
-      throw new RecordNotFound(model.name, state.id)
-    }
-
     return state.row.id
+  }
+
+  #requireExisting(): void {
+    if (this.#state.kind !== 'destroyed') return
+
+    throw new RecordNotFound(this.constructor.name, this.#state.id)
   }
 
   #values(): AnyRow {
@@ -252,39 +315,4 @@ export abstract class Model {
       Object.keys(definedFields).map((field) => [field, record[field]]),
     )
   }
-
-  #changes(saved: AnyRow): AnyRow {
-    return Object.fromEntries(
-      Object.entries(this.#values()).filter(
-        ([field, value]) => value !== undefined && !isSame(value, saved[field]),
-      ),
-    )
-  }
-}
-
-async function findRow(
-  model: AnyModel,
-  id: number | string,
-): Promise<SavedRow> {
-  const { table } = model
-  // A URL carries an ID as text. Text that is not a whole number matches no record.
-  const number = /^\d+$/.test(String(id)) ? Number(id) : NaN
-
-  if (Number.isSafeInteger(number)) {
-    const [row] = await db().select().from(table).where(eq(table.id, number))
-
-    if (row !== undefined) return row
-  }
-
-  throw new RecordNotFound(model.name, id)
-}
-
-function isOwnField(field: string): boolean {
-  return (ownFields as readonly string[]).includes(field)
-}
-
-function isSame(value: unknown, saved: unknown): boolean {
-  return value instanceof Date && saved instanceof Date
-    ? value.getTime() === saved.getTime()
-    : value === saved
 }

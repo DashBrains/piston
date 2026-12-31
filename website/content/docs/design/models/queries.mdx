@@ -1,26 +1,108 @@
 ---
 title: Queries and scopes
-description: Filtering, ordering, paging and named scopes.
+description: Chained filters, ordering, limits, counts and reusable query methods on D1.
 features:
-  Chained filters: not designed
+  Chained filters: built
   Scopes: not designed
   Pages of results: not designed
   Loading records in batches: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Chained queries (`where`, `order`, `limit`, `include`, `first`, `find` and
+  `count`), Drizzle conditions in `where` and static query methods are agreed
+  and built on D1. A dedicated scopes API, pagination and loading records in
+  batches are not designed yet.
 </Callout>
 
-Common queries read well on the model, and complex ones stay in Drizzle.
+Common queries chain directly on a model class, and complex SQL drops down to Drizzle. The samples use a `Post` with the fields `title`, `views` and `publishedAt`.
+
+```ts
+const recent = await Post.where({
+  publishedAt: { not: null },
+  views: { gte: 10 },
+})
+  .order('publishedAt', 'desc')
+  .limit(10)
+  .include('comments')
+```
+
+Each chaining method (`where`, `order`, `limit`, `include`) returns a new `Query` and leaves the query it started from unchanged. Awaiting a query runs the SQL and returns model records, and awaiting the same query again runs it again.
+
+## Filtering with where
+
+`where()` accepts an object of field filters or a Drizzle SQL condition. Multiple fields in one object and chained `.where()` calls combine with `AND`.
+
+| Filter form       | Example                         | Matches                                                        |
+| ----------------- | ------------------------------- | -------------------------------------------------------------- |
+| Exact value       | `{ title: 'First' }`            | Rows equal to the value                                        |
+| `null`            | `{ views: null }`               | Rows where the column is `NULL`                                |
+| List              | `{ id: [1, 2, 3] }`             | Rows matching any item in the list (`[]` matches nothing)      |
+| Operators         | `{ views: { gte: 5, lt: 20 } }` | Rows matching every operator (`not`, `gt`, `gte`, `lt`, `lte`) |
+| Drizzle condition | `like(Post.table.title, '%a%')` | Any Drizzle SQL expression, wrapped in parentheses             |
+
+`not` accepts a value, `null` or a list. `{ views: { not: null } }` matches non-empty columns (`IS NOT NULL`), while `{ views: { not: 5 } }` and `{ views: { not: [5] } }` include empty (`null`) fields so `not` matches JavaScript `!==` instead of SQL `!=`.
+
+A list takes one parameter, however long it is, so it does not run into D1's limit of 100 parameters in a query. A list cannot hold `null` or `undefined`.
+
+`where()` throws an error for an `undefined` filter (such as an empty Drizzle `or()`), an `undefined` field or operator value, `NaN`, an infinite number, an invalid date, an empty operator object `{}`, an unknown operator, `null` inside a list or an unknown field name. TypeScript also rejects `null` on a required field and rejects mismatched value types.
+
+Check request data with Zod before you pass it to `where()`, because `where()` interprets plain objects as operator filters. If a route reads JSON and passes `body.token` straight into `User.where({ token: body.token })` without checking that it is a string, a caller can send `{ "token": { "not": null } }` and match every user with a token.
+
+## Ordering, limiting and running
+
+- `order(field, direction)` sorts ascending by default or descending with `'desc'`. Chaining `.order()` sorts ties by the next field. Any other direction throws.
+- `limit(count)` accepts a whole number from `0` up. Passing a negative number or a decimal throws, because SQLite treats a negative limit as no limit.
+- `include(...names)` eager-loads [associations](/docs/design/models/associations) with one more query per name.
+- `first()` returns the first matching record or `null`. Without an `order()`, it orders by `id` ascending.
+- `find(id)` loads one matching record by whole-number ID or numeric text and throws `RecordNotFound` when no matching record has that ID. Chaining it after `where()` restricts the lookup, as in `Post.published().find(id)`.
+- `count()` counts matching rows in SQL without loading records, capped by `limit()` when set.
+
+## Reusable query methods
+
+Put reusable filters as static methods on the model.
+
+```ts title="app/models/post.ts"
+export class Post extends ApplicationModel.fields({
+  title: string().required(),
+  views: integer(),
+  publishedAt: datetime(),
+}) {
+  static published() {
+    return this.where({ publishedAt: { not: null } })
+  }
+}
+
+const latest = await Post.published().order('publishedAt', 'desc').limit(5)
+```
+
+A method on `ApplicationModel` works in every model. It must declare `this`, so that its records keep the type of the model that calls it:
+
+```ts title="app/models/application_model.ts"
+import { type Query } from '@pistonjs/database'
+
+export abstract class ApplicationModel extends Model {
+  static newest<M extends Model>(
+    this: (abstract new (values: never) => M) & Pick<typeof Model, 'order'>,
+  ): Query<M> {
+    return this.order('id', 'desc')
+  }
+}
+```
+
+`await Post.newest()` then returns `Post` records. After such a method, `where()` and `order()` also accept the names of methods and associations, and fail when the query is built.
+
+A method that callers chain from must not be `async`. Because `Query` implements `PromiseLike`, returning a query from an `async` function runs it immediately and returns `Promise<Post[]>` instead of `Query`, so callers cannot chain `.order()`, `.limit()` or `.include()`.
+
+Turning a query into JSON throws, so a controller that forgets `await` fails instead of sending an empty object.
+
+For joins, aggregates or SQL outside this API, drop down to Drizzle with `db()` and `Post.table` on the [models page](/docs/design/models#reading-and-writing).
 
 ## To settle
 
-- Whether `where` returns a chainable query
-- How a model names and types reusable queries (scopes)
+- Whether Piston needs a scopes API beyond plain static methods
 - How cursor and page-number paging work
 - How an application loads records in batches
-- Where the model API stops and Drizzle begins
 
 ## References
 

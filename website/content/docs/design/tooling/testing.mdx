@@ -14,12 +14,13 @@ features:
 <Callout title="Draft">
   Tests in the Workers runtime with a local `DB` binding and automatic D1
   migrations before each test file are agreed and built. Recorded jobs and
-  factories are agreed and planned. `piston test`, emptying storage between
-  tests in one file, response checks, fake services and the other helpers on
-  this page are planned proposals.
+  factories are agreed and planned. `piston test`, R2 and Durable Objects in
+  tests, generators writing tests, emptying storage between tests in one file,
+  response checks, fake services and the other helpers on this page are planned
+  proposals.
 </Callout>
 
-Tests run on Vitest inside the Workers runtime with a local D1 database. An application with `@pistonjs/database` in its `package.json` gets the `DB` binding without a config file, and Vitest applies pending migrations from `db/migrate/` before each test file runs. R2 and Durable Objects in tests, generators writing tests and the `piston test` command are planned and not built yet.
+Tests run on Vitest inside the Workers runtime with a local D1 database. An application with `@pistonjs/database` in its `package.json` gets the `DB` binding without a config file, and Vitest applies pending migrations from `db/migrate/` before each test file runs. Model tests run against D1 today using `create()`, queries, `include()` and `RecordInvalid`.
 
 ```ts title="test/controllers/posts_controller_test.ts"
 test('publishing a post notifies followers', async () => {
@@ -34,11 +35,11 @@ test('publishing a post notifies followers', async () => {
 })
 ```
 
-In this sample, `post.reload()` is built. `UserFactory`, `PostFactory`, `actingAs`, `response.assertOk()`, `assertEnqueued` and `NotifyFollowersJob` are planned and not built yet.
+In this sample, `post.reload()` is built, while the factories, `actingAs`, `response.assertOk()`, `assertEnqueued` and `NotifyFollowersJob` belong to the planned test helpers.
 
 ## Test data
 
-Factories are planned and not built yet. A factory will create valid records, and a test will pass only the values it cares about.
+A factory creates valid records, and a test passes only the values it cares about.
 
 ```ts title="test/factories/post_factory.ts"
 export class PostFactory extends Factory {
@@ -50,15 +51,13 @@ export class PostFactory extends Factory {
 
 ## A clean start
 
-Cloudflare's test tool [separates storage per file](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/), so tests in one file share their data. Applying pending migrations once before each test file is built. Emptying storage before each individual test while keeping the tables is planned and not built yet.
+Cloudflare's test tool [separates storage per file](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/), so tests in one file share their data. Vitest applies pending migrations once before each test file. Emptying storage before each individual test while keeping the tables will isolate tests inside one file.
 
 ## Jobs
 
-Recorded jobs are planned and not built yet. Piston will record the jobs that a test enqueues instead of running them, with `assertEnqueued` to check the record and `runJobs()` to run the waiting jobs.
+Piston will record the jobs that a test enqueues instead of running them, with `assertEnqueued` to check the record and `runJobs()` to run the waiting jobs.
 
 ## Other helpers
-
-All helpers in this table are planned and not built yet.
 
 | To test                | The test can                                            |
 | ---------------------- | ------------------------------------------------------- |

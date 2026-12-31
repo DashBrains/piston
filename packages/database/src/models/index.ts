@@ -1,2 +1,2 @@
 export { Model } from './model.js'
-export { RecordNotFound } from './record-not-found.js'
+export type { Updates } from './types.js'

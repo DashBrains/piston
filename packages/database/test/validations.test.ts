@@ -1,0 +1,182 @@
+import * as z from 'zod'
+import { beforeEach, expect, test, vi } from 'vitest'
+import {
+  Model,
+  RecordInvalid,
+  boolean,
+  datetime,
+  float,
+  integer,
+  string,
+} from '../src/index.js'
+import * as blog from './blog/index.js'
+import { createTables, recordSql } from './support/tables.js'
+
+const { Comment, Post, User } = blog
+
+beforeEach(async () => {
+  vi.restoreAllMocks()
+  await createTables(blog)
+})
+
+async function errorsOf(write: Promise<unknown>) {
+  const error = await write.then(
+    () => undefined,
+    (reason: unknown) => reason,
+  )
+
+  if (!(error instanceof RecordInvalid)) throw error
+
+  return error.errors
+}
+
+test('lists the errors of every field and writes nothing', async () => {
+  const statements = recordSql()
+  const values = { title: 'x', status: 'gone' as 'draft', views: -1 }
+
+  const errors = await errorsOf(Post.create(values))
+
+  expect(errors).toEqual({
+    title: ['Too small: expected string to have >=2 characters'],
+    status: ['Invalid option: expected one of "draft"|"published"'],
+    views: ['Too small: expected number to be >=0'],
+  })
+
+  expect(statements).toEqual([])
+})
+
+test('names the model and the fields in the message', async () => {
+  await expect(
+    Comment.create({ body: null as never } as never),
+  ).rejects.toThrow('Comment is invalid. body: Required. postId: Required.')
+})
+
+test('checks the type of each field', async () => {
+  class Thing extends Model.fields({
+    text: string(),
+    whole: integer(),
+    decimal: float(),
+    flag: boolean(),
+    at: datetime(),
+  }) {}
+
+  const wrong = {
+    text: 1,
+    whole: 1.5,
+    decimal: NaN,
+    flag: 1,
+    at: '2026-01-01',
+  } as never
+
+  expect(Object.keys(await errorsOf(Thing.create(wrong)))).toEqual([
+    'text',
+    'whole',
+    'decimal',
+    'flag',
+    'at',
+  ])
+})
+
+test('keeps an edit made while a check runs', async () => {
+  const user = await User.create({ name: 'Ada', email: 'ada@example.com' })
+  user.email = 'EVE@example.com'
+  const saving = user.save()
+  user.name = 'Eve'
+  await saving
+
+  expect(user).toMatchObject({ name: 'Eve', email: 'eve@example.com' })
+  expect(await User.find(user.id)).toMatchObject({ name: 'Ada' })
+})
+
+test('validates a change, and reports it on update', async () => {
+  const post = await Post.create({ title: 'News' })
+
+  expect(
+    await errorsOf(post.update({ title: 'A title past the limit' })),
+  ).toEqual({ title: ['Too big: expected string to have <=20 characters'] })
+
+  post.title = null as never
+  expect(await errorsOf(post.save())).toEqual({ title: ['Required'] })
+  expect((await Post.find(1)).title).toBe('News')
+})
+
+test('saves what a check returns', async () => {
+  const user = await User.create({ name: 'Ada', email: 'Ada@Example.com' })
+  expect(user.email).toBe('ada@example.com')
+
+  const statements = recordSql()
+  await user.update({ email: 'ADA@example.com' })
+  expect(user.email).toBe('ada@example.com')
+  expect(statements).toEqual([])
+})
+
+test('reports a duplicate for its field, on create and update', async () => {
+  await User.create({ name: 'Ada', email: 'ada@example.com' })
+  const other = await User.create({ name: 'Bob', email: 'bob@example.com' })
+  const taken = { email: ['Already taken'] }
+
+  expect(
+    await errorsOf(User.create({ name: 'Eve', email: 'ADA@example.com' })),
+  ).toEqual(taken)
+
+  expect(await errorsOf(other.update({ email: 'ada@example.com' }))).toEqual(
+    taken,
+  )
+})
+
+test('reports a parent that does not exist, on create and update', async () => {
+  const user = await User.create({ name: 'Ada' })
+  const post = await Post.create({ title: 'News' })
+  const other = await Post.create({ title: 'Other' })
+
+  expect(
+    await errorsOf(Comment.create({ body: 'Hi', postId: 99, authorId: 98 })),
+  ).toEqual({ postId: ['Does not exist'], authorId: ['Does not exist'] })
+
+  const comment = await Comment.create({
+    body: 'Hi',
+    postId: post.id,
+    authorId: user.id,
+  })
+
+  await other.destroy()
+  const statements = recordSql()
+
+  expect(await errorsOf(comment.update({ postId: other.id }))).toEqual({
+    postId: ['Does not exist'],
+  })
+
+  // The lookup runs only after the write failed, for the changed parent.
+  expect(statements.map((statement) => statement.split(' ', 1)[0])).toEqual([
+    'update',
+    'select',
+  ])
+})
+
+test('does not mistake a value for a constraint error', async () => {
+  // Drizzle's own message holds the value, and this one breaks a foreign key.
+  const body = 'UNIQUE constraint failed: comments.body'
+
+  expect(await errorsOf(Comment.create({ body, postId: 99 }))).toEqual({
+    postId: ['Does not exist'],
+  })
+})
+
+test('runs an async check, and stops at the first check that fails', async () => {
+  const second = vi.fn(() => true)
+
+  class Code extends Model.fields({
+    code: string()
+      .check(z.string().refine(async (value) => value !== 'used', 'Used'))
+      .check(z.string().refine(second)),
+  }) {}
+
+  await createTables({ Code })
+
+  expect(await errorsOf(Code.create({ code: 'used' }))).toEqual({
+    code: ['Used'],
+  })
+
+  expect(second).not.toHaveBeenCalled()
+  expect((await Code.create({ code: 'new' })).code).toBe('new')
+})
