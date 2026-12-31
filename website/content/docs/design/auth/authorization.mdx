@@ -1,22 +1,55 @@
 ---
 title: Authorization
-description: Deciding who may do what.
+description: Planned policy classes that decide who may do what.
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Optional policy classes are agreed. The rest is a proposal. Nothing on this
+  page is built.
 </Callout>
 
 A policy class answers whether a user may act on a record.
 
-## To settle
+```ts title="app/policies/post_policy.ts"
+export class PostPolicy extends ApplicationPolicy<Post> {
+  update() {
+    return this.record.authorId === this.user.id
+  }
+}
+```
 
-- Whether rules live in policy classes or on the model
-- How list queries return only records the user may see
-- How Piston catches an action that omits an authorization check
-- How an application stores roles and permissions
+```ts
+async update() {
+  const post = await Post.find(this.params.id)
+  await this.authorize(PostPolicy, post, 'update')
+  return post.update(await this.params.permit(Post, 'title'))
+}
+```
+
+`authorize` throws `NotAllowed` when the answer is no, and Piston answers with a 403. TypeScript rejects a rule that the policy does not have and a record of another type.
+
+`piston generate policy Post` writes the class and its test.
+
+## Without a policy
+
+Policies are optional, and nothing else in Piston depends on them. A small application can use a function in [`static before`](/docs/design/controllers#before-actions).
+
+```ts
+export function requireAdmin(controller: ApplicationController) {
+  if (!controller.user.admin) throw new NotAllowed()
+}
+```
+
+A Hono middleware on a route works too, and so does any other permission library.
+
+## Open questions
+
+- How does a policy limit a list to the records that a user may see?
+- Can a test find an action that checks nothing?
+- How does an application store roles?
 
 ## References
 
-- [Stratal: Access control](https://stratal.dev/framework/access-control/)
 - [Pundit for Rails](https://github.com/varvet/pundit)
+- [Laravel: Policies](https://laravel.com/docs/12.x/authorization#creating-policies)
+- [Stratal: Access control](https://stratal.dev/framework/access-control/)

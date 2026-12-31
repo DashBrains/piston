@@ -2,13 +2,13 @@
   "title": "Foundations",
   "pages": [
     "conventions",
+    "building-blocks",
     "configuration",
     "generated-config",
     "context",
     "services",
     "errors",
-    "internationalization",
-    "plugins",
+    "cloudflare-services",
     "existing-apps"
   ]
 }

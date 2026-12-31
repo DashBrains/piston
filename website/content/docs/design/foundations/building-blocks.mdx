@@ -1,0 +1,43 @@
+---
+title: Building blocks
+description: What Piston maintains, what a generator writes and what stays with you.
+---
+
+<Callout title="Draft">
+  The split on this page is agreed. Nothing on it is built.
+</Callout>
+
+Piston ships small parts, not finished features. Three questions decide where a feature goes.
+
+- **Piston maintains it** when it is hard to get right on Cloudflare, or the same in every application. Job retries and the object registry are examples.
+- **A generator writes it** when most applications need it but each one changes it. Sign-in pages and API tokens are examples. The code is yours.
+- **Piston leaves it out** when Cloudflare, a library or a few lines of your own do it well.
+
+Each part works without the others. An application can use jobs without models, or replace [permission checks](/docs/design/auth/authorization) with its own.
+
+## What Piston leaves out
+
+| You need                       | Use                                                                                                                                                              |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Social login, passkeys, teams  | [Better Auth](https://better-auth.com/docs/introduction), as an optional add-on                                                                                  |
+| Payments                       | The provider's own library in a [service](/docs/design/foundations/services), and a [webhook](/docs/design/controllers/webhooks)                                 |
+| Notifications                  | A service that calls a mailer and a [room](/docs/design/durable-objects/rooms)                                                                                   |
+| Clients for other APIs         | A service that calls `fetch` with a timeout                                                                                                                      |
+| Events with several listeners  | A service or job that calls each one by name                                                                                                                     |
+| Full-text search               | [SQLite FTS5](https://developers.cloudflare.com/d1/sql-api/sql-statements/) or Postgres search, with a migration written by hand and Drizzle                     |
+| Record history and soft delete | A model for the versions, or a field such as `archivedAt`                                                                                                        |
+| Imports and exports            | A job for each part of a file in a [bucket](/docs/design/storage/r2)                                                                                             |
+| One job at a time              | A Durable Object that starts the job, or a unique index                                                                                                          |
+| A step after a group of jobs   | [Cloudflare Workflows](https://developers.cloudflare.com/workflows/)                                                                                             |
+| Idempotency keys               | A unique index on the key                                                                                                                                        |
+| API versions                   | A path prefix with its own controllers                                                                                                                           |
+| An OpenAPI description         | [Hono with Zod OpenAPI](https://hono.dev/examples/zod-openapi) for those routes                                                                                  |
+| A typed client                 | [Hono RPC](https://hono.dev/docs/guides/rpc) for those routes                                                                                                    |
+| Translations                   | A JavaScript translation library in a service                                                                                                                    |
+| An operations dashboard        | Your own controllers. [Failed jobs](/docs/design/jobs/failed-jobs) and [registered objects](/docs/design/durable-objects/registry) are models that you can query |
+| Backups of one Durable Object  | Cloudflare's [point-in-time recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/), called from a method                           |
+| A very busy Durable Object     | Several objects that share the data, or a [cache](/docs/design/storage/cache) in front                                                                           |
+| Cost reports                   | [Cloudflare's pricing](https://developers.cloudflare.com/workers/platform/pricing/) and dashboard                                                                |
+| Plugins                        | A normal npm package. Piston adds a plugin interface once two real plugins need one                                                                              |
+
+A feature on this list can become part of Piston when real applications keep writing the same code for it.

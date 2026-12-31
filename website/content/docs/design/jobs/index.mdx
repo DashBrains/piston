@@ -32,7 +32,7 @@ A wrong argument fails to compile. Zod checks the arguments again before `perfor
 - The job goes to the `default` queue. The queue's real name includes the application and environment, because a queue [has only one consumer](https://developers.cloudflare.com/queues/reference/how-queues-works/).
 - It retries up to five times after the first run. The wait before the next attempt is the attempt number to the fourth power plus two seconds, with jitter, as in Active Job. The wait never exceeds 24 hours, which is the most Queues allows.
 - Every error is retried, with one exception. If a record that the job needs was deleted, Piston drops the job and logs it.
-- After the last attempt, Piston records the job, its arguments and the error in a `failed_jobs` table. `piston jobs failed` lists them, and `piston jobs retry` enqueues them again.
+- After the last attempt, Piston records the job, its arguments and the error in a `failed_jobs` table. `FailedJob` is a normal model, so an application can query it. `piston jobs failed` lists them, and `piston jobs retry` enqueues them again.
 
 A dead letter queue catches a job when Piston cannot write that record or the application has no database. Cloudflare [deletes those messages](https://developers.cloudflare.com/queues/platform/limits/) after 14 days at most, or 24 hours on the free plan.
 
@@ -48,9 +48,9 @@ Piston counts attempts for each job class, so jobs on one queue can set differen
 
 ## Long delays
 
-Queues accept a [delay of up to 24 hours](https://developers.cloudflare.com/queues/platform/limits/). Piston stores a job with a longer delay in the database. An hourly sweep queues the jobs that are due within the next two hours, with the remaining delay.
+Queues accept a [delay of up to 24 hours](https://developers.cloudflare.com/queues/platform/limits/). `laterIn` with a longer delay throws an error that names the limit.
 
-The sweep deletes a stored job only after the queue accepts it. If the Worker stops between those two steps, the job runs twice, but it is never lost. Without a database, a delay over 24 hours throws an error that names the limit.
+For a longer wait, use a [Durable Object timer](/docs/design/durable-objects/timers), which has no such limit. Another way is a date column and a [scheduled job](/docs/design/jobs/schedules) that looks for the records that are due.
 
 ## Delivery
 

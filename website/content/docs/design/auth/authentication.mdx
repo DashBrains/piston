@@ -1,24 +1,87 @@
 ---
 title: Authentication
-description: Sign up, sign in and the current user.
+description: Planned sign-in code that the application owns, built on a few tested parts.
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Generated code that you own, small building blocks in Piston and Better Auth
+  as an optional add-on are agreed. The rest is a proposal. Nothing on this page
+  is built.
 </Callout>
 
-A generator adds users, sessions and password resets, and the application owns that code.
+Piston does not include a complete sign-in system. It provides the parts that are easy to get wrong, and a generator writes the rest into your application.
 
-## To settle
+```sh
+piston generate auth
+```
 
-- Whether Piston builds on Better Auth or generates its own code
-- How controllers, jobs and rooms read the current user
-- How Piston hashes passwords within Worker CPU limits
-- How accounts work when each tenant has its own Durable Object
+This writes a `User` and a `Session` model, their migrations, the sign-in pages, their controllers and the tests. With the mail package installed, it also writes the password reset. Everything it writes is normal application code that you can change or delete.
+
+## The parts in Piston
+
+| Part                    | What it does                                                                  |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `password()`            | A model field that stores only a hash and never appears in JSON               |
+| `User.authenticateBy()` | Finds a user by email and password. It hashes even when no user has the email |
+| `this.cookies.signed`   | Cookies that a visitor can read but not change                                |
+| `user.token()`          | A signed token with a purpose and an expiry, such as a password reset         |
+
+Rails has the same parts, as `has_secure_password`, `authenticate_by`, signed cookies and `generates_token_for`. You can use each one without the generator.
+
+A fix to one of these parts arrives with a Piston update. A fix to generated code does not, so the generated code contains no cryptography.
+
+## What the generator writes
+
+```ts title="app/models/user.ts"
+export class User extends ApplicationModel.fields({
+  email: string().required().unique().check(z.email()),
+  password: password().required(),
+}) {
+  sessions = hasMany(() => Session)
+}
+```
+
+```ts title="app/controllers/sessions_controller.ts"
+export class SessionsController extends ApplicationController {
+  static skipBefore: Before<SessionsController> = [
+    [requireUser, { only: ['new', 'create'] }],
+  ]
+
+  async create() {
+    const input = await this.params.parse(LoginForm)
+    const user = await User.authenticateBy(input)
+
+    if (!user) return this.render(SignInPage, { failed: true }, 422)
+
+    await use(Authentication).start(user)
+    return this.redirect('/')
+  }
+}
+```
+
+The generated `requireUser` runs before every action, so a page needs sign-in unless its controller [skips it](/docs/design/controllers#before-actions). `this.user` has the type `User`. It throws `NotSignedIn` when nobody is signed in, and the generated [`rescue`](/docs/design/foundations/errors) sends the visitor to the sign-in page.
+
+Each sign-in is a row in `sessions`, so deleting a user's rows signs them out everywhere.
+
+## Passwords and the Free plan
+
+Hashing a password is slow on purpose. In a local test of the Workers runtime, one `scrypt` hash with N=16384, r=16 and p=1 took about 56 ms. Cloudflare's Free plan [allows 10 ms of CPU time](https://developers.cloudflare.com/workers/platform/limits/) for a request.
+
+Password sign-in therefore needs the Workers Paid plan. Piston does not weaken the hash to fit.
+
+## More than passwords
+
+Social login, passkeys, two-factor and teams come from [Better Auth](https://better-auth.com/docs/introduction). `piston add better-auth` installs it, and it replaces the generated sign-in. You can also use any other library, because Piston only needs a `user` on the controller.
+
+## Open questions
+
+- Does Better Auth work with Piston's models, and inside a Durable Object?
+- How does an application move from the generated sign-in to Better Auth?
+- How do chat rooms read the current user?
 
 ## References
 
-- [Rails: Security and sessions](https://guides.rubyonrails.org/security.html)
+- [Rails: Authentication generator](https://guides.rubyonrails.org/security.html#authentication)
+- [Rails: `generates_token_for`](https://api.rubyonrails.org/classes/ActiveRecord/TokenFor/ClassMethods.html)
 - [Void: Authentication](https://void.cloud/guide/auth)
 - [Stratal: Authentication](https://stratal.dev/framework/auth/)
-- [Better Auth](https://better-auth.com/docs/introduction)

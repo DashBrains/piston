@@ -37,7 +37,9 @@ await room.post(user.id, 'Hello')
 const messages = await Room.get(roomId).history()
 ```
 
-`broadcast` sends to every connected browser and does nothing when there are none.
+`broadcast` sends to every connected browser and does nothing when there are none. `this.connections` lists the open connections with their users.
+
+Piston stops there. Showing who is online and sending missed messages are up to the application, because each chat does them differently. Both fit in a few methods on the room.
 
 ## The channel
 
@@ -65,9 +67,7 @@ Two objects cannot commit together. When a community deletes a room, it must be 
 
 ## Open questions
 
-- How does a room know who is present?
 - Does a channel name its messages the way a job names its arguments, so that Zod checks what a browser sends?
-- How does a client get the messages that it missed?
 - How does a room with more connections than one object accepts split its audience?
 - How does an object keep links to the objects that it owns?
 

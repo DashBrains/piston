@@ -1,4 +1,4 @@
 {
-  "title": "Email and notifications",
-  "pages": ["mailers", "inbound-email", "notifications"]
+  "title": "Email",
+  "pages": ["mailers", "inbound-email"]
 }

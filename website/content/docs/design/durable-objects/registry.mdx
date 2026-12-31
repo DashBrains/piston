@@ -32,7 +32,7 @@ Inside the object, `Product` reads and writes that store's own database. A model
 
 ## The registry
 
-Cloudflare has no documented way to list objects by name. An object also exists for any name you ask for, so a mistyped domain would silently open an empty store. Piston keeps a registry in the application's main database that solves both problems. Every object made with `create` is in it.
+Cloudflare has no documented way to list objects by name. An object also exists for any name you ask for, so a mistyped domain would silently open an empty store. Piston keeps a registry in the application's main database that solves both problems. Every object made with `create` is in it. `RegisteredObject` is a normal model, so an application can query the entries for its own admin page.
 
 `static lookup` adds a unique key, such as a domain. An object without one is found by its ID.
 

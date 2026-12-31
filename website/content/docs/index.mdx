@@ -16,6 +16,8 @@ A Workers app that uses D1, Queues, cron triggers, R2 and Durable Objects needs 
 
 Rails solved this for servers with conventions. A class with the right name in the right folder needs no further setup. Piston plans to apply that idea to Workers.
 
+It ships [building blocks](/docs/design/foundations/building-blocks), not finished features. A generator writes the code that each application changes, and that code is yours.
+
 ## Status
 
 Each feature has a page, marked in one of two ways.
@@ -25,18 +27,16 @@ Each feature has a page, marked in one of two ways.
 
 | Area                                                          | What it covers                                    |
 | ------------------------------------------------------------- | ------------------------------------------------- |
-| [Foundations](/docs/design/foundations/conventions)           | Conventions, services, config and errors          |
-| [Controllers and HTTP](/docs/design/controllers)              | Routing, input, responses, views and API features |
+| [Foundations](/docs/design/foundations/conventions)           | Conventions, building blocks, config and errors   |
+| [Controllers and HTTP](/docs/design/controllers)              | Routing, input, responses and views               |
 | [Models and databases](/docs/design/models)                   | Queries, associations, validations and migrations |
 | [Durable Objects](/docs/design/durable-objects)               | Tenants, rooms, timers and the registry           |
-| [Jobs and events](/docs/design/jobs)                          | Retries, schedules, workflows and events          |
-| [Files, KV and cache](/docs/design/storage/attachments)       | Attachments, uploads, images and caching          |
-| [Authentication and access](/docs/design/auth/authentication) | Sign-in, tokens, permissions and teams            |
-| [Email and notifications](/docs/design/messaging/mailers)     | Sending, receiving and notifying                  |
-| [AI and isolated code](/docs/design/ai/models)                | Models, agents, search and sandboxes              |
-| [Integrations](/docs/design/integrations/http-clients)        | Other services, flags and analytics               |
+| [Jobs](/docs/design/jobs)                                     | Retries, delays and schedules                     |
+| [Files, KV and cache](/docs/design/storage/attachments)       | Attachments, uploads and caching                  |
+| [Authentication and access](/docs/design/auth/authentication) | Sign-in, tokens and permissions                   |
+| [Email](/docs/design/messaging/mailers)                       | Sending and receiving                             |
 | [Tooling](/docs/design/tooling/command-line)                  | Commands, console, testing and upgrades           |
-| [Operations](/docs/design/operations/deployment)              | Deploys, logs, health and costs                   |
+| [Operations](/docs/design/operations/deployment)              | Deploys, logs and health                          |
 
 ## Not planned
 

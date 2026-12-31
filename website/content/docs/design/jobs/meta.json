@@ -1,12 +1,4 @@
 {
-  "title": "Jobs and events",
-  "pages": [
-    "schedules",
-    "failed-jobs",
-    "unique-jobs",
-    "batches",
-    "workflows",
-    "queues",
-    "events"
-  ]
+  "title": "Jobs",
+  "pages": ["schedules", "failed-jobs", "queues"]
 }
