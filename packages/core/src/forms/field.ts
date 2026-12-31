@@ -45,9 +45,56 @@ function formatsOf(schema: core.$ZodType): readonly unknown[] {
 
   if (inner !== undefined) return formatsOf(inner)
 
-  return [def, ...(def.checks ?? []).map(({ _zod }) => _zod.def)].map((rule) =>
+  return rulesOf(def).map((rule) =>
     'format' in rule ? rule.format : undefined,
   )
+}
+
+/**
+ * Whether an empty text passes the rules, as far as they show without running
+ * them. A rule can be slow, and a page should not wait for it.
+ */
+export function acceptsEmptyText(schema: core.$ZodType): boolean {
+  const def = defOf(schema)
+
+  if (def.type === 'pipe') return [def.in, def.out].every(acceptsEmptyText)
+
+  const inner = innerType(schema)
+
+  if (inner !== undefined) return acceptsEmptyText(inner)
+
+  switch (def.type) {
+    case 'any':
+    case 'transform':
+    case 'unknown':
+      return true
+    case 'union':
+      return def.options.some(acceptsEmptyText)
+    case 'enum':
+    case 'literal':
+      return schema._zod.values?.has('') ?? false
+    case 'string':
+      return rulesOf(def).every(allowsEmpty)
+    default:
+      return false
+  }
+}
+
+function allowsEmpty(rule: object): boolean {
+  if ('minimum' in rule) return rule.minimum === 0
+  if ('length' in rule) return rule.length === 0
+  if (!('format' in rule)) return true
+
+  return (
+    'pattern' in rule &&
+    rule.pattern instanceof RegExp &&
+    ''.search(rule.pattern) === 0
+  )
+}
+
+/** The rules of a type itself and those that a check added. */
+function rulesOf(def: core.$ZodTypes['_zod']['def']): readonly object[] {
+  return [def, ...(def.checks ?? []).map(({ _zod }) => _zod.def)]
 }
 
 /** Whether a browser sends nothing for it when no option is selected. */

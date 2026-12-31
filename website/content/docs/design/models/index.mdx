@@ -23,7 +23,7 @@ An application defines `ApplicationModel extends Model` in `app/models/applicati
 ```ts title="app/models/post.ts"
 export class Post extends ApplicationModel.fields({
   slug: string().required().unique(),
-  title: string().required().min(1).max(120),
+  title: string().required().max(120),
   body: text(),
   published: boolean().default(false),
   publishedAt: datetime(),

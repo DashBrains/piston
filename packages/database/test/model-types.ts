@@ -154,3 +154,5 @@ post.createdAt = new Date()
 post.updatedAt = new Date()
 // @ts-expect-error the D1 client does not expose transaction in its type.
 void db().transaction
+// @ts-expect-error only a text can be empty.
+integer().required({ allowEmpty: true })

@@ -181,18 +181,44 @@ test('runs an async check, and stops at the first check that fails', async () =>
   expect((await Code.create({ code: 'new' })).code).toBe('new')
 })
 
-test('treats empty text as required only for minimum 1 and keeps custom messages', async () => {
+test('required() refuses blank text with one message', async () => {
   class Entry extends Model.fields({
-    name: string().required().min(1),
+    name: string().required(),
     password: string().required().min(8),
-    slug: string().required().check(z.string().min(3, 'Choose a longer name')),
+    slug: string().check(z.string().min(3, 'Choose a longer name')).required(),
+    code: string()
+      .required()
+      .check(z.string().transform((value) => value.slice(1))),
   }) {}
 
   expect(
-    await errorsOf(Entry.create({ name: '', password: '', slug: '' })),
+    await errorsOf(
+      Entry.create({ name: '', password: ' \n', slug: '', code: 'x' }),
+    ),
   ).toEqual({
     name: ['Required'],
-    password: ['Must have at least 8 characters'],
-    slug: ['Choose a longer name'],
+    password: ['Required'],
+    slug: ['Required'],
+    code: ['Required'],
+  })
+})
+
+test('required({ allowEmpty: true }) refuses null and accepts empty text', async () => {
+  class Entry extends Model.fields({
+    body: string().required({ allowEmpty: true }).max(3),
+    note: string(),
+  }) {}
+
+  await createTables({ Entry })
+
+  const entry = await Entry.create({ body: '', note: '' })
+  expect(await Entry.find(entry.id)).toMatchObject({ body: '', note: '' })
+
+  expect(await errorsOf(entry.update({ body: null as never }))).toEqual({
+    body: ['Required'],
+  })
+
+  expect(await errorsOf(Entry.create({ body: 'long' }))).toEqual({
+    body: ['Must have at most 3 characters'],
   })
 })

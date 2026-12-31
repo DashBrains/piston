@@ -22,7 +22,7 @@ A rule on a model applies to every save of a record, from a controller, a job or
 import * as z from 'zod'
 
 export class User extends ApplicationModel.fields({
-  name: string().required().min(1).max(80),
+  name: string().required().max(80),
   email: string().required().unique().check(z.email().toLowerCase()),
   role: string()
     .check(z.enum(['member', 'admin']))
@@ -36,7 +36,8 @@ Applications install `zod` in their own `package.json`.
 
 Every save checks the whole record before writing, across `create()`, `save()` and `update()`. Each field checks its runtime type (`string`, whole number for `integer`, finite number for `float`, `boolean` and `Date` for `datetime`). Optional fields accept `null` and skip `min()`, `max()` and `check()` when `null`.
 
-- `required()` rejects `null` and omitted fields with `'Required'` and adds `NOT NULL` in D1. `required()` accepts an empty text `''`, so add `.min(1)` when a text must not be empty.
+- `required()` rejects `null` and omitted fields with `'Required'` and adds `NOT NULL` in D1. It also rejects a text that is empty or has only spaces, as Rails and Laravel do.
+- `required({ allowEmpty: true })` accepts such a text and still rejects `null` and an omitted field. Only `string()` and `text()` take this option.
 - `min(limit)` and `max(limit)` check character count on `string()` and `text()` and numeric bounds on `integer()` and `float()`. Calling them on `boolean()` or `datetime()` fails to compile.
 - `check(type)` accepts any Zod type whose output fits the field's column type, including async refinements. It narrows the field's TypeScript type to what Zod returns, so `z.enum(['member', 'admin'])` gives `user.role` the type `'member' | 'admin'`. It also saves what Zod returns, so `z.email().toLowerCase()` stores lower case and updates `user.email` in memory. Multiple `.check()` calls run in order and stop at the first failure. `min()` and `max()` apply to what the checks return, so `string().max(5).check(z.string().trim())` accepts `'  abc  '`. A check therefore sees a long text before `max()` rejects it. Give a slow check its own limit, as in `z.string().max(100).refine(isFree)`.
 
@@ -50,21 +51,21 @@ Zod's default messages are written for programmers. Because visitors read valida
 
 A message written in your own Zod type (such as `z.string().min(3, 'Choose a longer name')`) always wins over Piston's default message. Counts use the singular for `1` (such as `Must have at least 1 item`).
 
-| Failure                                                      | Message                                                                                                                         |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| Left out, `null` or empty text for a number, date or boolean | `Required`                                                                                                                      |
-| Text over its maximum                                        | `Must have at most 120 characters`                                                                                              |
-| Text under its minimum                                       | `Must have at least 8 characters`, or `Required` when the minimum is 1 and the text is empty                                    |
-| Exact length                                                 | `Must have exactly 4 characters`                                                                                                |
-| Number or integer over or under its limit                    | `Must be at most 10`, `Must be at least 1`, or `Must be less than 10`, `Must be more than 0` for exclusive limits               |
-| Date over or under its limit                                 | `Must be on or before 2026-12-31`, `Must be on or after 2026-01-01` (with the time when it is not midnight UTC)                 |
-| List or set size                                             | `Must have at most 3 items` (same forms as text)                                                                                |
-| File size                                                    | `Must be at most 5 MB` (same pattern as limits)                                                                                 |
-| Wrong type                                                   | `Must be a number`, `Must be a whole number`, `Must be a valid date`, `Must be true or false`, `Must be text`, `Must be a list` |
-| Not in an enum or literal                                    | `Must be one of: draft, published`, or `Required` for an empty text                                                             |
-| Email, URL or UUID format                                    | `Must be an email address`, `Must be a URL`, `Must be a valid UUID`, or `Has the wrong format` for other formats                |
-| Not a multiple                                               | `Must be a multiple of 5`                                                                                                       |
-| No union member fits or unknown failure                      | `Is not valid`                                                                                                                  |
+| Failure                                                                            | Message                                                                                                                         |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Left out, `null`, blank required text, or empty text for a number, date or boolean | `Required`                                                                                                                      |
+| Text over its maximum                                                              | `Must have at most 120 characters`                                                                                              |
+| Text under its minimum                                                             | `Must have at least 8 characters`, or `Required` when the minimum is 1 and the text is empty                                    |
+| Exact length                                                                       | `Must have exactly 4 characters`                                                                                                |
+| Number or integer over or under its limit                                          | `Must be at most 10`, `Must be at least 1`, or `Must be less than 10`, `Must be more than 0` for exclusive limits               |
+| Date over or under its limit                                                       | `Must be on or before 2026-12-31`, `Must be on or after 2026-01-01` (with the time when it is not midnight UTC)                 |
+| List or set size                                                                   | `Must have at most 3 items` (same forms as text)                                                                                |
+| File size                                                                          | `Must be at most 5 MB` (same pattern as limits)                                                                                 |
+| Wrong type                                                                         | `Must be a number`, `Must be a whole number`, `Must be a valid date`, `Must be true or false`, `Must be text`, `Must be a list` |
+| Not in an enum or literal                                                          | `Must be one of: draft, published`, or `Required` for an empty text                                                             |
+| Email, URL or UUID format                                                          | `Must be an email address`, `Must be a URL`, `Must be a valid UUID`, or `Has the wrong format` for other formats                |
+| Not a multiple                                                                     | `Must be a multiple of 5`                                                                                                       |
+| No union member fits or unknown failure                                            | `Is not valid`                                                                                                                  |
 
 ## Errors and database constraints
 
