@@ -13,8 +13,13 @@ const unchanged = new Set([
 
 const singulars = new Map(
   Object.entries({
+    aliases: 'alias',
     analyses: 'analysis',
+    bonuses: 'bonus',
     buses: 'bus',
+    caches: 'cache',
+    calories: 'calorie',
+    campuses: 'campus',
     children: 'child',
     cookies: 'cookie',
     crises: 'crisis',
@@ -37,9 +42,10 @@ const singulars = new Map(
     quizzes: 'quiz',
     shelves: 'shelf',
     statuses: 'status',
+    teeth: 'tooth',
     ties: 'tie',
     tomatoes: 'tomato',
-    teeth: 'tooth',
+    viruses: 'virus',
     wives: 'wife',
     wolves: 'wolf',
     women: 'woman',

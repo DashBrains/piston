@@ -32,7 +32,7 @@ test.each(['PATCH', 'PUT'])(
   },
 )
 
-test('a multipart POST can override to PATCH and keep a file', async () => {
+test('a multipart form names its method in the query string', async () => {
   const app = routes((r) => {
     r.patch('/upload', async (c) => {
       const file = (await c.req.formData()).get('file')
@@ -42,10 +42,9 @@ test('a multipart POST can override to PATCH and keep a file', async () => {
   })
 
   const body = new FormData()
-  body.set('_method', 'PATCH')
   body.set('file', new File(['data'], 'sample.txt'))
 
-  const response = await app.request(`${origin}/upload`, {
+  const response = await app.request(`${origin}/upload?_method=PATCH`, {
     method: 'POST',
     body,
     headers: { origin },
@@ -122,3 +121,51 @@ test.each(['', 'PATCH', 'PUT', 'DELETE', 'GET'])(
     expect(response.status).toBe(403)
   },
 )
+
+test('a multipart form reaches the action before its body is read', async () => {
+  let chunks = 0
+
+  const app = routes((r) => {
+    r.post('/upload', (c) => c.text(String(chunks)))
+  })
+
+  const body = new ReadableStream({
+    pull(controller) {
+      chunks += 1
+      controller.enqueue(new Uint8Array(1024))
+
+      if (chunks === 100) controller.close()
+    },
+  })
+
+  const response = await app.request(`${origin}/upload`, {
+    method: 'POST',
+    body,
+    headers: { origin, 'content-type': 'multipart/form-data; boundary=x' },
+  })
+
+  expect(Number(await response.text())).toBeLessThan(5)
+})
+
+test('a program without browser headers can post a form', async () => {
+  const response = await exports.default.fetch(`${origin}/method`, {
+    method: 'POST',
+    body: new URLSearchParams({ event: 'paid' }),
+  })
+
+  expect(await response.text()).toBe('POST')
+})
+
+test.each([
+  ['origin', 'null'],
+  ['sec-fetch-site', 'cross-site'],
+  ['sec-fetch-site', 'same-site'],
+])('a form post with %s: %s is blocked', async (name, value) => {
+  const response = await exports.default.fetch(`${origin}/method`, {
+    method: 'POST',
+    body: new URLSearchParams(),
+    headers: { [name]: value },
+  })
+
+  expect(response.status).toBe(403)
+})

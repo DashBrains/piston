@@ -9,7 +9,8 @@ type Selection<Action> =
   | { readonly except: readonly Action[]; readonly only?: never }
 
 type BeforeHook<C> = {
-  // A hook typed for a subclass only runs on instances of that class.
+  // Written as a method, so that TypeScript accepts a subclass's narrower list
+  // in place of the one it inherits.
   call(controller: C): Response | void | Promise<Response | void>
 }['call']
 
