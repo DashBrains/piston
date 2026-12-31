@@ -1,0 +1,103 @@
+import { registerHooks } from 'node:module'
+import { type ViteDevServer, createServer } from 'vite'
+import { corePackage, databasePackage } from './application-packages.js'
+import { autoload } from './autoload/index.js'
+
+export interface NodeRunOptions {
+  readonly routes: boolean
+}
+
+/**
+ * Runs application code in Node.js through Vite's SSR loader with stubs for
+ * the `cloudflare:*` modules that exist only inside a Worker.
+ */
+export async function runInNode<T>(
+  root: string,
+  { routes }: NodeRunOptions,
+  task: (server: ViteDevServer) => Promise<T>,
+): Promise<T> {
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (!specifier.startsWith('cloudflare:')) {
+        return nextResolve(specifier, context)
+      }
+
+      const source = [
+        `const unavailable = () => { throw new Error(${JSON.stringify(`${specifier} needs a running Worker.`)}) }`,
+        stubs[specifier] ?? '',
+      ].join('\n')
+
+      return {
+        shortCircuit: true,
+        url: `data:text/javascript,${encodeURIComponent(source)}`,
+      }
+    },
+  })
+
+  try {
+    const server = await createServer({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      server: { middlewareMode: true, watch: null, ws: false },
+      environments: {
+        ssr: {
+          resolve: {
+            builtins: [/^cloudflare:/],
+            // Node.js would load a second copy whose classes and maps differ.
+            noExternal: [corePackage, databasePackage],
+          },
+        },
+      },
+      plugins: [autoload({ routes })],
+    })
+
+    try {
+      return await task(server)
+    } finally {
+      await server.close()
+    }
+  } finally {
+    hooks.deregister()
+  }
+}
+
+/** Names the application file that failed, which some messages already do. */
+export function explainLoadError(cause: unknown, root: string): string {
+  if (!(cause instanceof Error)) return String(cause)
+
+  const { message, stack = '' } = cause
+
+  const file = stack
+    .split(`${root}/`)
+    .find((text) => text.startsWith('app/') || text.startsWith('config/'))
+    ?.split(/[:?]/, 1)[0]
+
+  return file === undefined || message.includes(file)
+    ? message
+    : `${file}: ${message}`
+}
+
+const stubs: Readonly<Record<string, string>> = {
+  'cloudflare:workers': `
+    export const env = {}, exports = {}
+    export class DurableObject {}
+    export class RpcStub {}
+    export class RpcTarget {}
+    export class WorkerEntrypoint {}
+    export class WorkflowEntrypoint {}
+    export class WorkflowStep {}
+    export const cache = {}, tracing = {}
+    export const waitUntil = unavailable, withEnv = unavailable
+    export const withExports = unavailable, withEnvAndExports = unavailable
+  `,
+  'cloudflare:durable-objects': 'export function retryable() {}',
+  'cloudflare:email': 'export class EmailMessage {}',
+  'cloudflare:node': `
+    export const httpServerHandler = unavailable, handleAsNodeRequest = unavailable
+    export const connectHandler = unavailable, handleAsNodeConnection = unavailable
+  `,
+  'cloudflare:pipelines': 'export class PipelineTransformationEntrypoint {}',
+  'cloudflare:sockets': 'export const connect = unavailable',
+  'cloudflare:workflows': 'export class NonRetryableError extends Error {}',
+}
