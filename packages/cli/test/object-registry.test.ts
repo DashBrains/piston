@@ -18,7 +18,14 @@ let root: string
 let server: PreviewServer | undefined
 let child: ChildProcess | undefined
 
-const shop = `export class RegistryShop extends ApplicationObject {
+const shop = `import { randomUUID } from 'node:crypto'
+
+export class RegistryShop extends ApplicationObject {
+  // Commands load this file in Node.js, where node: modules must work too.
+  token(): string {
+    return randomUUID()
+  }
+
   increment(): number {
     const count = (this.ctx.storage.kv.get<number>('count') ?? 0) + 1
     this.ctx.storage.kv.put('count', count)

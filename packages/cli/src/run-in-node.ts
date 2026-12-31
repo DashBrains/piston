@@ -1,4 +1,4 @@
-import { registerHooks } from 'node:module'
+import { builtinModules, registerHooks } from 'node:module'
 import {
   type UserConfig,
   type ViteDevServer,
@@ -76,7 +76,7 @@ export async function runInNode<T>(
       environments: {
         ssr: {
           resolve: {
-            builtins: [/^cloudflare:/],
+            builtins: [...builtinModules, /^node:/, /^cloudflare:/],
             // Node.js would load a second copy whose classes and maps differ.
             noExternal:
               resolve?.noExternal === true
