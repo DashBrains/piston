@@ -5,7 +5,8 @@ description: Planned defaults Piston derives from a class name and its folder, a
 
 <Callout title="Draft">
   The packages, autoloading, project layout and file names are agreed. The rest
-  is a proposal. Nothing on this page is built.
+  is a proposal. Autoloading, one route and JSON responses work in the
+  repository and have no release yet. Nothing else on this page is built.
 </Callout>
 
 In this planned design, every class works with only its name and its body. You add an option only when an application needs a different value.
@@ -46,7 +47,7 @@ A file name is the class name in snake case, so `feeds_controller.ts` holds `Fee
 
 A new application gets a base class for each folder, such as `ApplicationController` and `ApplicationModel`. Put behavior there when every class of that kind needs it.
 
-You do not maintain a `wrangler.jsonc` file. Piston generates one from these files at build time. An optional `piston.config.ts` holds settings that have no default, such as a custom domain or a Hyperdrive ID. It also accepts any Wrangler setting that Piston does not cover.
+You do not maintain a Cloudflare config file. Piston works out the configuration from these files when it runs or builds the application. An optional `piston.config.ts` holds settings that have no default, such as a custom domain or a Hyperdrive ID. It also accepts any Cloudflare setting that Piston does not cover.
 
 ## Packages
 
@@ -59,6 +60,7 @@ Piston is split into packages that share one version number.
 | `@pistonjs/jobs`        | Jobs and schedules                                      | Yes                  |
 | `@pistonjs/objects`     | Durable Objects, their registry and WebSockets          | Yes                  |
 | `@pistonjs/storage`     | R2 files and attachments                                | Yes                  |
+| `@pistonjs/cli`         | The `piston` command, builds, tests and migrations      | Yes, for development |
 | `@pistonjs/mail`        | Sending and receiving email                             | No                   |
 | `@pistonjs/better-auth` | Social login, passkeys and teams, through Better Auth   | No                   |
 
@@ -66,9 +68,30 @@ Piston is split into packages that share one version number.
 
 ## Autoloading
 
-Application code uses its own classes and Piston's without importing them. A Worker cannot look up files while it runs, so Piston adds the imports at build time. It also writes one file that lists the names, which the editor and `tsc` need. That file holds no column or argument types, because TypeScript works those out from the classes.
+Application code uses its own classes and Piston's without importing them. A Worker cannot look up files while it runs, so Piston adds the imports at build time. A base class and its subclass can use each other.
 
-Explicit imports still work. Two classes with the same name fail the build.
+Piston also writes `.piston/names.ts`, which lists the names for the editor and `tsc`. Git ignores the `.piston` folder, and running, building or testing the application writes it again. The list holds no column or argument types, because TypeScript works those out from the classes.
+
+Cloudflare's types declare about a thousand global names, such as `Message` and `Comment`. Piston writes its own copy of them to `.piston/runtime.d.ts` and renames the ones that your classes use, so `Comment` means your model and `CloudflareComment` means Cloudflare's type.
+
+Explicit imports still work. The build fails in these cases:
+
+- Two files have the same name in different folders. A folder inside `app/models/` only groups files and is not part of the class name.
+- A file name is not in snake case.
+- A class has a name that the Workers runtime or Piston already uses, such as `Event` or `Controller`, or a TypeScript type such as `Record`.
+- A file does not export the class that its name promises.
+
+One case needs an explicit import. A function that runs while its file loads, such as a callback in a static field, can run before the class it uses exists. Import the class in the file that uses it.
+
+```ts
+import { Plan } from '../models/plan'
+
+export class Pricing {
+  static plans = ['basic', 'pro'].map((name) => new Plan(name))
+}
+```
+
+The same applies to code in another file that runs at that moment, such as the constructor of `Plan` or a static method of a base class. That file imports the classes that the code uses.
 
 ## Defaults
 
@@ -95,4 +118,3 @@ Each layer exposes the one below it. `Feed.table` is a Drizzle table, `db()` is 
 ## Open questions
 
 - Which folder holds plain functions, and does Piston autoload them?
-- Where does the generated list of names live, and does an application commit it?

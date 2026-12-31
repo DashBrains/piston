@@ -24,7 +24,9 @@ jobs:
           - name: Format
             run: pnpm format:check
           - name: Lint
-            run: pnpm lint
+            run: pnpm build:packages && pnpm lint
+          - name: Test
+            run: pnpm build:packages && pnpm test
           - name: Build and types
             run: pnpm build && pnpm typecheck
     steps:

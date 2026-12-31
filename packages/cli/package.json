@@ -1,0 +1,54 @@
+{
+  "name": "@pistonjs/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Build, development and test tools for Piston",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pistonjs/piston.git",
+    "directory": "packages/cli"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./vite": {
+      "types": "./dist/vite/index.d.ts",
+      "default": "./dist/vite/index.js"
+    },
+    "./vitest": {
+      "types": "./dist/vitest/index.d.ts",
+      "default": "./dist/vitest/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run && tsc --noEmit -p test/fixtures/app",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "magic-string": "1.5.3",
+    "oxc-walker": "1.1.1"
+  },
+  "peerDependencies": {
+    "@pistonjs/core": "workspace:*",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "devDependencies": {
+    "@pistonjs/core": "workspace:*",
+    "@types/node": "26.6.12",
+    "hono": "5.0.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}

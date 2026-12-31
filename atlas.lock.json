@@ -23,6 +23,9 @@
     }
   },
   "scopes": {
+    "packages": {
+      "packs": {}
+    },
     "website": {
       "packs": {
         "docs-writing": {

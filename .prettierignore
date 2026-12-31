@@ -3,6 +3,8 @@ pnpm-lock.yaml
 .output
 .source
 dist
+.piston
+.cloudflare
 **/routeTree.gen.ts
 
 # Rendered by Atlas

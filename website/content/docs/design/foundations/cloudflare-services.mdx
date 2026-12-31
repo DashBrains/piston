@@ -16,11 +16,11 @@ await kv().put('banner', 'Closed on Monday')
 const answer = await ai().run(model, { prompt })
 ```
 
-The build finds these calls and adds each binding to the generated Wrangler config. The Cloudflare documentation applies as written.
+The build finds these calls and adds each binding to the application's configuration. The Cloudflare documentation applies as written.
 
 ## Other services
 
-Add any other binding in `piston.config.ts`, which accepts every Wrangler setting. Read it from the Hono context, as in `this.c.env.VECTORS`.
+Add any other binding in `piston.config.ts`, which accepts every Cloudflare setting. Read it from the Hono context, as in `this.c.env.VECTORS`.
 
 | Service                   | Cloudflare documentation                                                                                                 |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
