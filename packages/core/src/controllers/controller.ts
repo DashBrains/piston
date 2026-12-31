@@ -1,4 +1,5 @@
 import { type Context } from 'hono'
+import { type Params, paramsOf } from '../params/index.js'
 import { type Before } from './before.js'
 
 type ControllerContext = Context<{ Bindings: Cloudflare.Env }>
@@ -13,6 +14,11 @@ export abstract class Controller {
 
   constructor(c: ControllerContext) {
     this.c = c
+  }
+
+  /** The input of the request. Its types come from what checks it. */
+  get params(): Params {
+    return paramsOf(this.c)
   }
 }
 

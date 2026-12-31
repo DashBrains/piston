@@ -1,9 +1,9 @@
 import { getTableColumns } from 'drizzle-orm'
 import { type SQLiteTable } from 'drizzle-orm/sqlite-core'
-import { type FieldSet } from '../fields/index.js'
+import { type FieldSet, required } from '../fields/index.js'
 import { RecordInvalid } from './record-invalid.js'
 
-interface Validated {
+export interface Validated {
   readonly name: string
   readonly table: SQLiteTable
   readonly definedFields?: FieldSet
@@ -27,7 +27,7 @@ export async function validate(
     const value = values[field]
 
     if (value === undefined || value === null) {
-      if (columns[field]?.notNull) errors[field] = ['Required']
+      if (columns[field]?.notNull) errors[field] = [required]
       else valid[field] = null
 
       continue

@@ -1,6 +1,6 @@
 import {
   type ActionName,
-  Controller,
+  type Controller,
   type ControllerClass,
 } from './controller.js'
 
@@ -31,10 +31,10 @@ export function beforeHooks(
       .filter(([, selection]) => appliesTo(action, selection))
       .map(([hook]) => hook)
 
-  const inherited =
-    controllerClass === Controller
-      ? []
-      : beforeHooks(Object.getPrototypeOf(controllerClass), action)
+  const base: ControllerClass<Controller> | null =
+    Object.getPrototypeOf(controllerClass)
+
+  const inherited = base ? beforeHooks(base, action) : []
 
   // A skip covers this class and its base classes. A subclass can add the
   // hook again, so a skipped login check never stays off in secret.

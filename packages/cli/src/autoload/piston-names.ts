@@ -1,6 +1,6 @@
 /** The values that applications use without an import, by package. */
 export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
-  '@pistonjs/core': ['Controller', 'pathTo', 'routes'],
+  '@pistonjs/core': ['Controller', 'InvalidInput', 'pathTo', 'routes'],
   '@pistonjs/database': [
     'Model',
     'RecordHasChildren',

@@ -1,3 +1,4 @@
+export { inputSchema } from './input-schema.js'
 export { RecordInvalid } from './record-invalid.js'
 export { reportConstraints } from './report-constraints.js'
 export { validate } from './validate.js'
