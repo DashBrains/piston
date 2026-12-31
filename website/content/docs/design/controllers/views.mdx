@@ -124,6 +124,18 @@ export class PlainController extends ApplicationController {
 }
 ```
 
+## Stylesheets
+
+Hono JSX escapes quotes inside `<style>` elements, turning `"` into `&quot;`. That breaks CSS selectors that contain quotes, such as `[aria-invalid="true"]`.
+
+Put styles in a file under `public/`, such as `public/styles.css`, and link it from the layout's `<head>`.
+
+```tsx title="app/views/application_layout.tsx"
+<link rel="stylesheet" href="/styles.css" />
+```
+
+Files in `public/` are served from the site root in `piston dev` and in a build. See [Static assets](/docs/design/controllers/static-assets).
+
 ## Form helpers
 
 Call `this.form(subject)` in a controller to build form helpers for a view. The call is synchronous, and `subject` can be a model class (`this.form(Post)` for a new record), a record (`this.form(post)` for editing), an `ApplicationForm` class (`this.form(LoginForm)`) or an instance of a form class.
