@@ -1,0 +1,24 @@
+---
+title: Deployment
+description: Getting a new version to production.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+One command builds, migrates and deploys in a safe order.
+
+## To settle
+
+- Whether migrations run before or after the new code
+- How old and new code run together during a rollout
+- How a gradual rollout works with Durable Objects
+- How a bad version is rolled back
+- How deploys run from CI
+- Whether `piston deploy` creates missing databases, queues and buckets before it migrates and publishes
+
+## References
+
+- [Void: Deployment](https://void.cloud/guide/deployment)
+- [Cloudflare: Versions and deployments](https://developers.cloudflare.com/workers/versions-and-deployments/)

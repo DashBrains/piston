@@ -1,0 +1,24 @@
+---
+title: Views
+description: HTML pages rendered on the server.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+An action can render a page with Hono JSX. Views run on the server only, and Piston has no layer for code that runs in the browser.
+
+## To settle
+
+- How `this.render(Index, { posts })` checks the properties of a view
+- How shared layouts, reusable view fragments and links to records work
+- How a view renders a form and reads the errors that [invalid input](/docs/design/controllers/parameters#invalid-input) gives it
+- How a redirect carries a notice such as "Post created"
+- How mailers use the same components
+
+## References
+
+- [Rails: Action View overview](https://guides.rubyonrails.org/action_view_overview.html)
+- [Hono: JSX](https://hono.dev/docs/guides/jsx)
+- [Hono: JSX renderer](https://hono.dev/docs/middleware/builtin/jsx-renderer)

@@ -1,0 +1,49 @@
+---
+title: Durable Objects
+description: Planned API to address, find, list and migrate Durable Objects, from one shared instance to one per customer.
+---
+
+<Callout title="Draft">
+  This is a first proposal. Nothing on this page is agreed or built.
+</Callout>
+
+A Durable Object is a class whose instances live on Cloudflare, each with its own SQLite database. In Piston's planned API, calling a method on an object runs it inside that instance.
+
+## One object for everyone
+
+```ts title="app/objects/live_scores.ts"
+export class LiveScores extends ApplicationObject {
+  async today() {
+    return this.cached('today', '30 seconds', () => fetchScores())
+  }
+}
+
+await LiveScores.get().today()
+```
+
+`get()` with no name returns the single instance. `this.cached` stores the answer, and requests that arrive during a refresh wait for that refresh.
+
+One object handles about [1,000 requests per second](https://developers.cloudflare.com/durable-objects/platform/limits/). Use this shape for coordination, such as being the only caller of an API, and put a cache in front of it.
+
+## Other shapes
+
+- [One object per customer](/docs/design/durable-objects/registry), found by a domain or another key.
+- [One object per room](/docs/design/durable-objects/rooms), for chat and shared documents.
+
+Controllers, jobs, commands and other objects can call the methods of any of them.
+
+## What crosses the boundary
+
+A call to an object is a remote call, and Cloudflare [does not pass class instances](https://developers.cloudflare.com/workers/runtime-apis/rpc/#class-instances) through it. Piston converts a returned record to plain data, so the caller of a method gets the columns without the model's methods. The return type says the same.
+
+Errors also [lose their class](https://developers.cloudflare.com/workers/runtime-apis/rpc/error-handling/) on the way. Piston rebuilds its own errors on the caller's side, so a `RecordNotFound` from inside an object still becomes a 404.
+
+## Location
+
+Cloudflare creates an object [near the first request for it](https://developers.cloudflare.com/durable-objects/reference/data-location/) and does not move it later. `static location = 'weur'` asks for a region instead.
+
+## Storage stays inside
+
+Code outside an object cannot reach its storage. Each access would be a separate network call, and another request could change the data between two of them. A method runs in one place, next to the data.
+
+Piston plans a separate read-only query helper for scripts and admin pages.

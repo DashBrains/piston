@@ -1,0 +1,28 @@
+---
+title: Schedules
+description: Planned cron support that enqueues a job at set times.
+---
+
+<Callout title="Draft">
+  This is a first proposal. Nothing on this page is agreed or built.
+</Callout>
+
+`config/schedule.ts` lists every recurring job, so one file answers what runs and when.
+
+```ts title="config/schedule.ts"
+export default schedule((every) => {
+  every.minutes(15).run(FetchFeedsJob)
+  every.day({ at: '06:00' }).run(DigestJob)
+})
+```
+
+The cron trigger enqueues the job instead of running it. A failed run then retries like any other job. An interval must divide evenly into an hour or a day. The build rejects `every.minutes(45)`, because cron would run it at minutes 0 and 45 of each hour.
+
+For any other time, use `every.cron('0 9 * * MON')`. Cloudflare reads cron expressions in UTC and [counts days from Sunday as 1](https://developers.cloudflare.com/workers/configuration/cron-triggers/), so prefer day names to numbers.
+
+## Open questions
+
+- What happens when the previous run has not finished?
+- How does a schedule run once for each tenant?
+- How does an application store schedules that its users create?
+- Can `every.day({ at })` take a time zone, since Cloudflare runs cron in UTC?

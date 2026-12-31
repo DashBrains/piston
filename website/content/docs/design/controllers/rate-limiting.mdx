@@ -1,0 +1,24 @@
+---
+title: Rate limiting
+description: Limits by user, address or API key.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+A route can limit how often one caller uses it.
+
+## To settle
+
+- Whether the default uses the rate limiting binding or a Durable Object
+- How accurate each choice is across locations
+- How Piston identifies the caller
+- Which headers a rate-limited response carries
+
+## References
+
+- [Rails: Rate limiting](https://guides.rubyonrails.org/action_controller_advanced_topics.html)
+- [Void: Rate limiting](https://void.cloud/guide/rate-limiting)
+- [Stratal: Rate limiting](https://stratal.dev/guides/rate-limiting/)
+- [Cloudflare: Rate limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)

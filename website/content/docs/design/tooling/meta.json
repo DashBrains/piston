@@ -1,0 +1,12 @@
+{
+  "title": "Tooling",
+  "pages": [
+    "command-line",
+    "generators",
+    "local-development",
+    "console",
+    "testing",
+    "coding-agents",
+    "upgrades"
+  ]
+}

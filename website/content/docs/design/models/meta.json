@@ -1,0 +1,18 @@
+{
+  "title": "Models and databases",
+  "pages": [
+    "databases",
+    "migrations",
+    "queries",
+    "associations",
+    "validations",
+    "callbacks",
+    "transactions",
+    "types",
+    "encryption",
+    "history",
+    "search",
+    "seeds",
+    "import-export"
+  ]
+}

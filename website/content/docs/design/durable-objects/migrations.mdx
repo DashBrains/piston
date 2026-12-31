@@ -1,0 +1,20 @@
+---
+title: Object migrations
+description: Planned way to change the tables inside every object.
+---
+
+<Callout title="Draft">
+  This is a first proposal. Nothing on this page is agreed or built.
+</Callout>
+
+Each store has its own database, so no single command can migrate them all at once. `piston generate migration` writes the migrations for `Store` to `db/objects/store/`, and the build bundles them into the Worker. An object applies its pending migrations when it next wakes, before it handles a call.
+
+Each migration commits together with its version number. If one fails, the object keeps its last good version and its calls throw `MigrationFailed` until a deploy fixes it. Cloudflare resets an object that [blocks for 30 seconds](https://developers.cloudflare.com/durable-objects/api/state/#blockconcurrencywhile), so split a long data change into several migrations.
+
+`piston objects migrate Store` calls every registered store through a queue. An object can [run the old code for up to five minutes](https://developers.cloudflare.com/durable-objects/best-practices/access-durable-objects-storage/) after a deploy, so the command waits until each store reports the new version. It lists the stores that fail.
+
+## Renaming or removing a class
+
+Cloudflare needs to know whether a missing class was renamed or deleted, and [deleting one erases the data](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) of all its objects. Piston cannot tell from the source files. It keeps the known classes in `db/objects.json`, which you commit.
+
+The build adds new classes to that file and fails when a listed class is missing. Run `piston objects rename Store Shop` or `piston objects delete Store` to record which one you meant.

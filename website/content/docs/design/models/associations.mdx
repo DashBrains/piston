@@ -1,0 +1,23 @@
+---
+title: Associations
+description: Relations between models and how they load.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+Models can declare relationships to other models, such as a feed with many articles where each article belongs to one feed.
+
+## To settle
+
+- Whether an association loads through a method or a query option
+- How Piston prevents one query per row
+- What happens to child records when an application deletes their parent
+- How an application declares many-to-many relations
+- Whether an association can cross databases
+
+## References
+
+- [Rails: Associations](https://guides.rubyonrails.org/association_basics.html)
+- [Drizzle: relations](https://orm.drizzle.team/docs/relations)

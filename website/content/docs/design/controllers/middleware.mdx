@@ -1,0 +1,23 @@
+---
+title: Middleware and filters
+description: Code that runs before, after or around an action.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+A filter handles one concern for many actions, such as loading a record or checking access.
+
+## To settle
+
+- What order application middleware, controller filters and the action run in
+- How a filter passes a loaded record to the action with its type
+- Which middleware is on by default
+
+## References
+
+- [Rails: Action callbacks](https://guides.rubyonrails.org/action_controller_overview.html)
+- [Cruz: Middleware](https://www.cruzjs.dev/basics/middleware/)
+- [Stratal: Guards](https://stratal.dev/guides/guards/)
+- [Hono: middleware](https://hono.dev/docs/guides/middleware)

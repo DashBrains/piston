@@ -1,0 +1,41 @@
+---
+title: Routing
+description: Planned single file that maps requests to controllers.
+---
+
+<Callout title="Draft">
+  One routes file and routes that take the controller class are agreed. The rest
+  is a proposal. Nothing on this page is built.
+</Callout>
+
+This proposal puts every route in one file that maps paths to controller actions or inline handlers.
+
+```ts title="config/routes.ts"
+export default routes((r) => {
+  r.root(HomeController, 'index')
+  r.resources(FeedsController)
+  r.get('/health', (c) => c.text('ok'))
+})
+```
+
+Routes take the controller class, and autoloading finds it without an import. TypeScript rejects a controller that does not exist and an action that the controller does not define.
+
+`resources` maps each action that the controller defines.
+
+| Action    | Request             | Status |
+| --------- | ------------------- | ------ |
+| `index`   | `GET /feeds`        | 200    |
+| `show`    | `GET /feeds/:id`    | 200    |
+| `create`  | `POST /feeds`       | 201    |
+| `update`  | `PATCH /feeds/:id`  | 200    |
+| `destroy` | `DELETE /feeds/:id` | 204    |
+
+`resources` takes its path from the class name, so `FeedsController` answers at `/feeds`.
+
+The builder wraps a Hono app, so any Hono middleware works with `r.use()`.
+
+## Open questions
+
+- How do nested resources, name prefixes and extra actions look?
+- How does a route match a subdomain or a custom domain?
+- How does code build the URL of a route without repeating the path?

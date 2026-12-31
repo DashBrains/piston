@@ -1,0 +1,24 @@
+---
+title: Attachments
+description: Files that belong to a record.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+A model declares an attachment, and Piston stores the file in R2 and its details in the database.
+
+## To settle
+
+- How a model declares one file or many
+- Where Piston stores file metadata
+- How Piston deletes a stored file when its record is removed
+- How Piston checks file type and size
+- How an application serves private files
+- Whether `avatar = hasOneAttached({ maxSize: '5mb' })` is the right declaration
+
+## References
+
+- [Rails: Active Storage](https://guides.rubyonrails.org/active_storage_overview.html)
+- [Cruz: File storage](https://www.cruzjs.dev/advanced/file-storage/)

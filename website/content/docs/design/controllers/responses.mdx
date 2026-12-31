@@ -1,0 +1,23 @@
+---
+title: Responses and serialization
+description: Turning records into JSON, with pagination and status codes.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+A returned record becomes JSON. A field marked `hidden()` in the model is left out.
+
+## To settle
+
+- How one action shows a hidden field on purpose
+- How a response includes associations or computed fields
+- What shape a paginated list response uses by default
+- How Piston encodes dates and large integers in JSON
+- How an action returns a file or another content type
+
+## References
+
+- [Rails: Layouts and rendering](https://guides.rubyonrails.org/layouts_and_rendering.html)
+- [Hono: context](https://hono.dev/docs/api/context)

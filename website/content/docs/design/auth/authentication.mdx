@@ -1,0 +1,24 @@
+---
+title: Authentication
+description: Sign up, sign in and the current user.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+A generator adds users, sessions and password resets, and the application owns that code.
+
+## To settle
+
+- Whether Piston builds on Better Auth or generates its own code
+- How controllers, jobs and rooms read the current user
+- How Piston hashes passwords within Worker CPU limits
+- How accounts work when each tenant has its own Durable Object
+
+## References
+
+- [Rails: Security and sessions](https://guides.rubyonrails.org/security.html)
+- [Void: Authentication](https://void.cloud/guide/auth)
+- [Stratal: Authentication](https://stratal.dev/framework/auth/)
+- [Better Auth](https://better-auth.com/docs/introduction)

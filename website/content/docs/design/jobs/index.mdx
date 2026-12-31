@@ -1,0 +1,63 @@
+---
+title: Jobs
+description: Planned background jobs on Cloudflare Queues, with retries and delays.
+---
+
+<Callout title="Draft">
+  `args`, `later`, `static retries` and the retry rules are agreed. The rest is
+  a proposal. Nothing on this page is built.
+</Callout>
+
+A job names its arguments in `args` and does its work in `perform`. A queue is the pipe that carries it, and several jobs can share one queue as they do in Active Job.
+
+```ts title="app/jobs/fetch_feed_job.ts"
+export class FetchFeedJob extends ApplicationJob.args({ feedId: number() }) {
+  async perform() {
+    const feed = await Feed.find(this.args.feedId)
+    await feed.refresh()
+  }
+}
+```
+
+```ts
+await FetchFeedJob.later({ feedId: feed.id })
+await FetchFeedJob.laterIn('10 minutes', { feedId: feed.id })
+await FetchFeedJob.laterAll([{ feedId: 1 }, { feedId: 2 }])
+```
+
+A wrong argument fails to compile. Zod checks the arguments again before `perform` runs, because a job that was queued before a deploy can reach newer code. Arguments travel as JSON, so a job cannot take a record. `laterAll` splits its list to fit the [limit of 100 messages or 256 KB per call](https://developers.cloudflare.com/queues/platform/limits/).
+
+## Defaults
+
+- The job goes to the `default` queue. The queue's real name includes the application and environment, because a queue [has only one consumer](https://developers.cloudflare.com/queues/reference/how-queues-works/).
+- It retries up to five times after the first run. The wait before the next attempt is the attempt number to the fourth power plus two seconds, with jitter, as in Active Job. The wait never exceeds 24 hours, which is the most Queues allows.
+- Every error is retried, with one exception. If a record that the job needs was deleted, Piston drops the job and logs it.
+- After the last attempt, Piston records the job, its arguments and the error in a `failed_jobs` table. `piston jobs failed` lists them, and `piston jobs retry` enqueues them again.
+
+A dead letter queue catches a job when Piston cannot write that record or the application has no database. Cloudflare [deletes those messages](https://developers.cloudflare.com/queues/platform/limits/) after 14 days at most, or 24 hours on the free plan.
+
+```ts
+export class GenerateArticleJob extends ApplicationJob {
+  static queue = 'articles'
+  static retries = 8
+  static concurrency = 5
+}
+```
+
+Piston counts attempts for each job class, so jobs on one queue can set different limits. Concurrency belongs to the queue on Cloudflare. Two jobs that share a queue and set different concurrency fail the build.
+
+## Long delays
+
+Queues accept a [delay of up to 24 hours](https://developers.cloudflare.com/queues/platform/limits/). Piston stores a job with a longer delay in the database. An hourly sweep queues the jobs that are due within the next two hours, with the remaining delay.
+
+The sweep deletes a stored job only after the queue accepts it. If the Worker stops between those two steps, the job runs twice, but it is never lost. Without a database, a delay over 24 hours throws an error that names the limit.
+
+## Delivery
+
+Queues can deliver a message more than once, so `perform` must be safe to repeat. A message holds up to 128 KB. Pass record IDs rather than records.
+
+## Open questions
+
+- How does a job change which errors to retry or drop?
+- What happens to a queued job whose arguments no longer pass the check?
+- How does a job run in development? In tests, Piston [records jobs](/docs/design/tooling/testing#jobs) until the test runs them.

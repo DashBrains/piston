@@ -1,0 +1,22 @@
+---
+title: Key-value storage
+description: Small values that are read often and change rarely.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+KV reads are fast everywhere, and a write takes time to reach every location.
+
+## To settle
+
+- How a collection declares its key and value type
+- How the API makes eventual consistency after a write visible
+- When an application should use KV, the application cache or a Durable Object
+
+## References
+
+- [Void: Key-value storage](https://void.cloud/guide/kv)
+- [Cruz: KV](https://www.cruzjs.dev/cloudflare/kv/)
+- [Cloudflare: How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/)

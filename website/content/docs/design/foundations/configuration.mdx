@@ -1,0 +1,24 @@
+---
+title: Configuration and secrets
+description: Typed settings, environment variables and secrets.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+An application reads its settings from one typed place, and a missing value stops the boot instead of failing later.
+
+## To settle
+
+- Which settings belong in `piston.config.ts` and which come from the environment
+- How an application declares a variable's type, default and whether it is secret
+- How `development`, `test`, `staging` and `production` override each other
+- Whether Piston uses Secrets Store or Worker secrets by default
+
+## References
+
+- [Rails: Configuring applications](https://guides.rubyonrails.org/configuring.html)
+- [Void: Environment variables](https://void.cloud/guide/env-vars)
+- [Stratal: Configuration](https://stratal.dev/core-concepts/configuration/)
+- [Cloudflare: Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)

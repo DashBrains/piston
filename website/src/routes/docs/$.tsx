@@ -8,11 +8,13 @@ import {
   MarkdownCopyButton,
   ViewOptionsPopover,
 } from 'fumadocs-ui/layouts/docs/page'
-import { DefaultNotFound } from 'fumadocs-ui/layouts/home/not-found'
 import { Suspense, use } from 'react'
 import { docsClient, source } from '@/lib/source'
 import { appName, docsSourceUrl } from '@/lib/shared'
+import { siteMeta } from '@/lib/site-meta'
+import { TocPiston } from '@/components/docs/toc-piston'
 import { useMDXComponents } from '@/components/mdx'
+import { NotFoundMessage } from '@/components/not-found'
 
 export const Route = createFileRoute('/docs/$')({
   component: Page,
@@ -26,11 +28,8 @@ export const Route = createFileRoute('/docs/$')({
   },
   head: ({ loaderData }) => ({
     meta: loaderData
-      ? [
-          { title: `${loaderData.title} | ${appName}` },
-          { name: 'description', content: loaderData.description },
-        ]
-      : [],
+      ? siteMeta(`${loaderData.title} | ${appName}`, loaderData.description)
+      : siteMeta(`Page not found | ${appName}`),
   }),
 })
 
@@ -70,7 +69,11 @@ function Content({
   const MDX = page.body
 
   return (
-    <DocsPage toc={toc}>
+    <DocsPage
+      toc={toc}
+      tableOfContent={{ header: toc.length > 1 && <TocPiston /> }}
+      footer={{ className: 'docs-pagination' }}
+    >
       <DocsTitle>{title}</DocsTitle>
       <DocsDescription>{description}</DocsDescription>
       <div className="flex flex-row gap-2 items-center border-b -mt-4 pb-6">
@@ -91,7 +94,7 @@ function Content({
 function PageNotFound() {
   return (
     <DocsPage>
-      <DefaultNotFound />
+      <NotFoundMessage />
     </DocsPage>
   )
 }

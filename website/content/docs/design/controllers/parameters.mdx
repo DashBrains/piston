@@ -1,0 +1,97 @@
+---
+title: Parameters and validation
+description: Planned input that Zod checks and TypeScript knows.
+---
+
+<Callout title="Draft">
+  Typed input through forms and `permit` is agreed, and so is showing a page
+  again after invalid input. The rest is a proposal. Nothing on this page is
+  built.
+</Callout>
+
+An action receives input that is already checked and typed. Raw input has no usable type, so using it without a check does not compile.
+
+## Forms
+
+A form describes one kind of input with Zod. It can use Zod's own formats and types that the application writes.
+
+```ts title="app/forms/login_form.ts"
+export class LoginForm extends ApplicationForm.fields({
+  email: z.email(),
+  password: z.string().min(8),
+  phone: phoneNumber.optional(),
+  remember: z.boolean().default(false),
+}) {
+  get domain() {
+    return this.email.split('@')[1]
+  }
+}
+```
+
+```ts
+async create() {
+  const input = await this.params.parse(LoginForm)
+  // input is a LoginForm, with typed fields and its own methods
+}
+```
+
+`parse` reads the path, query and body, drops fields that the form does not name, and applies defaults. A plain Zod schema works in place of a form.
+
+## Text from HTML forms
+
+An HTML form, a query string and a path send every value as text. `parse` converts that text to the type of the field before Zod checks it.
+
+| Field type | Text                     | Value                                |
+| ---------- | ------------------------ | ------------------------------------ |
+| Boolean    | `on`, `true`, `1`        | `true`                               |
+| Boolean    | `off`, `false`, `0`      | `false`                              |
+| Number     | `42`                     | `42`                                 |
+| Date       | `2026-12-30`             | A `Date`                             |
+| Array      | The same name sent twice | One item for each value              |
+| Nullable   | Empty                    | `null`, so an edit can clear a value |
+| Optional   | Empty                    | Left out                             |
+
+Text that does not fit the type stays as it is, so Zod reports the error. A browser sends nothing for an unticked checkbox, so give that field a default of `false`. JSON bodies already carry types and are not converted.
+
+## From a model
+
+`permit` takes the rules from a model, so a form that saves one record needs no second schema.
+
+```ts
+const input = await this.params.permit(Post, 'title', 'body')
+const post = await Post.create(input)
+```
+
+A field name that the model does not have fails to compile. A field that you do not list is dropped.
+
+## Invalid input
+
+A failed check returns a 422 that names each invalid field, as JSON. To show the page again, pass `invalid`.
+
+```ts
+async create() {
+  const input = await this.params.parse(LoginForm, {
+    invalid: (form) => this.render(LoginPage, { form }),
+  })
+  // runs only when the input is valid
+}
+```
+
+`form` holds the errors and the values that the visitor typed. Piston sends the page with status 422 and stops the action. A request that asks for JSON gets the JSON errors in either case. Nothing is stored in a session.
+
+## Open questions
+
+- What JSON shape does a 422 use?
+- How does a view read one field's error and typed value from `form`?
+- Does `permit` take `invalid` too?
+- How does a form take fields from a model and add its own?
+- Which value wins when the path and the body use the same name?
+
+## References
+
+- [HTML: Constructing the entry list](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#constructing-the-form-data-set)
+- [Zod: string formats](https://zod.dev/api#string-formats)
+- [Rails: Parameters](https://guides.rubyonrails.org/action_controller_overview.html)
+- [Laravel: Form requests](https://laravel.com/docs/12.x/validation#form-request-validation)
+- [Cruz: Validation](https://www.cruzjs.dev/basics/validation/)
+- [Stratal: Validation](https://stratal.dev/guides/validation/)

@@ -1,0 +1,19 @@
+---
+title: Databases
+description: Planned support for D1, Postgres and Durable Object storage.
+---
+
+<Callout title="Draft">
+  This is a first proposal. Nothing on this page is agreed or built.
+</Callout>
+
+An application's models use D1 by default. Set a Hyperdrive ID in `piston.config.ts` and they use Postgres instead. The model files stay the same, because field types such as `string()` and `datetime()` exist for both.
+
+Models that belong to a Durable Object always use that object's SQLite storage. Piston opens one Postgres client per request, job or object call. Hyperdrive [cleans it up](https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/) when that call ends.
+
+## Open questions
+
+- How does a model use a column type that only Postgres has?
+- Should Piston support MySQL through Hyperdrive?
+- How does one application use two databases of the same kind?
+- How do reads use D1 or Postgres replicas without returning old data after a write?

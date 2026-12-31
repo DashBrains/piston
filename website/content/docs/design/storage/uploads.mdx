@@ -1,0 +1,23 @@
+---
+title: Uploads
+description: Sending files from a browser straight to R2.
+---
+
+<Callout type="warn" title="Not designed yet">
+  This page holds a place for the feature and lists what the design must settle.
+</Callout>
+
+A large upload goes to storage without passing through the Worker.
+
+## To settle
+
+- How a browser gets permission to upload one file
+- How multipart uploads resume
+- How Piston confirms that a file arrived
+- How unfinished uploads are removed
+
+## References
+
+- [Rails: Direct uploads](https://guides.rubyonrails.org/active_storage_overview.html)
+- [Cruz: File uploads](https://www.cruzjs.dev/advanced/file-uploads/)
+- [Cloudflare: R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)

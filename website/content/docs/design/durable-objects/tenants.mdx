@@ -1,0 +1,60 @@
+---
+title: Tenants
+description: Planned routes that run a whole request inside one customer's object.
+---
+
+<Callout title="Draft">
+  Running a request inside an object, and calling its methods from outside, are
+  agreed. The rest is a proposal. Nothing on this page is built.
+</Callout>
+
+A tenant is one customer with its own data, such as a shop. Each tenant is a [Durable Object with its own database](/docs/design/durable-objects/registry).
+
+## Inside the object
+
+Use this by default. `r.inside` finds the tenant from the request, then runs the whole request inside its object.
+
+```ts title="config/routes.ts"
+export default routes((r) => {
+  r.inside(Store, { by: 'domain' }, (r) => {
+    r.resources(ProductsController)
+  })
+})
+```
+
+```ts title="app/controllers/products_controller.ts"
+export class ProductsController extends ApplicationController {
+  index() {
+    return Product.all()
+  }
+}
+```
+
+`Product.all()` reads only this store's products, because the controller runs where they are stored. An unknown domain gets a 404. A job that the request enqueues runs in the same store.
+
+All requests for one store share one thread. Cloudflare gives an object a [soft limit of 1,000 requests per second](https://developers.cloudflare.com/durable-objects/platform/limits/).
+
+## Outside the object
+
+A controller, job or command can also stay outside and call the store's methods.
+
+```ts
+const store = await Store.findBy({ domain: 'acme.example' })
+await store.addProduct({ name: 'Anvil' })
+```
+
+Use this for a busy page that can answer from a cache, or for work that touches several stores. Cloudflare [advises](https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/) keeping sign-in, validation and formatting outside an object, which matters most when a store is close to its limit.
+
+## Open questions
+
+- Which middleware runs before the request enters the object?
+- Can a route select a tenant from a path or a token as well as a domain?
+- How does a tenant use its own custom domain?
+- How does one tenant move to its own region?
+- How do plans and limits apply to a tenant?
+
+## References
+
+- [Void: Subdomains](https://void.cloud/guide/edge/subdomains)
+- [Stratal: Domain routing](https://stratal.dev/guides/domain-routing/)
+- [Cloudflare: Data location](https://developers.cloudflare.com/durable-objects/reference/data-location/)

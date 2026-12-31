@@ -1,0 +1,293 @@
+@theme {
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --font-mono: 'Spline Sans Mono Variable', ui-monospace, monospace;
+
+  --color-rail: #c8141b;
+  --color-flare: #ff7a1a;
+  --color-soot: #260b0d;
+  --color-ash: #f5f0ef;
+  --color-steel: #a9cddd;
+
+  --color-fd-background: #ffffff;
+  --color-fd-foreground: #260b0d;
+  --color-fd-muted: #f3eae8;
+  --color-fd-muted-foreground: #6e5453;
+  --color-fd-card: #f5f0ef;
+  --color-fd-border: #dcccca;
+  --color-fd-primary: #c8141b;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #260b0d;
+  --color-fd-card-foreground: #260b0d;
+  --color-fd-secondary: #f3eae8;
+  --color-fd-secondary-foreground: #260b0d;
+  --color-fd-accent: #f3eae8;
+  --color-fd-accent-foreground: #260b0d;
+  --color-fd-ring: #c8141b;
+
+  --color-note: #ddebf1;
+  --color-note-foreground: #1c3d4b;
+}
+
+.dark {
+  --color-fd-background: #1a0b0c;
+  --color-fd-foreground: #f7efed;
+  --color-fd-muted: #3a2022;
+  --color-fd-muted-foreground: #c9b1ae;
+  --color-fd-card: #241113;
+  --color-fd-border: #4a2c2e;
+  --color-fd-primary: #ff8a2e;
+  --color-fd-primary-foreground: #260b0d;
+  --color-fd-popover: #241113;
+  --color-fd-popover-foreground: #f7efed;
+  --color-fd-card-foreground: #f7efed;
+  --color-fd-secondary: #3a2022;
+  --color-fd-secondary-foreground: #f7efed;
+  --color-fd-accent: #3a2022;
+  --color-fd-accent-foreground: #f7efed;
+  --color-fd-ring: #a9cddd;
+
+  --color-note: #1d323c;
+  --color-note-foreground: #cfe4ed;
+}
+
+/* Neutral's preset re-tints the dark sidebar; put it back on our tokens. */
+.dark #nd-sidebar {
+  --color-fd-muted: #3a2022;
+  --color-fd-secondary: #3a2022;
+  --color-fd-muted-foreground: #c9b1ae;
+}
+
+/* Wide, heavy headings */
+#nd-page :is(h1, h2, h3) {
+  font-stretch: 114%;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+#nd-page h1 {
+  font-size: clamp(2.5rem, 4.4vw, 3.75rem);
+  font-weight: 850;
+}
+#nd-page :is(h2, h3) {
+  font-weight: 750;
+}
+
+/* The current page is a solid block: red in light mode, orange in dark */
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active='true'] {
+  background: var(--color-fd-primary);
+  color: var(--color-fd-primary-foreground);
+  font-weight: 700;
+}
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active='true']::before {
+  content: none;
+}
+
+/* Prose links: body-colour text, orange underline */
+.prose a:not([data-card]) {
+  text-decoration-color: var(--color-flare);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 4px;
+}
+
+/* Code is always on soot. Pair with piston-shiki.mjs */
+figure.shiki {
+  --color-fd-muted-foreground: #eadcda;
+  --color-fd-border: #4a2427;
+  --color-fd-accent-foreground: #ffffff;
+  background: #230c0e;
+  color: #f4e9e7;
+  border-color: #230c0e;
+  border-radius: 10px;
+}
+.dark figure.shiki {
+  background: #2a1416 !important;
+  border-color: #2a1416;
+}
+
+#nd-page h1 + p {
+  font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+  line-height: 1.5;
+}
+
+@media (min-width: 1280px) {
+  #nd-docs-layout:has(#nd-sidebar) {
+    --fd-sidebar-width: 280px;
+  }
+
+  #nd-page {
+    padding-inline: clamp(68px, calc(12.5vw - 90px), 90px) 60px;
+  }
+}
+
+figure.shiki > div:first-child:not([tabindex]) {
+  background: #35161a;
+  font-family: var(--font-mono);
+}
+
+figure.shiki .fd-scroll-container {
+  line-height: 1.75;
+  --color-fd-ring: #ff9a4d;
+}
+
+.docs-pagination > a {
+  background: var(--color-fd-card);
+}
+.docs-pagination > a.text-end {
+  background: var(--color-fd-primary);
+  color: var(--color-fd-primary-foreground);
+}
+.docs-pagination > a.text-end p {
+  color: inherit;
+}
+.docs-pagination > a.text-end:hover {
+  background: color-mix(
+    in srgb,
+    var(--color-fd-primary),
+    var(--color-fd-background) 10%
+  );
+}
+
+/* Callouts are steel blue, with no border or side rule */
+.prose div[style*='--callout-color'] {
+  --callout-color: var(--color-note-foreground) !important;
+  gap: 14px;
+  padding: 18px 22px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-note);
+  color: var(--color-note-foreground);
+  font-size: 1rem;
+}
+.prose div[style*='--callout-color'] > div[role='none'] {
+  display: none;
+}
+.prose div[style*='--callout-color'] > svg {
+  margin-top: 2px;
+  color: var(--color-note);
+}
+.prose div[style*='--callout-color'] > div:last-child > * {
+  color: inherit;
+}
+.prose div[style*='--callout-color'] > div:last-child > p:first-child {
+  font-weight: 700;
+}
+
+/* Tables are open rows under a heavy header line */
+.prose table {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.prose table :is(th, td) {
+  padding: 11px 14px 11px 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-fd-border);
+  background: none;
+}
+.prose table th {
+  border-bottom: 2px solid var(--color-fd-foreground);
+  font-weight: 650;
+}
+
+/* The contents list runs beside a cylinder. The piston marks the section. */
+#nd-toc:has(.toc-piston) .toc-piston ~ div {
+  padding-inline-start: 44px;
+  margin-top: 10px;
+}
+#nd-toc:has(.toc-piston) .toc-piston ~ div :is(div.absolute, a > svg) {
+  display: none;
+}
+#nd-toc:has(.toc-piston) a {
+  padding-inline-start: 0 !important;
+}
+#nd-toc:has(.toc-piston) a[data-active='true'] {
+  color: var(--color-fd-foreground);
+  font-weight: 700;
+}
+.toc-piston {
+  --head: 14px;
+  position: absolute;
+  top: 78px;
+  inset-inline-start: 0;
+  width: 30px;
+  overflow: hidden;
+  background: linear-gradient(
+    90deg,
+    #1a0607,
+    #5a2023 35%,
+    #3e1417 60%,
+    #170506
+  );
+  border-inline: 4px solid #8b979f;
+}
+.toc-piston::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--head);
+  background: linear-gradient(#ff9a3d, #e8391c);
+  content: '';
+  transition: height 0.25s ease;
+}
+.toc-piston-head {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--head) - 12px);
+  height: 24px;
+  background:
+    linear-gradient(
+      transparent 5px,
+      #260b0d 5px 7px,
+      transparent 7px 10px,
+      #260b0d 10px 12px,
+      transparent 12px
+    ),
+    linear-gradient(
+      90deg,
+      #59646c,
+      #aebac2 16%,
+      #f6fafc 32%,
+      #c3cdd3 50%,
+      #7b8890 78%,
+      #434d54
+    );
+  transition: top 0.25s ease;
+}
+.toc-piston-head::after {
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 2.5px);
+  width: 5px;
+  height: 100vh;
+  background: linear-gradient(90deg, #59646c, #f6fafc 40%, #434d54);
+  content: '';
+}
+
+.not-found {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 64px 24px;
+  text-align: center;
+}
+.not-found h1 {
+  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  font-stretch: 114%;
+  font-weight: 850;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+.not-found a {
+  text-decoration: underline 3px var(--color-flare);
+  text-underline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toc-piston::before,
+  .toc-piston-head {
+    transition: none;
+  }
+}
