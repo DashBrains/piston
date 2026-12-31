@@ -2,12 +2,13 @@ import { exports } from 'cloudflare:workers'
 import { type DurableObject, type ObjectClass } from '../durable-object.js'
 import { isRetiredObjectError, registryFor } from '../registry/connection.js'
 import { restoreObjectError } from './errors.js'
+import { addInsideRequest } from './inside.js'
 import { type ReservedMethod, isHandler, objectMethods } from './names.js'
 import { type ObjectResult } from './result.js'
 
 const sharedName = '~piston:shared'
 
-export type ObjectStub<T extends DurableObject<unknown>> = {
+export type ObjectMethods<T extends DurableObject<unknown>> = {
   [
     K in keyof T as K extends string
       ? K extends keyof DurableObject<unknown> | ReservedMethod
@@ -19,6 +20,11 @@ export type ObjectStub<T extends DurableObject<unknown>> = {
   ]: T[K] extends (...args: infer Args) => infer Result
     ? (...args: Args) => Promise<ObjectResult<Awaited<Result>>>
     : never
+}
+
+export type ObjectStub<T extends DurableObject<unknown>> = ObjectMethods<T> & {
+  /** Only a type. It lets `r.inside` refuse the client of another class. */
+  readonly '~object': (instance: T) => T
 }
 
 export function objectClient<T extends DurableObject<unknown>>(
@@ -33,34 +39,46 @@ export function objectClient<T extends DurableObject<unknown>>(
     (...args: unknown[]) => Promise<unknown>
   >
 
-  for (const method of objectMethods(object.prototype, base)) {
-    if (isHandler(method)) continue
+  async function call<Result>(
+    send: (stub: DurableObjectStub) => Promise<Result>,
+  ): Promise<Result> {
+    const current = (stub ??= durableObjectStub(object, name))
 
-    methods[method] = async (...args) => {
-      const current = (stub ??= durableObjectStub(object, name))
+    try {
+      return await send(current)
+    } catch (error) {
+      // Cloudflare can invalidate a stub when a call fails.
+      if (stub === current) stub = undefined
 
-      try {
-        // Keep the call on the native stub so Cloudflare sees the method name.
-        return await Reflect.apply(Reflect.get(current, method), current, args)
-      } catch (error) {
-        // Cloudflare can invalidate a stub when a call fails.
-        if (stub === current) stub = undefined
-
-        if (
-          name !== undefined &&
-          object.lookup !== undefined &&
-          isRetiredObjectError(error)
-        ) {
-          throw registryFor(object).notFound(name)
-        }
-
-        throw restoreObjectError(error)
-      }
+      throw callerError(object, name ?? sharedName, error)
     }
   }
 
+  for (const method of objectMethods(object.prototype, base)) {
+    if (isHandler(method)) continue
+
+    // Keep the call on the native stub so Cloudflare sees the method name.
+    methods[method] = (...args) =>
+      call((current) =>
+        Reflect.apply(Reflect.get(current, method), current, args),
+      )
+  }
+
+  addInsideRequest(methods, object, call)
+
   // The class supplies the callable keys and signatures. RPC carries the result.
-  return methods as ObjectStub<T>
+  return methods as unknown as ObjectStub<T>
+}
+
+/** Turns what Cloudflare rejects a call with into the application's error. */
+export function callerError(
+  object: ObjectClass,
+  name: string,
+  error: unknown,
+): unknown {
+  return object.lookup !== undefined && isRetiredObjectError(error)
+    ? registryFor(object).notFound(name)
+    : restoreObjectError(error)
 }
 
 /** Returns Cloudflare's native stub for the same instance as get() or named(). */
@@ -78,6 +96,14 @@ export function durableObjectStub(
     )
   }
 
+  return objectStubForName(object, name ?? sharedName)
+}
+
+/** Resolves a stub for any internal object name, including the shared name. */
+export function objectStubForName(
+  object: ObjectClass,
+  objectName: string,
+): DurableObjectStub {
   const namespace = Reflect.get(exports, object.name) as
     DurableObjectNamespace | undefined
 
@@ -88,6 +114,6 @@ export function durableObjectStub(
   }
 
   return object.location === undefined
-    ? namespace.getByName(name ?? sharedName)
-    : namespace.getByName(name ?? sharedName, { locationHint: object.location })
+    ? namespace.getByName(objectName)
+    : namespace.getByName(objectName, { locationHint: object.location })
 }

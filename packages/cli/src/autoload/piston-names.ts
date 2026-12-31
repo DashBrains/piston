@@ -60,7 +60,6 @@ export const reservedPistonNames = new Set([
 
 export function namesFor(
   packages: ReadonlySet<string>,
-  registry = false,
 ): ReadonlyMap<string, string> {
   const names = new Map(
     Object.entries(namesByPackage)
@@ -68,7 +67,9 @@ export function namesFor(
       .flatMap(([from, names]) => names.map((name) => [name, from])),
   )
 
-  if (registry) names.set('RegisteredObject', '@pistonjs/objects/registry')
+  // The registry keeps its records in D1.
+  if (packages.has('@pistonjs/database') && packages.has('@pistonjs/objects'))
+    names.set('RegisteredObject', '@pistonjs/objects/registry')
 
   return names
 }

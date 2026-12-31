@@ -1,0 +1,172 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { type ObjectClass } from '../durable-object.js'
+import { callerError, objectStubForName } from '../rpc/client.js'
+import { outgoingObjectError } from '../rpc/errors.js'
+import { type ForwardedRequest } from '../rpc/inside.js'
+
+interface ObjectReference {
+  readonly class: string
+  readonly name: string
+}
+
+interface InsideExecutionContext {
+  waitUntil(promise: Promise<unknown>): void
+  passThroughOnException(): void
+  readonly exports: Cloudflare.Exports
+  readonly props: unknown
+}
+
+/** What the other packages do inside an object. The Worker's entry connects it. */
+export interface InsideHandlers {
+  /** Answers a request of an `r.inside` block. */
+  readonly answer?:
+    | ((
+        object: ObjectClass,
+        request: {
+          readonly block: string
+          readonly request: Request
+          readonly env: unknown
+          readonly executionCtx: InsideExecutionContext
+        },
+      ) => Promise<Response>)
+    | undefined
+  /** Performs a job that the queue consumer sent to this object. */
+  readonly runJob?: ((job: string, args: unknown) => Promise<void>) | undefined
+}
+
+interface JobStub {
+  '~piston:job'(job: string, args: unknown): Promise<void>
+}
+
+const jobObject = new AsyncLocalStorage<ObjectReference | undefined>()
+
+/** Lets jobs find and reach the objects that this Worker exports. */
+export function jobObjects(...exported: readonly ObjectClass[]): {
+  current(): ObjectReference | undefined
+  runnerFor(
+    className: string,
+  ): ((name: string, job: string, args: unknown) => Promise<void>) | undefined
+} {
+  const classes = new Map(exported.map((object) => [object.name, object]))
+
+  return {
+    current: () => jobObject.getStore(),
+    runnerFor(className) {
+      const object = classes.get(className)
+
+      if (object === undefined) return undefined
+
+      return async (name, job, args) => {
+        // The wrapper below adds this method to every exported class.
+        const stub = objectStubForName(object, name) as unknown as JobStub
+
+        try {
+          await stub['~piston:job'](job, args)
+        } catch (error) {
+          throw callerError(object, name, error)
+        }
+      }
+    },
+  }
+}
+
+/** Keeps the jobs of an ordinary method outside the object. */
+export function runOutsideJobObject<Result>(callback: () => Result): Result {
+  return jobObject.run(undefined, callback)
+}
+
+interface InsideExport<Wrapper> {
+  readonly object: ObjectClass
+  readonly handlers: InsideHandlers
+  readonly state: (wrapper: Wrapper) => DurableObjectState
+  readonly env: (wrapper: Wrapper) => unknown
+  /** Runs code in the scope of the application's instance, once it exists. */
+  readonly run: <Result>(
+    wrapper: Wrapper,
+    callback: () => Promise<Result>,
+  ) => Promise<Result>
+}
+
+/** Adds the entrypoints for requests and jobs that run inside the object. */
+export function addInsideMethods<Wrapper extends object>(
+  prototype: Wrapper,
+  { object, handlers, state, env, run }: InsideExport<Wrapper>,
+): void {
+  async function enter<Result>(
+    wrapper: Wrapper,
+    callback: () => Promise<Result>,
+  ): Promise<Result> {
+    const { id } = state(wrapper)
+    const reference = { class: object.name, name: id.name ?? String(id) }
+
+    try {
+      return await run(wrapper, () => jobObject.run(reference, callback))
+    } catch (error) {
+      throw outgoingObjectError(error)
+    }
+  }
+
+  Object.defineProperties(prototype, {
+    '~piston:request': {
+      value(
+        this: Wrapper,
+        { block, cf }: ForwardedRequest,
+        request: Request,
+      ): Promise<Response> {
+        return enter(this, async () => {
+          if (handlers.answer === undefined) {
+            throw new Error(
+              `This Worker cannot answer r.inside(${object.name}). Load it through piston() or pistonTest().`,
+            )
+          }
+
+          return handlers.answer(object, {
+            block,
+            request: withCf(request, cf),
+            env: env(this),
+            executionCtx: executionContext(state(this)),
+          })
+        })
+      },
+    },
+    '~piston:job': {
+      value(this: Wrapper, job: string, args: unknown): Promise<void> {
+        return enter(this, async () => {
+          if (handlers.runJob === undefined) {
+            throw new Error(
+              `This Worker cannot run ${job} in ${object.name}. Add @pistonjs/jobs and load the Worker through piston() or pistonTest().`,
+            )
+          }
+
+          await handlers.runJob(job, args)
+        })
+      },
+    },
+  })
+}
+
+/** RPC drops `request.cf`, so it travels beside the request. */
+function withCf(request: Request, cf: unknown): Request {
+  if (cf === undefined || request.cf !== undefined) return request
+
+  return Object.defineProperty(request, 'cf', {
+    value: cf,
+    configurable: true,
+    enumerable: true,
+  })
+}
+
+function executionContext(ctx: DurableObjectState): InsideExecutionContext {
+  return {
+    waitUntil(promise) {
+      ctx.waitUntil(promise)
+    },
+    passThroughOnException() {},
+    get exports() {
+      return ctx.exports
+    },
+    get props() {
+      return ctx.props
+    },
+  }
+}

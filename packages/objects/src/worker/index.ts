@@ -5,13 +5,19 @@ import {
   canOpenObject,
   requireObjectMarker,
 } from '../registry/object-storage.js'
-import { type ObjectStub } from '../rpc/client.js'
+import { type ObjectMethods } from '../rpc/client.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { isHandler, objectMethods } from '../rpc/names.js'
 import { objectResult } from '../rpc/result.js'
+import {
+  type InsideHandlers,
+  addInsideMethods,
+  runOutsideJobObject,
+} from './inside.js'
 
 export { durableObjectStub } from '../rpc/client.js'
 export { registerObjectErrors } from '../rpc/errors.js'
+export { type InsideHandlers, jobObjects } from './inside.js'
 
 const applicationObject = Symbol('applicationObject')
 const objectScope = Symbol('objectScope')
@@ -22,16 +28,20 @@ interface ObjectTables {
   run<T>(storage: DurableObjectStorage, callback: () => T): T
 }
 
+export interface ExportOptions extends InsideHandlers {
+  readonly tables?: ObjectTables | undefined
+}
+
 type Application<T> = { readonly instance: T } | { readonly error: unknown }
 
 /** Gives Cloudflare an entrypoint for the RPC methods on one application class. */
 export function exportDurableObject<Env, T extends DurableObject<Env>>(
   ObjectClass: ObjectClass<T> & (new (ctx: DurableObjectState, env: Env) => T),
-  tables?: ObjectTables,
+  { tables, ...handlers }: ExportOptions = {},
 ): new (
   ctx: DurableObjectState,
   env: Env,
-) => CloudflareObject<Env> & ObjectStub<T> {
+) => CloudflareObject<Env> & ObjectMethods<T> {
   if (tables === undefined && ObjectClass.models?.length) {
     throw new Error(
       `${ObjectClass.name} declares static models. Add @pistonjs/database and use piston() or pistonTest() to load its tables.`,
@@ -114,7 +124,23 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
         open: (wrapper: ObjectExport) => wrapper[applicationObject](),
       })
     }
+
+    static installInsideMethods(): void {
+      addInsideMethods(this.prototype, {
+        object: ObjectClass,
+        handlers,
+        state: (wrapper: ObjectExport) => wrapper.ctx,
+        env: (wrapper: ObjectExport) => wrapper.env,
+        async run(wrapper, callback) {
+          wrapper[applicationObject]()
+
+          return wrapper[objectScope](callback)
+        },
+      })
+    }
   }
+
+  ObjectExport.installInsideMethods()
 
   if (registered) ObjectExport.installRegistryMethods()
 
@@ -137,19 +163,25 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
           const instance = this[applicationObject]()
 
-          return await this[objectScope](async () => {
-            const method: unknown = Reflect.get(instance, name)
+          return await runOutsideJobObject(() =>
+            this[objectScope](async () => {
+              const method: unknown = Reflect.get(instance, name)
 
-            if (typeof method !== 'function') {
-              throw new TypeError(
-                `${ObjectClass.name}.${name} is no longer a method.`,
+              if (typeof method !== 'function') {
+                throw new TypeError(
+                  `${ObjectClass.name}.${name} is no longer a method.`,
+                )
+              }
+
+              const result: unknown = await Reflect.apply(
+                method,
+                instance,
+                args,
               )
-            }
 
-            const result: unknown = await Reflect.apply(method, instance, args)
-
-            return handler ? result : objectResult(result)
-          })
+              return handler ? result : objectResult(result)
+            }),
+          )
         } catch (error) {
           throw handler ? error : outgoingObjectError(error)
         }
@@ -161,7 +193,7 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
   return ObjectExport as new (
     ctx: DurableObjectState,
     env: Env,
-  ) => CloudflareObject<Env> & ObjectStub<T>
+  ) => CloudflareObject<Env> & ObjectMethods<T>
 }
 
 /** Gives runInDurableObject callbacks the application's underlying instance. */

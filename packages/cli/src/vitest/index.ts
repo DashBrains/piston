@@ -15,7 +15,6 @@ import { writeObjectsFile } from '../autoload/generated-files.js'
 import { autoload, workerEntry } from '../autoload/index.js'
 import {
   findObjectClasses,
-  hasObjectLookup,
   objectsChanged,
   objectsDirectory,
 } from '../autoload/objects.js'
@@ -37,7 +36,6 @@ export function pistonTest(): PluginOption[] {
   let jobs = false
   let objects = false
   let objectClasses: AppClasses = new Map()
-  let registry = false
   let bindings: Awaited<ReturnType<typeof readTestBindings>>
 
   return [
@@ -52,9 +50,6 @@ export function pistonTest(): PluginOption[] {
 
         const classes = findAppClasses(root)
         objectClasses = findObjectClasses(root, classes, dependencies)
-
-        registry =
-          database && objectClasses.size > 0 && hasObjectLookup(root, classes)
 
         const reserved = new Set([
           ...(database ? [databaseBinding] : []),
@@ -99,11 +94,7 @@ export function pistonTest(): PluginOption[] {
           if (!file.startsWith(`${root}/${objectsDirectory}`)) return false
 
           try {
-            return (
-              objectsChanged(root, objectClasses) ||
-              (database &&
-                registry !== hasObjectLookup(root, findAppClasses(root)))
-            )
+            return objectsChanged(root, objectClasses)
           } catch {
             // Autoloading reports the mistake. The next edit compares again.
             return false
@@ -138,7 +129,10 @@ export function pistonTest(): PluginOption[] {
           pending = pending
             .then(async () => {
               if (isObjectMigration) {
-                await writeObjectsFile(root, objectClasses, database, registry)
+                await writeObjectsFile(root, objectClasses, {
+                  database,
+                  jobs,
+                })
               }
 
               if (isMigration || isSchedule) {

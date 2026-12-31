@@ -59,9 +59,11 @@ export async function writeGeneratedFiles(
     ...((objects || existsSync(`${root}/${objectsFile}`)) && {
       [objectsFile]: renderObjects(
         objectClasses,
-        database,
+        {
+          database,
+          jobs,
+        },
         objectMigrations,
-        pistonNames.has('RegisteredObject'),
       ),
     }),
     [classesFile]: renderClasses(classes),
@@ -93,10 +95,9 @@ export async function writeGeneratedFiles(
 export async function writeObjectsFile(
   root: string,
   objects: AppClasses,
-  database: boolean,
-  registry: boolean,
+  parts: ObjectParts,
 ): Promise<void> {
-  const migrations = database
+  const migrations = parts.database
     ? await migrationsOf(root, objects)
     : new Map<string, readonly Migration[]>()
 
@@ -104,7 +105,7 @@ export async function writeObjectsFile(
 
   writeIfChanged(
     `${root}/${objectsFile}`,
-    renderObjects(objects, database, migrations, registry),
+    renderObjects(objects, parts, migrations),
   )
 }
 
@@ -161,29 +162,38 @@ function renderJobs(scheduled: boolean): string[] {
   ]
 }
 
+interface ObjectParts {
+  readonly database: boolean
+  readonly jobs: boolean
+}
+
 function renderObjects(
   objects: AppClasses,
-  database: boolean,
+  { database, jobs }: ObjectParts,
   migrations: ReadonlyMap<string, readonly Migration[]>,
-  registry: boolean,
 ): string {
   if (objects.size === 0) return `${generatedNotice}\nexport {}\n`
 
   const entries = [...objects]
+  const locals = entries.map((_, index) => `object${index}`).join(', ')
 
   return [
     generatedNotice,
     `import './classes.js'`,
     `import * as classes from './loaded-classes.js'`,
-    `import { exportDurableObject, registerObjectErrors } from '@pistonjs/objects/worker'`,
+    `import { exportDurableObject, ${jobs ? 'jobObjects, ' : ''}registerObjectErrors } from '@pistonjs/objects/worker'`,
     `import * as core from '@pistonjs/core'`,
-    ...(registry
-      ? [`import { registerObjects } from '@pistonjs/objects/registry'`]
+    `import { answerInside } from '@pistonjs/core/routing'`,
+    ...(jobs
+      ? [
+          `import { connectJobObjects, runObjectJob } from '@pistonjs/jobs/worker'`,
+        ]
       : []),
     ...(database
       ? [
           `import * as database from '@pistonjs/database'`,
           `import { objectTables } from '@pistonjs/database/objects'`,
+          `import { registerObjects } from '@pistonjs/objects/registry'`,
         ]
       : []),
     ...entries.map(
@@ -192,15 +202,13 @@ function renderObjects(
     ),
     '',
     `registerObjectErrors(core, ${database ? 'database, ' : ''}classes)`,
-    ...(registry
-      ? [
-          `registerObjects(${entries.map((_, index) => `object${index}`).join(', ')})`,
-        ]
-      : []),
+    ...(database ? [`registerObjects(${locals})`] : []),
+    ...(jobs ? [`connectJobObjects(jobObjects(${locals}))`] : []),
+    `const inside = { answer: answerInside${jobs ? ', runJob: runObjectJob.bind(null, classes)' : ''} }`,
     ...entries.map(([name], index) =>
       database
-        ? `export const ${name} = exportDurableObject(object${index}, objectTables(object${index}, ${JSON.stringify(migrations.get(name) ?? [])}))`
-        : `export const ${name} = exportDurableObject(object${index})`,
+        ? `export const ${name} = exportDurableObject(object${index}, { ...inside, tables: objectTables(object${index}, ${JSON.stringify(migrations.get(name) ?? [])}) })`
+        : `export const ${name} = exportDurableObject(object${index}, inside)`,
     ),
     '',
   ].join('\n')

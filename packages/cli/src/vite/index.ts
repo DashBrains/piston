@@ -10,7 +10,6 @@ import { type AppClasses, findAppClasses } from '../autoload/app-classes.js'
 import { autoload, workerEntry } from '../autoload/index.js'
 import {
   findObjectClasses,
-  hasObjectLookup,
   objectsChanged,
   objectsDirectory,
 } from '../autoload/objects.js'
@@ -33,7 +32,6 @@ export function piston(): PluginOption[] {
   let jobs = false
   let failedJobs = false
   let objects: AppClasses = new Map()
-  let registry = false
   let schedule: ScheduleConfig | undefined
 
   const packages: Plugin = {
@@ -46,7 +44,6 @@ export function piston(): PluginOption[] {
       jobs = dependencies.has(jobsPackage)
       failedJobs = jobs && classes.has('FailedJob')
       objects = findObjectClasses(root, classes, dependencies)
-      registry = database && objects.size > 0 && hasObjectLookup(root, classes)
 
       schedule = isPreview ? undefined : await readSchedule(root, mode, config)
 
@@ -83,7 +80,7 @@ export function piston(): PluginOption[] {
             file.startsWith(`${root}/${objectsMigrationsDirectory}/`) &&
             file.endsWith('.sql')) ||
           (file.startsWith(`${root}/${objectsDirectory}`) &&
-            objectsMayHaveChanged(root, objects, database, registry)),
+            objectsMayHaveChanged(root, objects)),
       )
     },
   }
@@ -188,17 +185,9 @@ export function piston(): PluginOption[] {
   ]
 }
 
-function objectsMayHaveChanged(
-  root: string,
-  before: AppClasses,
-  database: boolean,
-  registry: boolean,
-): boolean {
+function objectsMayHaveChanged(root: string, before: AppClasses): boolean {
   try {
-    return (
-      objectsChanged(root, before) ||
-      (database && registry !== hasObjectLookup(root, findAppClasses(root)))
-    )
+    return objectsChanged(root, before)
   } catch {
     // The restart fails with the same error, logs it and keeps this server.
     return true

@@ -11,7 +11,6 @@ import {
 import path from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { type PreviewServer, createBuilder, preview } from 'vite'
-import { writeTypes } from '../src/autoload/index.js'
 import { piston } from '../src/vite/index.js'
 import { bin, fixtures, runPiston } from './support/models-fixture.js'
 
@@ -57,6 +56,10 @@ function registryRoutes(): void {
     const count = await (await RegistryShop.findBy({ domain })).increment()
 
     return c.json({ id: shop.id, count, rows: await RegisteredObject.count() })
+  })
+
+  r.inside(RegistryShop, { by: 'domain' }, (r) => {
+    r.get('/inside', (c) => c.text('Inside'))
   })
 })
 `,
@@ -142,10 +145,7 @@ function bundle(): string {
     .join('\n')
 }
 
-test('generates the D1 migration and registers the model only after a lookup is declared', async () => {
-  await writeTypes(root)
-  expect(read('.piston/objects.ts')).not.toContain('@pistonjs/objects/registry')
-  expect(read('.piston/names.ts')).not.toContain('RegisteredObject')
+test('generates the D1 migration only after a lookup is declared', async () => {
   await command('generate', 'migration')
   expect(globSync('db/migrate/*.sql', { cwd: root })).toEqual([])
 
@@ -160,8 +160,6 @@ test('generates the D1 migration and registers the model only after a lookup is 
     'CREATE TABLE `registered_objects`',
   )
 
-  expect(read('.piston/objects.ts')).toContain('registerObjects(object0)')
-  expect(read('.piston/names.ts')).toContain('RegisteredObject')
   await command('generate', 'migration')
   expect(globSync('db/migrate/*.sql', { cwd: root })).toEqual(migrations)
 
@@ -188,6 +186,10 @@ test('pistonTest reaches a registered object', async () => {
   expect(callback).toBe(1)
   expect(await shop.increment()).toBe(2)
   expect(await RegisteredObject.count()).toBe(1)
+
+  const inside = await request.get('https://test.example/inside')
+  expect(await inside.text()).toBe('Inside')
+  expect((await request.get('https://other.example/inside')).status).toBe(404)
 })
 `,
   )
@@ -217,22 +219,13 @@ test('the production build runs registered objects and their D1 model', async ()
     count: 1,
     rows: 1,
   })
+
+  expect((await fetch(new URL('/inside', url))).status).toBe(404)
+  const { hostname } = new URL(url ?? '')
+  await fetch(new URL(`/shops/${hostname}`, url))
+  const inside = await fetch(new URL('/inside', url))
+  expect(await inside.text()).toBe('Inside')
 })
-
-test.each([true, false])(
-  'the production bundle omits the registry without a lookup (database dependency: %s)',
-  async (database) => {
-    manifest(database)
-    const builder = await createBuilder(settings())
-    await builder.buildApp()
-
-    expect(bundle()).not.toContain('registered_objects')
-
-    expect(read('.piston/objects.ts')).not.toContain(
-      '@pistonjs/objects/registry',
-    )
-  },
-)
 
 test('a lookup class can start without a database package and reports the missing package on create', async () => {
   manifest(false)
@@ -256,7 +249,6 @@ test('a lookup class can start without a database package and reports the missin
   const builder = await createBuilder(settings())
   await builder.buildApp()
   expect(bundle()).not.toContain('registered_objects')
-  expect(read('.piston/objects.ts')).not.toContain('@pistonjs/objects/registry')
 
   server = await preview({ ...settings(), preview: { port: 0 } })
   const url = server.resolvedUrls?.local[0]
@@ -308,16 +300,19 @@ test('piston dev reloads the Worker when static lookup is added to an existing c
   registryRoutes()
   await command('generate', 'migration')
   await command('db', 'migrate')
+  let attempt = 0
 
   await vi.waitFor(
     async () => {
-      const response = await fetch(new URL('/shops/dev.example', url))
+      // A request that a reload interrupts can leave its key taken.
+      attempt += 1
+      const response = await fetch(new URL(`/shops/dev${attempt}.example`, url))
       expect(response.status, output).toBe(200)
 
       expect(await response.json()).toEqual({
         id: expect.any(String),
         count: 1,
-        rows: 1,
+        rows: expect.any(Number),
       })
     },
     { timeout: 15_000, interval: 150 },

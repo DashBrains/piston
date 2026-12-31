@@ -18,6 +18,8 @@ import {
 import { type ObjectStub, objectClient } from './rpc/client.js'
 import { type ObjectResult } from './rpc/result.js'
 
+const objectClassSymbol = Symbol.for('piston.object.class')
+
 export interface ObjectClass<
   T extends DurableObject<unknown> = DurableObject<unknown>,
 > {
@@ -37,6 +39,7 @@ interface ModelClass {
 
 /** Runs application methods next to their own Durable Object storage. */
 export class DurableObject<Env = Cloudflare.Env> extends CloudflareObject<Env> {
+  static readonly [objectClassSymbol] = true
   static readonly location?: DurableObjectLocationHint | undefined
   static readonly models?: readonly ModelClass[] | undefined
 

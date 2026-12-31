@@ -25,8 +25,9 @@ features:
   `laterIn`, `laterAll`, `now`, `static retries`, automatic `JOBS` and
   `FAILED_JOBS` bindings and `schedule`) and Durable Objects
   (`@pistonjs/objects`, `DurableObject`, `get`, `named`, `cached`, `static
-  readonly location` and automatic SQLite class exports) work in the repository
-  and have no release yet. Everything else on this page is planned.
+  readonly location`, automatic SQLite class exports, `static models`, the
+  registry behind `static lookup`, and `r.inside`) work in the repository and
+  have no release yet. Everything else on this page is planned.
 </Callout>
 
 Every class works with only its name and its body. You add an option only when an application needs a different value.
@@ -133,13 +134,13 @@ The same applies to code in another file that runs at that moment, such as the c
 
 In the table below, the model defaults on D1 (`static tableName`, `posts`, `id`, `created_at` and `updated_at`), job defaults on the shared queue (`static retries`, five retries, growing waits and `FAILED_JOBS`), Durable Object defaults (`extends ApplicationObject`, SQLite storage, automatic class export and `static readonly location`), JSON controller responses, turning errors into JSON or HTML responses (404, 409, 422, 500 and custom `ApplicationError` statuses) and showing failed browser forms again are built. So is the object registry. Postgres and named queues are planned.
 
-| You write                                           | Piston assumes                                                                               | Change it with                                             |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `class Post extends ApplicationModel.fields({ … })` | A `posts` table in D1, plus `id`, `created_at` and `updated_at` columns                      | `static tableName`, or a Hyperdrive ID for Postgres        |
-| `class FetchFeedJob extends ApplicationJob`         | The shared jobs queue, five retries, growing delays and `FAILED_JOBS` after the last failure | `static retries` (`static queue` is planned)               |
-| `extends ApplicationObject`                         | SQLite storage near the first caller and a class export in `exports`, with no binding        | `static readonly location`                                 |
-| `Store.create()`                                    | An entry in the registry, so `Store.find` and `Store.all` reach the object                   | `static lookup` names its unique key                       |
-| `extends ApplicationController`                     | JSON responses, status-mapped JSON or HTML error answers and form re-rendering               | `this.render()`, `this.redirect()`, `rescue` or `Response` |
+| You write                                           | Piston assumes                                                                                   | Change it with                                             |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `class Post extends ApplicationModel.fields({ … })` | A `posts` table in D1, plus `id`, `created_at` and `updated_at` columns                          | `static tableName`, or a Hyperdrive ID for Postgres        |
+| `class FetchFeedJob extends ApplicationJob`         | The shared jobs queue, five retries, growing delays and `FAILED_JOBS` after the last failure     | `static retries` (`static queue` is planned)               |
+| `extends ApplicationObject`                         | SQLite storage near the first caller and a class export in `exports`, with no binding            | `static readonly location`                                 |
+| `static lookup = [] as const` in an object class    | An entry in D1 for each object from `Store.create()`, with a random ID that `find` and `all` use | Field names in `static lookup`, which form a unique key    |
+| `extends ApplicationController`                     | JSON responses, status-mapped JSON or HTML error answers and form re-rendering                   | `this.render()`, `this.redirect()`, `rescue` or `Response` |
 
 ## No decorators
 

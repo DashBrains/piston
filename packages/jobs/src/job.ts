@@ -13,6 +13,7 @@ import {
 } from './enqueue.js'
 import { type JsonInput, jsonRoundTrip } from './json.js'
 import { type JobMessage, checkedMessageBytes, maxRetries } from './message.js'
+import { currentJobObject } from './object-context.js'
 
 interface JobInstance {
   readonly '~input': unknown
@@ -183,8 +184,14 @@ async function prepareMessage(
   }
 
   await parseArgs(job, JSON.parse(encoded))
+  const object = currentJobObject()
+
   // Zod may transform the input. The queue carries the original JSON.
-  const body: JobMessage = { job: job.name, args: JSON.parse(encoded) }
+  const body: JobMessage =
+    object === undefined
+      ? { job: job.name, args: JSON.parse(encoded) }
+      : { job: job.name, args: JSON.parse(encoded), object }
+
   const bytes = checkedMessageBytes(body)
 
   return { body, bytes }

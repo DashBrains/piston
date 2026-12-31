@@ -11,6 +11,7 @@ import {
   failedJobMessage,
   jobMessageSchema,
 } from '../message.js'
+import { objectRunner } from '../object-context.js'
 import {
   type LoadedClasses,
   asError,
@@ -55,9 +56,10 @@ export async function runQueuedJob(
   const message = jobMessageSchema.parse(body)
   const job = findJob(classes, message.job)
   const args = await parseArgs(job, message.args)
+  const run = jobRun(message, job, args)
 
   try {
-    await performJob(job, args)
+    await run()
   } catch (error) {
     if (!missingRecord(error)) throw error
 
@@ -88,7 +90,7 @@ async function consume(
 
   const body = decoded.data
   let job: JobClass
-  let args: unknown
+  let run: () => Promise<void>
   let retries: number
 
   try {
@@ -101,7 +103,7 @@ async function consume(
       )
     }
 
-    args = await parseArgs(job, body.args)
+    run = jobRun(body, job, await parseArgs(job, body.args))
   } catch (error) {
     await fail(message, body, asError(error), failedQueue, random)
 
@@ -109,7 +111,7 @@ async function consume(
   }
 
   try {
-    await performJob(job, args)
+    await run()
   } catch (error) {
     if (missingRecord(error)) {
       logFailure(body.job, attempts, 'dropped', error)
@@ -133,6 +135,30 @@ async function consume(
   }
 
   message.ack()
+}
+
+/** Decides where a job runs before it starts, so an unknown class is no retry. */
+function jobRun(
+  { object, ...body }: JobMessage,
+  job: JobClass,
+  args: unknown,
+): () => Promise<void> {
+  if (object === undefined) return () => performJob(job, args)
+
+  const runInObject = objectRunner(object.class)
+
+  return () => runInObject(object.name, body.job, body.args)
+}
+
+/** Runs a job that the queue consumer sent into this object. */
+export async function runObjectJob(
+  classes: LoadedClasses,
+  jobName: string,
+  rawArgs: unknown,
+): Promise<void> {
+  const job = findJob(classes, jobName)
+  const args = await parseArgs(job, rawArgs)
+  await performJob(job, args)
 }
 
 function findJob(classes: LoadedClasses, name: string): JobClass {

@@ -82,12 +82,14 @@ function toJobFailure(message: Message): JobFailure {
   const recorded = failedJobMessageSchema.safeParse(message.body)
 
   if (recorded.success) {
-    const { messageId, job, args, error, attempts, failedAt } = recorded.data
+    const { messageId, job, args, object, error, attempts, failedAt } =
+      recorded.data
 
     return {
       messageId,
       job: job.trim() === '' ? '<unknown>' : job,
       args,
+      ...(object !== undefined && { object }),
       error: {
         name: error.name.trim() === '' ? 'Error' : error.name,
         message: error.message,
@@ -101,12 +103,13 @@ function toJobFailure(message: Message): JobFailure {
   const original = jobMessageSchema.safeParse(message.body)
 
   if (original.success) {
-    const { job, args } = original.data
+    const { job, args, object } = original.data
 
     return {
       messageId: message.id,
       job: job.trim() === '' ? '<unknown>' : job,
       args,
+      ...(object !== undefined && { object }),
       error: {
         name: 'Error',
         message:
