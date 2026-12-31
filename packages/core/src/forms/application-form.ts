@@ -1,0 +1,71 @@
+import { type ZodObject, type ZodRawShape, type output, object } from 'zod'
+
+type FormClass = (abstract new (values: never) => ApplicationForm) &
+  typeof ApplicationForm
+
+type WithFields<Base extends FormClass, Schema extends ZodObject> = Omit<
+  Base,
+  'prototype' | '~schema'
+> & {
+  readonly '~schema': Schema
+  new (values: output<Schema>): InstanceType<Base> &
+    output<Schema> & {
+      readonly '~fields': output<Schema>
+    }
+}
+
+/** Describes input that a controller parses without a model. */
+export abstract class ApplicationForm {
+  static readonly '~schema'?: ZodObject
+  declare readonly '~fields': unknown
+
+  constructor(values: object) {
+    const schema = (this.constructor as typeof ApplicationForm)['~schema']
+
+    for (const name of Object.keys(schema?.shape ?? {})) {
+      if (name in this || name === '~fields') {
+        throw new Error(
+          `A form cannot have a field named ${name}, because ${this.constructor.name} already uses that name. Rename the field.`,
+        )
+      }
+
+      if (Object.hasOwn(values, name)) {
+        Object.defineProperty(this, name, {
+          configurable: true,
+          enumerable: true,
+          value: Reflect.get(values, name),
+          writable: true,
+        })
+      }
+    }
+  }
+
+  static fields<Base extends FormClass, Shape extends ZodRawShape>(
+    this: Base,
+    shape: Shape,
+  ): WithFields<Base, ZodObject<Shape>>
+  static fields<Base extends FormClass, Schema extends ZodObject>(
+    this: Base,
+    schema: Schema,
+  ): WithFields<Base, Schema>
+  static fields<Base extends FormClass>(
+    this: Base,
+    fields: ZodObject | ZodRawShape,
+  ): WithFields<Base, ZodObject> {
+    const schema = isSchema(fields) ? fields : object(fields)
+
+    class WithSchema extends (this as typeof ApplicationForm) {
+      static override readonly '~schema' = schema
+    }
+
+    return WithSchema as WithFields<Base, ZodObject>
+  }
+}
+
+function isSchema(value: ZodObject | ZodRawShape): value is ZodObject {
+  return typeof value.safeParseAsync === 'function'
+}
+
+/** The constructor and schema that `params.parse()` needs. */
+export type FormConstructor<Form extends ApplicationForm = ApplicationForm> =
+  (new (values: never) => Form) & { readonly '~schema': ZodObject }

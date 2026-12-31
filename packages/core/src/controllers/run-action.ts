@@ -1,8 +1,14 @@
 import { type Handler } from 'hono'
 import { runRescue } from '../errors/index.js'
 import { toResponse } from '../responses/index.js'
-import { beforeHooks } from './before.js'
-import { type Controller, type ControllerClass } from './controller.js'
+import { beforeHooks, runHooks } from './before.js'
+import {
+  type Controller,
+  type ControllerClass,
+  showForm,
+  submissions,
+} from './controller.js'
+import { answerFailedForm } from './form-page.js'
 
 /** Builds a Hono handler that runs one action on a new controller. */
 export function runAction(
@@ -14,12 +20,29 @@ export function runAction(
 
   return async (c) => {
     const controller = new controllerClass(c)
+    const ran = new Set<(typeof hooks)[number]>()
+
+    controller[showForm] = (error) =>
+      answerFailedForm({
+        controller,
+        controllerClass,
+        action,
+        error,
+        ran,
+        invoke,
+      })
 
     try {
-      const result = await invoke(controller, action, hooks)
+      const response = await runHooks(controller, hooks, ran)
+
+      if (response !== undefined) return response
+
+      const result = await invoke(controller, action)
 
       return toResponse(c, result, create ? 201 : 200)
     } catch (error) {
+      controller[submissions].addError(error)
+
       return runRescue(c, error, () => controller)
     }
   }
@@ -28,14 +51,7 @@ export function runAction(
 async function invoke(
   controller: Controller,
   action: PropertyKey,
-  hooks: ReturnType<typeof beforeHooks>,
 ): Promise<unknown> {
-  for (const hook of hooks) {
-    const response = await hook(controller)
-
-    if (response instanceof Response) return response
-  }
-
   const method: unknown = Reflect.get(controller, action)
 
   if (typeof method !== 'function') {

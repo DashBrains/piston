@@ -24,7 +24,7 @@ import {
   ownFields,
   tableOf,
 } from '../records/index.js'
-import { inputSchema, validate } from '../validations/index.js'
+import { inputSchema, nameRecord, validate } from '../validations/index.js'
 import { changesBetween, editsToSave } from './changes.js'
 import {
   type BaseClass,
@@ -104,8 +104,17 @@ export abstract class Model extends Queryable {
    * The rules of a new record for `permit()` in controllers. The two packages
    * do not import each other, so they agree on this name.
    */
-  static '~input'(fields: readonly string[]): ZodObject {
+  static '~input'(
+    fields: readonly string[] = Object.keys(this.definedFields ?? {}),
+  ): ZodObject {
     return inputSchema(this, fields, 'new')
+  }
+
+  /** Fields that a form may accept but must never echo. */
+  static '~hidden'(): readonly string[] {
+    return Object.entries(this.definedFields ?? {})
+      .filter(([, field]) => field.isHidden)
+      .map(([name]) => name)
   }
 
   static async create(values: object): Promise<Model> {
@@ -132,8 +141,14 @@ export abstract class Model extends Queryable {
   }
 
   /** The rules of a change to this record. See the static method. */
-  '~input'(fields: readonly string[]): ZodObject {
-    return inputSchema(this.constructor as AnyModel, fields, 'change')
+  '~input'(fields?: readonly string[]): ZodObject {
+    const model = this.constructor as AnyModel
+
+    return inputSchema(
+      model,
+      fields ?? Object.keys(model.definedFields ?? {}),
+      'change',
+    )
   }
 
   /**
@@ -151,7 +166,7 @@ export abstract class Model extends Queryable {
    * second call waits for the first, so a new record is inserted once.
    */
   save(): Promise<void> {
-    return this.#inTurn(() => this.#save())
+    return this.#inTurn(() => nameRecord(this, this.#save()))
   }
 
   /**

@@ -157,7 +157,7 @@ function emptyValue(type: Type): '' | null | undefined {
   }
 }
 
-function acceptsList(type: Type): boolean {
+export function acceptsList(type: Type): boolean {
   const def = defOf(unwrap(type))
 
   switch (def.type) {
@@ -176,14 +176,14 @@ function acceptsList(type: Type): boolean {
   }
 }
 
-function unwrap(type: Type): Type {
+export function unwrap(type: Type): Type {
   const inner = innerType(type)
 
   return inner === undefined ? type : unwrap(inner)
 }
 
 /** The type inside a wrapper that sees the value first. */
-function innerType(type: Type): Type | undefined {
+export function innerType(type: Type): Type | undefined {
   const def = defOf(type)
 
   switch (def.type) {
@@ -204,7 +204,7 @@ function innerType(type: Type): Type | undefined {
   }
 }
 
-function defOf(type: Type): core.$ZodTypes['_zod']['def'] {
+export function defOf(type: Type): core.$ZodTypes['_zod']['def'] {
   return (type as core.$ZodTypes)._zod.def
 }
 
@@ -217,7 +217,7 @@ const booleans: ReadonlyMap<unknown, boolean> = new Map([
   ['0', false],
 ])
 
-function toBoolean(value: unknown): unknown {
+export function toBoolean(value: unknown): unknown {
   return booleans.get(value) ?? value
 }
 

@@ -17,3 +17,22 @@ export class RecordInvalid extends Error {
     super(`${model} is invalid. ${fields.join('. ')}.`, options)
   }
 }
+
+/**
+ * Tells controllers which record failed, so that its form shows the errors. The
+ * property is not enumerable, because a log would print the record's values.
+ */
+export async function nameRecord(
+  record: object,
+  saving: Promise<void>,
+): Promise<void> {
+  try {
+    await saving
+  } catch (error) {
+    if (error instanceof RecordInvalid && !('~record' in error)) {
+      Object.defineProperty(error, '~record', { value: record })
+    }
+
+    throw error
+  }
+}

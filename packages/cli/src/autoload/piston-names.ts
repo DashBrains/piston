@@ -2,6 +2,7 @@
 export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
   '@pistonjs/core': [
     'ApplicationError',
+    'ApplicationForm',
     'Controller',
     'InvalidInput',
     'RouteNotFound',
@@ -36,6 +37,7 @@ const typesByPackage: Readonly<
 > = {
   '@pistonjs/core': {
     Before: { parameters: '<C extends Controller = never>', arguments: '<C>' },
+    Form: { parameters: '<Subject>', arguments: '<Subject>' },
   },
   '@pistonjs/database': {
     Query: { parameters: '<M, Row = M>', arguments: '<M, Row>' },

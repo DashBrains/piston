@@ -41,6 +41,11 @@ export default {
         plugins: [pistonTest()],
         test: { name: 'errors' },
       },
+      {
+        root: './test/fixtures/forms',
+        plugins: [pistonTest()],
+        test: { name: 'forms' },
+      },
     ],
   },
 }
