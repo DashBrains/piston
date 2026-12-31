@@ -17,6 +17,11 @@ export default {
         test: { name: 'workers' },
       },
       {
+        root: './test/fixtures/views',
+        plugins: [pistonTest()],
+        test: { name: 'views' },
+      },
+      {
         root: './test/fixtures/models',
         plugins: [pistonTest()],
         test: { name: 'models' },

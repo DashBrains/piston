@@ -8,10 +8,11 @@ const pistonNames = namesFor(new Set(['@pistonjs/core']))
 const classes = new Map([
   ['Post', 'app/models/post.ts'],
   ['User', 'app/models/user.ts'],
+  ['PostsForm', 'app/views/posts/form.tsx'],
 ])
 
 function imports(code: string, path = 'app/models/file.ts'): string {
-  const { program } = parseSync('file.ts', code)
+  const { program } = parseSync(path, code)
 
   const output = addImports(
     { path, code, program },
@@ -49,6 +50,12 @@ test.each([
   ['a var in an inner function', 'function a() { User; () => { var User } }'],
 ])('%s waits until every class has loaded', (_, code) => {
   expect(imports(code)).toBe(onceLoaded)
+})
+
+test('a component referenced only as a JSX tag gets an import', () => {
+  expect(
+    imports('const page = () => <PostsForm />', 'app/views/page.tsx'),
+  ).toBe('import { PostsForm } from "/blog/.piston/loaded-classes.js";')
 })
 
 test.each([

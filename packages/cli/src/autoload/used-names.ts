@@ -40,7 +40,8 @@ export function findUsedNames(
       // `export { User } from './file'` names what the other file holds.
       if (node.type === 'ExportNamedDeclaration' && node.source) this.skip()
       if (runsLater(node, parent)) depth += 1
-      if (node.type !== 'Identifier' || !available.has(node.name)) return
+      if (node.type !== 'Identifier' && node.type !== 'JSXIdentifier') return
+      if (!available.has(node.name)) return
       if (!isReferenceIdentifier(node, parent)) return
 
       if (depth > 0) insideFunctions.add(node.name)

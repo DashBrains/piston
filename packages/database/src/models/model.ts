@@ -167,12 +167,11 @@ export abstract class Model extends Queryable {
     const model = this.constructor as AnyModel
     const [id, ...timestamps] = ownFields
 
-    const names = [
-      id,
-      ...Object.keys(model.definedFields ?? {}),
-      ...timestamps,
-      ...loadedNames(model, this),
-    ]
+    const visible = Object.entries(model.definedFields ?? {})
+      .filter(([, field]) => !field.isHidden)
+      .map(([name]) => name)
+
+    const names = [id, ...visible, ...timestamps, ...loadedNames(model, this)]
 
     return Object.fromEntries(names.map((name) => [name, record[name]]))
   }

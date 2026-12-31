@@ -1,4 +1,15 @@
 import { type Context } from 'hono'
+import {
+  type ContentfulStatusCode,
+  type RedirectStatusCode,
+} from 'hono/utils/http-status'
+import {
+  type Layout,
+  type RenderOptions,
+  type View,
+  json,
+  render,
+} from '../responses/index.js'
 import { type Before } from './before.js'
 
 type ControllerContext = Context<{ Bindings: Cloudflare.Env }>
@@ -7,12 +18,39 @@ type ControllerContext = Context<{ Bindings: Cloudflare.Env }>
 export abstract class Controller {
   declare static before?: Before
   declare static skipBefore?: Before
+  static layout: Layout | null = null
 
   /** The Hono context of the current request. */
   readonly c: ControllerContext
 
   constructor(c: ControllerContext) {
     this.c = c
+  }
+
+  render<P extends object = Record<string, never>>(
+    view: View<P>,
+    ...[props, options]: Record<never, never> extends P
+      ? [props?: NoInfer<P>, options?: RenderOptions]
+      : [props: NoInfer<P>, options?: RenderOptions]
+  ): Promise<Response> {
+    const { layout } = this.constructor as typeof Controller
+
+    return render(this.c, view, {
+      layout,
+      props: props ?? ({} as P),
+      status: options?.status,
+    })
+  }
+
+  redirect(location: string, status?: RedirectStatusCode): Response {
+    const { method } = this.c.req
+    const changesRecord = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)
+
+    return this.c.redirect(location, status ?? (changesRecord ? 303 : 302))
+  }
+
+  json(data: unknown, status?: ContentfulStatusCode): Response {
+    return json(this.c, data, status)
   }
 }
 

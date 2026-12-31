@@ -8,7 +8,12 @@ import {
 import { applicationPackages } from '../application-packages.js'
 import { namesFor } from './piston-names.js'
 import { addImports } from './add-imports.js'
-import { type AppClasses, classNameOf, findAppClasses } from './app-classes.js'
+import {
+  type AppClasses,
+  appNameOf,
+  findAppClasses,
+  isViewFile,
+} from './app-classes.js'
 import { writeGeneratedFiles } from './generated-files.js'
 
 /** Lets application code use its classes and Piston's without importing them. */
@@ -70,7 +75,7 @@ export function autoload({ routes = true }: { routes?: boolean } = {}): Plugin {
 
       const program = this.parse(code)
       const path = file.slice(root.length + 1)
-      requireClassExport(program, path)
+      requireAppExport(program, path)
 
       return addImports({ path, code, program }, root, classes, pistonNames)
     },
@@ -102,12 +107,20 @@ function reload(server: ViteDevServer): void {
   }
 }
 
-function requireClassExport(program: ESTree.Program, file: string): void {
-  if (!file.startsWith('app/') || !file.endsWith('.ts')) return
+function requireAppExport(program: ESTree.Program, file: string): void {
+  const view = isViewFile(file)
 
-  const name = classNameOf(file)
+  if (!file.startsWith('app/') || (!view && !file.endsWith('.ts'))) return
 
-  if (exportedNames(program).includes(name)) return
+  const name = appNameOf(file)
+
+  if (exportedNames(program, view).includes(name)) return
+
+  if (view) {
+    throw new Error(
+      `${file} must export a view named ${name}, as in "export function ${name}".`,
+    )
+  }
 
   throw new Error(
     `${file} must export a class named ${name}, as in "export class ${name}".`,
@@ -115,13 +128,16 @@ function requireClassExport(program: ESTree.Program, file: string): void {
 }
 
 /** Any exported value counts, because a class can also come from a mixin. */
-function exportedNames(program: ESTree.Program): string[] {
+function exportedNames(program: ESTree.Program, view: boolean): string[] {
   return program.body.flatMap((node) => {
     if (node.type !== 'ExportNamedDeclaration') return []
 
     const { declaration, specifiers } = node
 
-    if (declaration?.type === 'ClassDeclaration') {
+    if (
+      declaration?.type === 'ClassDeclaration' ||
+      (view && declaration?.type === 'FunctionDeclaration')
+    ) {
       return declaration.id ? [declaration.id.name] : []
     }
 
