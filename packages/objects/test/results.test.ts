@@ -6,7 +6,13 @@ import {
 } from '@pistonjs/database'
 import { env, exports } from 'cloudflare:workers'
 import { expect, test, vi } from 'vitest'
-import { Library, LimitReached, UnexpectedError } from './library.js'
+import {
+  ImportFailed,
+  Library,
+  LimitReached,
+  PlainFailure,
+  UnexpectedError,
+} from './library.js'
 import { registerObjectErrors } from '@pistonjs/objects/worker'
 
 test('converts records in arrays and objects only at the RPC boundary', async () => {
@@ -72,6 +78,9 @@ const answers = [
   ['route', RouteNotFound, 404],
   ['application', ApplicationError, 422],
   ['limit', LimitReached, 429],
+  ['import', ImportFailed, 409],
+  ['plain', PlainFailure, 500],
+  ['type', TypeError, 500],
   ['unexpected', Error, 500],
 ] as const
 
@@ -122,6 +131,63 @@ test.each(answers)(
   },
 )
 
+test('does not trust the name of an error', async () => {
+  const error = await rejected(() => Library.get().fail('borrowed name'))
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(LimitReached)
+
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  try {
+    const answer = await exports.default.fetch(
+      'https://worker.test/remote/borrowed%20name',
+      { headers: { accept: 'application/json' } },
+    )
+
+    expect(answer.status).toBe(500)
+    expect(await answer.text()).not.toContain('private token')
+  } finally {
+    log.mockRestore()
+  }
+})
+
+test('keeps the cause and a custom name of an error', async () => {
+  const error = await rejected(() => Library.get().fail('cause'))
+
+  expect(error).toMatchObject({
+    name: 'BadImport',
+    cause: { name: 'RecordNotFound', id: 7 },
+  })
+
+  expect((error as Error).cause).toBeInstanceOf(RecordNotFound)
+  expect(Object.getOwnPropertyNames(error)).not.toContain('~class')
+})
+
+test('gives the first caller of a cached record the same data as the next', async () => {
+  const library = Library.named('cached note')
+  const first = await library.cachedNote()
+
+  expect(first).toEqual(await library.note())
+  expect(await library.cachedNote()).toEqual(first)
+  expect(first).not.toHaveProperty('secret')
+})
+
+test('returns stubs and runs the disposer of a result', async () => {
+  const library = Library.named('stubs')
+  const cursor = await library.cursor()
+  expect(await cursor.next()).toBe(1)
+  expect(await cursor.next()).toBe(2)
+  cursor[Symbol.dispose]()
+
+  const result = await library.disposable()
+  expect(result.value).toBe(1)
+  result[Symbol.dispose]()
+
+  await vi.waitFor(async () => {
+    expect(await library.disposals()).toBe(1)
+  })
+})
+
 test('carries validation fields without the failed record reference', async () => {
   const error = await rejected(() => Library.get().saveInvalid())
 
@@ -150,7 +216,7 @@ test('refuses two error classes with one name', () => {
   const imposter = class RecordNotFound extends ApplicationError {}
 
   expect(() => {
-    registerObjectErrors({ RecordNotFound }, { imposter })
+    registerObjectErrors({ RecordNotFound }, { RecordNotFound: imposter })
   }).toThrow('Two error classes have the name RecordNotFound.')
 
   expect(() => {

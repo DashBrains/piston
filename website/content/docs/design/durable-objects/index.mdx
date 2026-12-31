@@ -43,6 +43,8 @@ await RateLimiter.named(address).hit()
 
 Both return an object with the public methods of your class, and each method returns a promise. Cloudflare calls handlers such as `fetch`, `alarm` and `webSocketMessage` itself, so they are left out. A method cannot be named `name`, `id`, `dup` or `then`, because Cloudflare uses those names.
 
+Write each method in the form `today() { ... }`. An arrow function in a class field, such as `today = () => ...`, belongs to one instance, so Cloudflare cannot call it. TypeScript does not see that difference, and the call fails when it runs. TypeScript also loses the type parameters of a generic method and all but the last signature of an overloaded one, so give those results a type at the call.
+
 One object handles about [1,000 requests per second](https://developers.cloudflare.com/durable-objects/platform/limits/). Use a single shared object for coordination, such as being the only caller of an upstream API, and put a cache in front of it.
 
 ## Private methods
@@ -51,9 +53,11 @@ TypeScript refuses a call to a `private` or `protected` method from outside the 
 
 ## What crosses the boundary
 
-A call to an object is a remote call, and Cloudflare [does not pass class instances](https://developers.cloudflare.com/workers/runtime-apis/rpc/#class-instances) through it. Piston converts a returned model record to plain data with the same fields as its JSON, so `hidden()` fields stay out. The same holds for a query, and for records inside arrays and plain objects. The return type says so too. Native values that Cloudflare can pass, such as `Date`, `Map`, `Set` and streams, stay as they are.
+A call to an object is a remote call, and Cloudflare [does not pass class instances](https://developers.cloudflare.com/workers/runtime-apis/rpc/#class-instances) through it. Piston converts a returned model record to plain data with the same fields as its JSON, so `hidden()` fields stay out. The same holds for a query, and for records inside arrays and plain objects. The return type says so too. Native values that Cloudflare can pass, such as `Date`, `Map`, `Set` and streams, stay as they are. A returned function or `RpcTarget` arrives as a [stub](https://developers.cloudflare.com/workers/runtime-apis/rpc/lifecycle/), and each call to it is another remote call.
 
-Errors also [lose their class](https://developers.cloudflare.com/workers/runtime-apis/rpc/error-handling/) across RPC. Piston gives its own errors and every error class in `app/` their class back on the caller's side. A `RecordNotFound` from inside an object still answers 404, and `instanceof` works in `rescue`. Any other error arrives as a plain `Error` and answers 500 without details.
+Errors also [lose their class](https://developers.cloudflare.com/workers/runtime-apis/rpc/error-handling/) across RPC. Piston gives its own errors and every error class in `app/` their class back on the caller's side. A `RecordNotFound` from inside an object still answers 404, and `instanceof` works in `rescue`. Any other error arrives without its own class and answers 500 without details.
+
+The public fields of an error and its `cause` cross with it. Piston leaves out a value that cannot be copied, such as a function or a `Response`. A `#private` field does not cross, so a getter that reads one throws on the caller's side. Export each error class under a name of its own, because the Worker does not start when two of them share one.
 
 ## Caching inside an object
 
@@ -63,7 +67,8 @@ Errors also [lose their class](https://developers.cloudflare.com/workers/runtime
 - Concurrent calls for the same key wait for one refresh and share its result or error.
 - Failures are not stored.
 - `undefined` is stored like any other value until it expires.
-- Piston keeps its keys apart from yours, and deletes expired answers at most once a minute.
+- The result comes back as it is stored, on the first call too. A model record becomes plain data without its methods.
+- Piston keeps its keys apart from yours. It looks for expired answers at most once a minute, and reads every stored answer to do so. Keep fewer than a few thousand keys in one object, because Cloudflare bills each [row that is read](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
 ## Location
 

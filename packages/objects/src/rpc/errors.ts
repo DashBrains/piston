@@ -1,58 +1,103 @@
-interface ErrorClass {
-  readonly name: string
-  readonly prototype: Error
-}
+import { objectResult } from './result.js'
 
-let errorClasses = new Map<string, ErrorClass>()
+type ErrorClass = new (...args: never[]) => Error
+
+// Only an error that Piston sent has this property. The name of an error is not
+// proof of its class, because any code can set it.
+const classKey = '~class'
+
+let classes = new Map<string, ErrorClass>()
+let names = new Map<unknown, string>()
 
 /** Takes modules and finds the error classes that they export. */
 export function registerObjectErrors(...modules: readonly object[]): void {
   const found = new Map<string, ErrorClass>()
 
-  for (const value of modules.flatMap((module): unknown[] =>
-    Object.values(module),
-  )) {
-    if (!isErrorClass(value)) continue
+  for (const module of modules) {
+    for (const [name, value] of Object.entries(module)) {
+      if (!isErrorClass(value)) continue
 
-    const registered = found.get(value.name)
+      if (found.has(name) && found.get(name) !== value) {
+        throw new Error(
+          `Two error classes have the name ${name}. Rename one, because the name tells callers of a Durable Object which class to use.`,
+        )
+      }
 
-    // Only the name crosses RPC, so a second class could take the place of an
-    // error whose message Piston hides from visitors.
-    if (registered !== undefined && registered !== value) {
-      throw new Error(
-        `Two error classes have the name ${value.name}. Rename one, because an error from a Durable Object is matched by its name.`,
-      )
+      found.set(name, value)
     }
-
-    found.set(value.name, value)
   }
 
-  errorClasses = found
+  classes = found
+  names = new Map([...found].map(([name, value]) => [value, name]))
 }
 
 function isErrorClass(value: unknown): value is ErrorClass {
   return typeof value === 'function' && value.prototype instanceof Error
 }
 
+/** Gives an error from an object the class that it had there. */
 export function restoreObjectError(error: unknown): unknown {
-  if (!(error instanceof Error)) return error
+  if (!(error instanceof Error) || !(classKey in error)) return error
 
-  const registered = errorClasses.get(error.name)
+  const { [classKey]: name } = error
+  const errorClass = typeof name === 'string' ? classes.get(name) : undefined
+  Reflect.deleteProperty(error, classKey)
 
-  if (registered === undefined) return error
+  if (error.cause !== undefined) error.cause = restoreObjectError(error.cause)
 
-  return Object.setPrototypeOf(error, registered.prototype)
+  return errorClass === undefined
+    ? error
+    : Object.setPrototypeOf(error, errorClass.prototype)
 }
 
-export function outgoingObjectError(error: unknown): unknown {
-  if (!(error instanceof Error) || error.name !== 'RecordInvalid') return error
+/** Copies an error with its class name and the data that RPC can carry. */
+export function outgoingObjectError(
+  error: unknown,
+  causedBy: readonly unknown[] = [],
+): unknown {
+  if (!(error instanceof Error)) return error
 
-  const { '~record': record, ...properties } =
-    Object.getOwnPropertyDescriptors(error)
+  const copy = new Error(error.message)
+  const { cause, name, stack } = error
 
-  if (record === undefined) return error
+  for (const [key, value] of Object.entries(error)) {
+    // Cloudflare drops every detail of an error when it cannot copy one of them.
+    const data = copyData(value)
 
-  // Core uses this reference to match a failed save to a local form object.
-  // Enhanced RPC copies even non-enumerable properties, including this record.
-  return Object.defineProperties(new Error(error.message), properties)
+    if (data !== undefined) Reflect.set(copy, key, data)
+  }
+
+  hide(copy, 'name', name)
+  hide(copy, 'stack', stack)
+  hide(copy, classKey, names.get(error.constructor) ?? '')
+
+  const chain = [...causedBy, error]
+
+  if (cause !== undefined && !chain.includes(cause)) {
+    const sent =
+      cause instanceof Error
+        ? outgoingObjectError(cause, chain)
+        : copyData(cause)
+
+    hide(copy, 'cause', sent)
+  }
+
+  return copy
+}
+
+function hide(error: Error, key: string, value: unknown): void {
+  Object.defineProperty(error, key, {
+    value,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  })
+}
+
+function copyData(value: unknown): unknown {
+  try {
+    return structuredClone(objectResult(value))
+  } catch {
+    return undefined
+  }
 }

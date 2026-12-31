@@ -7,7 +7,8 @@ import {
   RecordNotFound,
   string,
 } from '@pistonjs/database'
-import { DurableObject } from '@pistonjs/objects'
+import { RpcTarget } from 'cloudflare:workers'
+import { type ObjectResult, DurableObject } from '@pistonjs/objects'
 
 type RequiredText = ReturnType<ReturnType<typeof string>['required']>
 type HiddenText = ReturnType<RequiredText['hidden']>
@@ -34,6 +35,27 @@ export class UnexpectedError extends Error {
   override readonly name = 'UnexpectedError'
 }
 
+export class ImportFailed extends ApplicationError {
+  static override status = 409
+
+  readonly retry: () => void = () => {}
+
+  constructor(options?: ErrorOptions) {
+    super('The file is not valid.', options)
+    this.name = 'BadImport'
+  }
+}
+
+export class PlainFailure extends Error {}
+
+export class Cursor extends RpcTarget {
+  #position = 0
+
+  next(): number {
+    return ++this.#position
+  }
+}
+
 const titles = { title: ['A title is required.'] }
 
 export function fail(kind: string): never {
@@ -52,10 +74,22 @@ export function fail(kind: string): never {
       throw new ApplicationError('This note cannot be shared.')
     case 'limit':
       throw new LimitReached(3)
+    case 'import':
+      throw new ImportFailed({ cause: new Response('not cloneable') })
+    case 'cause':
+      throw new ImportFailed({ cause: new RecordNotFound('Note', 7) })
+    case 'plain':
+      throw new PlainFailure('plain failure')
+    case 'type':
+      throw new TypeError('wrong type')
+    case 'borrowed name':
+      throw Object.assign(new Error('private token'), { name: 'LimitReached' })
     default:
       throw new UnexpectedError('private failure details')
   }
 }
+
+type NoteData = ObjectResult<Note>
 
 export class Library extends DurableObject {
   note(): Note {
@@ -70,6 +104,29 @@ export class Library extends DurableObject {
     const note = this.note()
 
     return { notes: [note], inner: { note } }
+  }
+
+  disposed = 0
+
+  cachedNote(): Promise<NoteData> {
+    return this.cached('note', '1 hour', () => this.note())
+  }
+
+  cursor(): Cursor {
+    return new Cursor()
+  }
+
+  disposable(): { value: number } & Disposable {
+    return {
+      value: 1,
+      [Symbol.dispose]: () => {
+        this.disposed++
+      },
+    }
+  }
+
+  disposals(): number {
+    return this.disposed
   }
 
   localSecret(): string {

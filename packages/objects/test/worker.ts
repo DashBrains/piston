@@ -1,13 +1,23 @@
 import * as core from '@pistonjs/core'
 import * as database from '@pistonjs/database'
 import { Counter as CounterClass } from './counter.js'
-import { Library as LibraryClass, LimitReached, fail } from './library.js'
+import {
+  Library as LibraryClass,
+  ImportFailed,
+  LimitReached,
+  PlainFailure,
+  fail,
+} from './library.js'
 import {
   exportDurableObject,
   registerObjectErrors,
 } from '@pistonjs/objects/worker'
 
-registerObjectErrors(core, database, { LimitReached })
+registerObjectErrors(core, database, {
+  LimitReached,
+  ImportFailed,
+  PlainFailure,
+})
 
 export const Counter = exportDurableObject(CounterClass)
 export const Library = exportDurableObject(LibraryClass)

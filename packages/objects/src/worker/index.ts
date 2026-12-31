@@ -22,7 +22,12 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
     constructor(ctx: DurableObjectState, env: Env) {
       super(ctx, env)
-      this[applicationObject] = new ObjectClass(ctx, env)
+
+      try {
+        this[applicationObject] = new ObjectClass(ctx, env)
+      } catch (error) {
+        throw outgoingObjectError(error)
+      }
     }
   }
 

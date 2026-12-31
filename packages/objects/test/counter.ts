@@ -33,7 +33,11 @@ export class Counter extends ApplicationObject {
     return Counter.named(name).add(amount)
   }
 
-  cachedValue<T>(key: string, duration: CacheDuration, value: T): Promise<T> {
+  cachedValue(
+    key: string,
+    duration: CacheDuration,
+    value: string | number | undefined,
+  ): Promise<string | number | undefined> {
     return this.cached(key, duration, () => {
       this.#loads++
 

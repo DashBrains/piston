@@ -20,6 +20,24 @@ class TypeFixture extends DurableObject<{ TOKEN: string }> {
     return { nested: [record, new Date()], records: [record] }
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  parsed(): any {
+    return JSON.parse('{}')
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  wrapped(): { data: any } {
+    return { data: 1 }
+  }
+
+  counter(): () => number {
+    return () => 1
+  }
+
+  self(): this {
+    return this
+  }
+
   take(name: string, count?: number): number {
     return count ?? name.length
   }
@@ -77,6 +95,13 @@ function calls(): void {
       records: { id: number }[]
     }>
   >()
+
+  expectTypeOf(fixture.parsed()).resolves.toBeAny()
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  expectTypeOf(fixture.wrapped()).toEqualTypeOf<Promise<{ data: any }>>()
+  expectTypeOf(fixture.counter()).toExtend<Promise<Rpc.Stub<() => number>>>()
+  expectTypeOf(fixture.self()).resolves.toBeNever()
 
   expectTypeOf(fixture.take).toEqualTypeOf<
     (name: string, count?: number) => Promise<number>

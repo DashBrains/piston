@@ -1,6 +1,7 @@
 import { DurableObject as CloudflareObject } from 'cloudflare:workers'
 import { type CacheDuration, ObjectCache } from './cache.js'
 import { type ObjectStub, objectClient } from './rpc/client.js'
+import { type ObjectResult } from './rpc/result.js'
 
 export interface ObjectClass<
   T extends DurableObject<unknown> = DurableObject<unknown>,
@@ -29,12 +30,15 @@ export class DurableObject<Env = Cloudflare.Env> extends CloudflareObject<Env> {
     return objectClient(this, DurableObject.prototype, name)
   }
 
-  /** Stores a storage-serializable result, including undefined, until it expires. */
+  /**
+   * Stores a result until it expires, and returns it as stored. A model record
+   * becomes plain data, as it does for a caller of the object.
+   */
   protected cached<T>(
     key: string,
     duration: CacheDuration,
     load: () => T | PromiseLike<T>,
-  ): Promise<T> {
+  ): Promise<ObjectResult<T>> {
     return this.#cache.read(key, duration, load)
   }
 }

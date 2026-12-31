@@ -20,6 +20,7 @@ import {
   type ModelTable,
   RecordNotFound,
   isOwnField,
+  type jsonFields,
   loadRow,
   ownFields,
   tableOf,
@@ -31,7 +32,6 @@ import {
   type ModelClass,
   type RecordJSON,
   type Updates,
-  type jsonFields,
   type updates,
 } from './types.js'
 import { type SavedRow, insertRow, updateRow } from './write-row.js'

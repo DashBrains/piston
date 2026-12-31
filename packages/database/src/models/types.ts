@@ -1,13 +1,16 @@
 import { type InferInsertModel, type InferSelectModel } from 'drizzle-orm'
 import { type FieldSet } from '../fields/index.js'
 import { type QueryMethods } from '../queries/index.js'
-import { type ModelTable, type ownFields } from '../records/index.js'
+import {
+  type ModelTable,
+  type jsonFields,
+  type ownFields,
+} from '../records/index.js'
 
 type OwnField = (typeof ownFields)[number]
 
 /** Names a property that exists only for TypeScript. */
 export declare const updates: unique symbol
-export declare const jsonFields: unique symbol
 
 /**
  * The values that `update()` takes. Each model has its own, so a base class

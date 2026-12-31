@@ -1,3 +1,5 @@
+import { type jsonFields } from '../records/index.js'
+
 /**
  * An association that no query has loaded yet. Awaiting it runs the query, and
  * awaiting it again runs it again.
@@ -39,7 +41,12 @@ export type AssociationName<Model> = {
  * A record whose named associations can be read without `await`. A name that is
  * one of several, such as `'author' | 'post'`, leaves both as they were.
  */
-export type Included<Model, Names extends readonly unknown[]> = Model & {
+export type Included<Model, Names extends readonly unknown[]> = Model &
+  Loaded<Model, Names> & {
+    readonly [jsonFields]: Loaded<Model, Names>
+  }
+
+type Loaded<Model, Names extends readonly unknown[]> = {
   readonly [K in keyof Model & Certain<Names>]: Exclude<Model[K], AnyUnloaded>
 }
 

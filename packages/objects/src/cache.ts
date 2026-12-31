@@ -1,3 +1,5 @@
+import { type ObjectResult, objectResult } from './rpc/result.js'
+
 const millisecondsPerUnit = {
   second: 1000,
   minute: 60_000,
@@ -26,7 +28,7 @@ export class ObjectCache {
     key: string,
     duration: CacheDuration,
     load: () => T | PromiseLike<T>,
-  ): Promise<T> {
+  ): Promise<ObjectResult<T>> {
     const now = Date.now()
     const milliseconds = parseDuration(duration, now)
     const kv = this.storage.kv
@@ -34,17 +36,22 @@ export class ObjectCache {
     if (now >= this.#sweepAt) this.#sweep(kv, now)
 
     const storageKey = prefix + key
-    const entry = kv.get<Entry<T>>(storageKey)
+    const entry = kv.get<Entry<ObjectResult<T>>>(storageKey)
 
     if (entry !== undefined && entry.expiresAt > now) return entry.value
 
     // Each application key identifies one result type in this object.
-    const pending = this.#refreshes.get(storageKey) as Promise<T> | undefined
+    const pending = this.#refreshes.get(storageKey) as
+      Promise<ObjectResult<T>> | undefined
 
     if (pending !== undefined) return pending
 
     const refresh = Promise.resolve().then(async () => {
-      const value = await load()
+      // The first caller gets the same copy that later callers read from storage.
+      const value = structuredClone(
+        objectResult(await load()),
+      ) as ObjectResult<T>
+
       kv.put(storageKey, { expiresAt: Date.now() + milliseconds, value })
 
       return value

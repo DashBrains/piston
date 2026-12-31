@@ -94,7 +94,7 @@ Saving a change to a record that is no longer in the table, reloading it or dele
 A constructor that you write also runs each time a query loads a record, so keep it free of side effects.
 
 Every model implements `toJSON`, which returns `id`, the model's non-hidden fields, the timestamps and any included associations so a controller can send a record as JSON.
-TypeScript knows the type of each field in it. The type leaves out the included associations.
+TypeScript knows the type of each field in it and of each included association.
 
 Use [Queries and scopes](/docs/design/models/queries) for `where`, `order`, `limit`, `first` and `count`, and [Associations](/docs/design/models/associations) for `belongsTo`, `hasMany` and `include`.
 
