@@ -1,28 +1,62 @@
 ---
 title: Configuration and secrets
-description: Typed settings, environment variables and secrets.
+description: Declare typed settings and secrets in Cloudflare's Worker configuration.
 features:
-  Typed settings: not designed
-  Secrets: not designed
+  Typed settings: built
+  Local Worker secrets: built
+  Text and JSON settings in tests: built
   Settings for each environment: not designed
+  piston secrets: not designed
+  Secrets Store integration: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
-</Callout>
+Put application settings and secret names in `cloudflare.config.ts` at the application root. An application that only uses Piston's [generated config](/docs/design/foundations/generated-config) can omit the file.
 
-An application reads its settings from one typed place, and a missing value stops the boot instead of failing later.
+## Declare settings and secrets
 
-## To settle
+```ts title="cloudflare.config.ts"
+import { bindings, defineWorker } from '@pistonjs/cli/config'
 
-- Which settings belong in `piston.config.ts` and which come from the environment
-- How an application declares a variable's type, default and whether it is secret
-- How `development`, `test`, `staging` and `production` override each other
-- Whether Piston uses Secrets Store or Worker secrets by default
+export default {
+  worker: defineWorker({
+    name: 'blog',
+    env: {
+      ADMIN_OPEN: bindings.text('false'),
+      PAGINATION: bindings.json({ pageSize: 20 }),
+      STRIPE_KEY: bindings.secret(),
+    },
+  }),
+}
+```
 
-## References
+Use `bindings.text()` for a string and `bindings.json()` for a JSON value. A text setting of `'false'` is a string, so compare it with `'true'` to check whether the setting is on. `bindings.secret()` declares the name without a value. The same `bindings` export also has Cloudflare's service bindings, such as `bindings.kv()`.
 
-- [Rails: Configuring applications](https://guides.rubyonrails.org/configuring.html)
-- [Void: Environment variables](https://void.cloud/guide/env-vars)
-- [Stratal: Configuration](https://stratal.dev/core-concepts/configuration/)
-- [Cloudflare: Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+`defineWorker()` fills in Piston's compatibility date and flags. Set the Worker name when you add the config file. With no file, Cloudflare derives the name from the project. If you write the Worker config as a plain object, set `name` and `compatibilityDate` yourself and use `as const` on the binding declarations so TypeScript preserves their types.
+
+## Read bindings in code
+
+In a controller, read settings and secrets from `this.c.env`. For example, `this.c.env.PAGINATION.pageSize` is a number. Piston infers `Cloudflare.Env` from the config export when you run `piston types`, build the application or run the development server or tests. Secrets have type `string`. A missing local value is `undefined` at runtime.
+
+An application class hides the Cloudflare type of the same name. If you have a class named `Queue` and also declare a queue binding, rename the class.
+
+## Supply local secrets
+
+Create a `.dev.vars` file beside `cloudflare.config.ts` with one `NAME=value` line per secret. Never commit this file. New Piston applications ignore it in Git. When a declared secret is missing, `piston dev` prints a warning with its name and where to add it.
+
+Set secrets for a deployed Worker through Cloudflare. Follow [Cloudflare's secrets guide](https://developers.cloudflare.com/workers/configuration/secrets/) for local file syntax and deployed Worker secrets.
+
+## Test settings and secrets
+
+The test Worker gets text and JSON values from `cloudflare.config.ts`. Piston does not load secrets from `.dev.vars` or provision custom service bindings for tests. To give a controller a fake secret for one request, call the Hono app directly with an environment that includes the fake value.
+
+```ts
+import { env } from 'cloudflare:workers'
+import app from '../config/routes.js'
+
+const response = await app.fetch(new Request('https://app.test/checkout'), {
+  ...env,
+  STRIPE_KEY: 'test-key',
+})
+```
+
+Piston has no design for values per environment, a `piston secrets` command or Secrets Store integration.

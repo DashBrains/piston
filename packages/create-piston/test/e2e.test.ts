@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,11 +21,23 @@ async function runChecked(
   args: readonly string[],
   cwd: string,
 ): Promise<{ stdout: string; stderr: string }> {
-  return execFileAsync(command, [...args], {
-    cwd,
-    env: { ...process.env, CI: 'true' },
-    maxBuffer: 10 * 1024 * 1024,
-  })
+  try {
+    return await execFileAsync(command, [...args], {
+      cwd,
+      env: { ...process.env, CI: 'true' },
+      maxBuffer: 10 * 1024 * 1024,
+    })
+  } catch (cause) {
+    if (
+      cause instanceof Error &&
+      'stdout' in cause &&
+      typeof cause.stdout === 'string'
+    ) {
+      throw new Error(`${cause.message}\n${cause.stdout}`, { cause })
+    }
+
+    throw cause
+  }
 }
 
 test('a new application passes its own scripts outside the workspace, also with a model', async () => {
@@ -56,6 +68,90 @@ test('a new application passes its own scripts outside the workspace, also with 
     await run('lint', '--max-warnings', '0')
     await run('build')
     expect((await run('routes')).stdout).toContain('HomeController#index')
+
+    expect(
+      (await runChecked('git', ['check-ignore', '.dev.vars'], appDir)).stdout,
+    ).toBe('.dev.vars\n')
+
+    await mkdir(path.join(appDir, 'lib'))
+
+    await writeFile(
+      path.join(appDir, 'application.d.ts'),
+      'type AppLabel = string\n',
+    )
+
+    await writeFile(
+      path.join(appDir, 'lib/settings.ts'),
+      `export function settings(env: Cloudflare.Env): AppLabel {
+  return env.LABEL
+}
+`,
+    )
+
+    await writeFile(
+      path.join(appDir, 'config/routes.ts'),
+      `export default routes((r) => {
+  r.root(HomeController, 'index')
+  r.get('/test-only', (c) => c.text(c.env.API_TOKEN))
+})
+`,
+    )
+
+    await writeFile(
+      path.join(appDir, 'cloudflare.config.ts'),
+      `import { bindings, defineWorker } from '@pistonjs/cli/config'
+
+export default {
+  worker: defineWorker({
+    name: 'starter-app',
+    env: {
+      LABEL: { type: 'text', value: 'public' },
+      API_TOKEN: bindings.secret(),
+      SETTINGS: bindings.json({ limit: 3 }),
+      CACHE: bindings.kv(),
+      RATE: bindings.rateLimit({ namespace: '123', simple: { limit: 1, period: 60 } }),
+      OTHER_QUEUE: bindings.queue<{ delivered: boolean }>({ name: 'deliveries' }),
+    },
+  }),
+}
+`,
+    )
+
+    await writeFile(path.join(appDir, '.dev.vars'), 'API_TOKEN=dev-only\n')
+
+    await writeFile(
+      path.join(appDir, 'test/settings_test.ts'),
+      `import { env } from 'cloudflare:workers'
+import { expect, expectTypeOf, test } from 'vitest'
+import app from '../config/routes.js'
+
+test('the test Worker uses declared settings without dev secrets', async () => {
+  expectTypeOf<typeof env.LABEL>().toEqualTypeOf<'public'>()
+  expectTypeOf<typeof env.API_TOKEN>().toEqualTypeOf<string>()
+  expectTypeOf<typeof env.SETTINGS.limit>().toEqualTypeOf<number>()
+  expectTypeOf<typeof env.CACHE.get>().toBeFunction()
+  expectTypeOf<typeof env.RATE.limit>().toBeFunction()
+  expectTypeOf<typeof env.OTHER_QUEUE.send>().parameter(0).toEqualTypeOf<{ delivered: boolean }>()
+  expectTypeOf<typeof env.DB.prepare>().toBeFunction()
+  expectTypeOf<typeof env.JOBS.send>().toBeFunction()
+  expectTypeOf<typeof env.FAILED_JOBS.send>().toBeFunction()
+
+  expect(env.LABEL).toBe('public')
+  expect(env.SETTINGS).toEqual({ limit: 3 })
+  expect(env.API_TOKEN).toBeUndefined()
+
+  const response = await app.fetch(new Request('https://app.test/test-only'), {
+    ...env,
+    API_TOKEN: 'fake-token',
+  })
+  expect(await response.text()).toBe('fake-token')
+})
+`,
+    )
+
+    await run('typecheck')
+    await run('test')
+    await run('build')
 
     await run(
       'exec',

@@ -20,6 +20,7 @@ export async function databaseWorkerConfig(root: string): Promise<{
       configFile: false,
       logLevel: 'silent',
       plugins: cloudflare({
+        types: { generate: false },
         config(config) {
           worker = { ...workerSettings, ...config.worker }
 

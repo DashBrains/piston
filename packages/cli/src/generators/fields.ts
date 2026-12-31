@@ -203,7 +203,7 @@ function parseField(
 
   const rawDefault = options.get('default')
 
-  if (rawDefault !== undefined && common.required) {
+  if (kind !== 'model' && rawDefault !== undefined && common.required) {
     throw new Error('Omit required when a field has a default.')
   }
 

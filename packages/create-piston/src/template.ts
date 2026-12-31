@@ -148,13 +148,30 @@ const tsconfigJson = `{
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["app", "config", "db", ".piston/**/*"]
+  "include": [
+    "app",
+    "config",
+    "db",
+    "lib",
+    "cloudflare.config.ts",
+    "*.d.ts",
+    ".piston/**/*"
+  ]
 }
 `
 
 const testTsconfigJson = `{
   "extends": "../tsconfig.json",
-  "include": ["./**/*", ".piston/names.ts", "../.piston/**/*"]
+  "include": [
+    "./**/*",
+    ".piston/names.ts",
+    "../.piston/**/*",
+    "../lib",
+    "../*.d.ts",
+    "../app/**/*.d.ts",
+    "../config/**/*.d.ts",
+    "../db/**/*.d.ts"
+  ]
 }
 `
 

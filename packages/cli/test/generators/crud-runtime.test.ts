@@ -74,6 +74,7 @@ test('all three generators write applications that run in workerd', async () => 
       'BlogPost',
       'secret:string:hidden',
       'title:string:min=3',
+      'status:string:required:default=draft',
       'body:text:required',
       'views:integer:default=0',
       'rating:float',
@@ -123,6 +124,17 @@ test('all three generators write applications that run in workerd', async () => 
     const cleanupJob = await run('g', 'job', 'Cleanup')
     const failedJobs = await run('g', 'failed-jobs')
     const migrations = readdirSync(path.join(root, 'db/migrate'))
+
+    const migration = migrations
+      .filter((file) => file.endsWith('.sql'))
+      .map((file) => readFileSync(path.join(root, 'db/migrate', file), 'utf8'))
+      .join('\n')
+
+    expect(migration).toMatch(/`status` text DEFAULT 'draft' NOT NULL/)
+
+    expect(
+      readFileSync(path.join(root, 'app/models/blog_post.ts'), 'utf8'),
+    ).toContain("status: string().required().default('draft')")
 
     const generated = [
       scaffold,
@@ -215,6 +227,21 @@ test('the scaffold shows fallbacks and keeps hidden values out of pages', async 
   expect(edit).toMatch(/name="authorId"[^>]*type="number"/)
   expect(edit).toMatch(/name="editorId"[^>]*type="number"/)
   expect(edit).toMatch(/<textarea[^>]*name="body"/)
+})
+
+test('the status defaults when omitted and fails when cleared', async () => {
+  const author = await AuthorFactory.create()
+  const record = await BlogPost.create({ authorId: author.id, body: 'Body' })
+
+  expect(record.status).toBe('draft')
+  const page = await (await request.get('/blog_posts/new')).text()
+  expect(page).toMatch(/name="status"[^>]*value="draft"/)
+
+  const response = await request.post('/blog_posts', {
+    authorId: author.id, body: 'Body', status: '',
+  })
+  await assertInvalid(response, 'status')
+  expect(await BlogPost.count()).toBe(1)
 })
 `,
     )

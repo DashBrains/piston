@@ -10,6 +10,7 @@ test('normalizes names, references, falsy defaults and ISO times', () => {
         'views:integer:default=0',
         'live:boolean:default=false',
         'body:text:default=',
+        'status:string:required:default=draft',
         'title',
       ],
       'model',
@@ -24,6 +25,7 @@ test('normalizes names, references, falsy defaults and ISO times', () => {
     { name: 'views', defaultValue: 0 },
     { name: 'live', defaultValue: false },
     { name: 'body', defaultValue: '' },
+    { name: 'status', required: true, defaultValue: 'draft' },
     { name: 'title', type: 'string' },
   ])
 })
@@ -47,7 +49,6 @@ test.each([
   ['count:integer:default=0x10', 'safe base-10 integer'],
   ['count:integer:default=9007199254740992', 'safe base-10 integer'],
   ['count:integer:min=5:max=4', 'minimum must be at most the maximum'],
-  ['count:integer:default=0:required', 'Omit required'],
   ['title:string:max=1:default=Draft', 'default must satisfy'],
   ['flag:boolean:default=yes', 'true or false'],
   ['flag:boolean:min=0', 'do not accept min or max'],

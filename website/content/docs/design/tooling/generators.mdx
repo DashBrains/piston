@@ -99,7 +99,7 @@ Each field is a separate argument of the form `name:type:modifier`. A bare name 
 
 Use `author:references=User` to refer to the existing `User` model through `author` and its `authorId` field. `post:references` takes the parent name from the field. Forms and jobs refuse references. For a job, pass the record's ID instead, such as `feedId:integer`.
 
-Use `required` for a field that cannot be left out. `min=<number>` and `max=<number>` constrain numbers and text lengths. For `string` and `text`, the maximum length must be at least 1. `default=<value>` sets a default and can stand on its own. Put a text default with spaces in quotes, as in `'title:string:default=Draft post'`. Models also accept `unique` and `hidden`. Forms and jobs refuse `unique` and `hidden`. References accept `required` and `unique`.
+Use `required` for a field that cannot be left out. `min=<number>` and `max=<number>` constrain numbers and text lengths. For `string` and `text`, the maximum length must be at least 1. `default=<value>` sets a default and can stand on its own. On a model, you can combine `required` and `default`, as in `status:string:required:default=draft`. The default fills an omitted value, and a blank status fails validation. Put a text default with spaces in quotes, as in `'title:string:default=Draft post'`. Models also accept `unique` and `hidden`. Forms and jobs refuse `unique` and `hidden`. References accept `required` and `unique`.
 
 ## Existing files
 

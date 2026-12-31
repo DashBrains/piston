@@ -70,6 +70,7 @@ export function piston(): PluginOption[] {
     autoload(),
     packages,
     cloudflare({
+      types: { generate: false },
       config: (config) => {
         const worker = {
           ...workerSettings,

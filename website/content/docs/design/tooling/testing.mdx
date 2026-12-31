@@ -88,7 +88,11 @@ export const CommentFactory = factory(Comment, async ({ index, values }) => ({
 
 `PostFactory.create({ title: 'Mine' })` returns a `Post`. `PostFactory.createMany(3)` creates three posts. Each factory starts its index at 1 in every test file and keeps counting from test to test, so check the values that a test passes itself rather than `Post 1`. A supplied value overrides the default, including `null` for a nullable field. An `undefined` value leaves the default in place. The comment factory reads `values.postId` to use an existing post when one is supplied.
 
-Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. In an application with `@pistonjs/jobs`, `assertEnqueued`, `assertNotEnqueued`, `runJobs` and `runSchedule` are autoloaded in `test/` as well. You can also import these helpers from `@pistonjs/cli/testing`. When two factories create each other, TypeScript needs the type of one of them. Import `Factory` from there and write `export const PostFactory: Factory<typeof Post> = factory(…)`. For TypeScript, keep `test/` outside the application's `tsconfig.json` and give it a `test/tsconfig.json` that extends the application config. Include `./**/*`, `../.piston/**/*` and `.piston/names.ts` from that folder. Running the tests or `piston types` writes the declarations.
+Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. In an application with `@pistonjs/jobs`, `assertEnqueued`, `assertNotEnqueued`, `runJobs` and `runSchedule` are autoloaded in `test/` as well. You can also import these helpers from `@pistonjs/cli/testing`. When two factories create each other, TypeScript needs the type of one of them. Import `Factory` from there and write `export const PostFactory: Factory<typeof Post> = factory(…)`.
+
+The generated `test/tsconfig.json` extends the application config. It includes the tests, Piston's declarations for the application and tests, `lib/`, and the application's own `.d.ts` files. The application config also includes `lib/` and its own declarations. Running the tests or `piston types` writes Piston's declarations.
+
+The test Worker reads declared text and JSON values from `cloudflare.config.ts`. See [Configuration and secrets](/docs/design/foundations/configuration#test-settings-and-secrets) for how to supply a fake secret.
 
 ## A clean start
 
