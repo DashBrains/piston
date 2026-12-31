@@ -8,6 +8,7 @@ import {
 } from 'vite'
 import {
   applicationPackages,
+  databasePackage,
   jobsPackage,
   objectsPackage,
 } from '../application-packages.js'
@@ -29,6 +30,7 @@ import {
   renderLoadedClasses,
   writeGeneratedFiles,
 } from './generated-files.js'
+import { hasObjectLookup } from './objects.js'
 import { namesForTests, writeTestNames } from './test-names.js'
 
 /** A class that a generator checks before it writes the file. */
@@ -60,8 +62,8 @@ export function autoload({
     if (routes) requireRoutes(root)
 
     const packages = applicationPackages(root)
-    pistonNames = namesFor(packages)
     classes = findAppClasses(root)
+    pistonNames = applicationNames(root, classes, packages)
 
     if (staged !== undefined) {
       const files = [...classes.values(), staged.path].sort()
@@ -195,7 +197,13 @@ export async function writeTypes(root: string): Promise<void> {
 
   const packages = applicationPackages(root)
   const classes = findAppClasses(root)
-  await writeGeneratedFiles(root, classes, packages, namesFor(packages))
+
+  await writeGeneratedFiles(
+    root,
+    classes,
+    packages,
+    applicationNames(root, classes, packages),
+  )
 
   if (existsSync(`${root}/test`)) {
     writeTestNames(root, findFactories(root, classes), {
@@ -203,6 +211,19 @@ export async function writeTypes(root: string): Promise<void> {
       objects: packages.has(objectsPackage),
     })
   }
+}
+
+function applicationNames(
+  root: string,
+  classes: AppClasses,
+  packages: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  return namesFor(
+    packages,
+    packages.has(databasePackage) &&
+      packages.has(objectsPackage) &&
+      hasObjectLookup(root, classes),
+  )
 }
 
 function requireRoutes(root: string): void {

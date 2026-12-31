@@ -41,6 +41,12 @@ export function objectMethods(prototype: object, base: object): string[] {
         )
       }
 
+      if (name.startsWith('~piston:')) {
+        throw new TypeError(
+          `${prototype.constructor.name}.${name}() uses a name reserved by Piston. Rename the method.`,
+        )
+      }
+
       methods.push(name)
     }
 

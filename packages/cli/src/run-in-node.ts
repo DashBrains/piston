@@ -5,7 +5,11 @@ import {
   createServer,
   loadConfigFromFile,
 } from 'vite'
-import { corePackage, databasePackage } from './application-packages.js'
+import {
+  corePackage,
+  databasePackage,
+  objectsPackage,
+} from './application-packages.js'
 import { type StagedClass, autoload } from './autoload/index.js'
 
 export interface NodeRunOptions {
@@ -77,7 +81,7 @@ export async function runInNode<T>(
             noExternal:
               resolve?.noExternal === true
                 ? true
-                : [corePackage, databasePackage],
+                : [corePackage, databasePackage, objectsPackage],
           },
         },
       },

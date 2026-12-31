@@ -68,11 +68,11 @@ Each migration runs in one `transactionSync` together with its record under `~pi
 
 If a migration fails, the object stays at its last good version and throws `MigrationFailed`. Every call to that object stops with `MigrationFailed` until a deploy fixes the SQL, and HTTP requests in production answer 500 without details. The development error page names the file and shows SQLite's error. An alarm that comes due in the meantime logs the error and tries again every minute, because Cloudflare [gives up on a failing alarm after six retries](https://developers.cloudflare.com/durable-objects/api/alarms/).
 
-Calling `this.ctx.storage.deleteAll()` also removes the object's tables and its migration record. The object creates its tables again when it next wakes, and its model calls fail until then. Call `await this.ctx.storage.sync()` and `this.ctx.abort()` afterwards to end the running object at once. The caller of that method gets an error.
+Calling `this.ctx.storage.deleteAll()` also removes the object's tables and its migration record. An object without a registry entry creates its tables again when it next wakes, and its model calls fail until then. Call `await this.ctx.storage.sync()` and `this.ctx.abort()` afterwards to end the running object at once. The caller of that method gets an error. For a registered object, call `destroy()` on its handle so Piston removes the D1 entry too.
 
 ### Migrating every object ahead of time
 
-`piston objects migrate Store` is planned and not built yet. In the agreed design, it calls every registered store through a queue. An object can [run the old code for up to five minutes](https://developers.cloudflare.com/durable-objects/best-practices/access-durable-objects-storage/) after a deploy, so the command waits until each store reports the new version and lists the stores that fail.
+`piston objects migrate Store` is planned for the deploy step, because it needs to call the deployed Worker. In the agreed design, it calls each registered store through a queue. An object can [run the old code for up to five minutes](https://developers.cloudflare.com/durable-objects/best-practices/access-durable-objects-storage/) after a deploy, so the command waits until each store reports the new version and lists the stores that fail.
 
 ## Renaming or removing a class
 
@@ -106,6 +106,14 @@ export default {
 ```
 
 While the deploy rolls out, calls to the class can fail for a few seconds. Cloudflare avoids that with [three deploys that export the class under both names](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#avoid-downtime-during-a-rename). Piston exports a class only under its own name, so it does not support that sequence yet.
+
+If the class uses `static lookup`, also create a hand-written D1 migration with `piston generate migration rename_store_registry --empty`. Run it as part of the rename. Update the class name in both columns so the new class can find the same UUIDs.
+
+```sql
+UPDATE registered_objects
+SET object_class = 'Shop', lookup_key = json_set(lookup_key, '$[0]', 'Shop')
+WHERE object_class = 'Store';
+```
 
 To delete `OldStore` and permanently erase all of its data, remove `app/objects/old_store.ts`, delete `db/objects/old_store/` if it exists, and add a `deleted` entry in `cloudflare.config.ts`.
 

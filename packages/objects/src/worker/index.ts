@@ -1,5 +1,10 @@
 import { DurableObject as CloudflareObject } from 'cloudflare:workers'
 import { DurableObject, type ObjectClass } from '../durable-object.js'
+import {
+  addRegistryMethods,
+  canOpenObject,
+  requireObjectMarker,
+} from '../registry/object-storage.js'
 import { type ObjectStub } from '../rpc/client.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { isHandler, objectMethods } from '../rpc/names.js'
@@ -17,6 +22,8 @@ interface ObjectTables {
   run<T>(storage: DurableObjectStorage, callback: () => T): T
 }
 
+type Application<T> = { readonly instance: T } | { readonly error: unknown }
+
 /** Gives Cloudflare an entrypoint for the RPC methods on one application class. */
 export function exportDurableObject<Env, T extends DurableObject<Env>>(
   ObjectClass: ObjectClass<T> & (new (ctx: DurableObjectState, env: Env) => T),
@@ -31,32 +38,48 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
     )
   }
 
+  const registered = ObjectClass.lookup !== undefined
+
   class ObjectExport extends CloudflareObject<Env> {
-    readonly #application:
-      { readonly instance: T } | { readonly error: unknown }
+    #application: Application<T> | undefined
 
     constructor(ctx: DurableObjectState, env: Env) {
       super(ctx, env)
 
-      try {
-        tables?.open(ctx.storage)
-      } catch (error) {
-        // A thrown constructor rolls back earlier migrations in workerd.
-        this.#application = { error }
-
-        return
-      }
+      if (registered) return
 
       try {
-        const instance = this[objectScope](() => new ObjectClass(ctx, env))
-        this.#application = { instance }
+        this.#open()
       } catch (error) {
         throw outgoingObjectError(error)
       }
     }
 
+    #open(): Application<T> {
+      if (this.#application !== undefined) return this.#application
+
+      try {
+        tables?.open(this.ctx.storage)
+      } catch (error) {
+        // A thrown constructor rolls back earlier migrations in workerd.
+        this.#application = { error }
+
+        return this.#application
+      }
+
+      const instance = this[objectScope](
+        () => new ObjectClass(this.ctx, this.env),
+      )
+
+      this.#application = { instance }
+
+      return this.#application
+    }
+
     [applicationObject](): T {
-      const application = this.#application
+      if (registered) requireObjectMarker(ObjectClass, this.ctx)
+
+      const application = this.#open()
 
       if ('error' in application) throw application.error
 
@@ -65,10 +88,14 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
     /** Cloudflare deletes an alarm that keeps failing, so ask for a new one. */
     async [postponeAlarm](): Promise<boolean> {
-      if (!('error' in this.#application)) return false
+      if (registered && !canOpenObject(this.ctx.storage)) return true
+
+      const application = this.#open()
+
+      if (!('error' in application)) return false
 
       // eslint-disable-next-line no-console -- No caller receives an alarm's error.
-      console.error(this.#application.error)
+      console.error(application.error)
       await this.ctx.storage.setAlarm(Date.now() + 60_000)
 
       return true
@@ -79,12 +106,28 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
         ? callback()
         : tables.run(this.ctx.storage, callback)
     }
+
+    static installRegistryMethods(): void {
+      addRegistryMethods(this.prototype, {
+        object: ObjectClass,
+        state: (wrapper: ObjectExport) => wrapper.ctx,
+        open: (wrapper: ObjectExport) => wrapper[applicationObject](),
+      })
+    }
   }
+
+  if (registered) ObjectExport.installRegistryMethods()
 
   for (const name of objectMethods(
     ObjectClass.prototype,
     DurableObject.prototype,
   )) {
+    if (registered && ['lookup', 'rename', 'destroy'].includes(name)) {
+      throw new TypeError(
+        `${ObjectClass.name}.${name}() conflicts with a registered Durable Object handle. Rename the method.`,
+      )
+    }
+
     const handler = isHandler(name)
 
     Object.defineProperty(ObjectExport.prototype, name, {

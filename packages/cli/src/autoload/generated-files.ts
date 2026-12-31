@@ -57,7 +57,12 @@ export async function writeGeneratedFiles(
     }),
     // An old file would import a class that is gone.
     ...((objects || existsSync(`${root}/${objectsFile}`)) && {
-      [objectsFile]: renderObjects(objectClasses, database, objectMigrations),
+      [objectsFile]: renderObjects(
+        objectClasses,
+        database,
+        objectMigrations,
+        pistonNames.has('RegisteredObject'),
+      ),
     }),
     [classesFile]: renderClasses(classes),
     [loadedClassesFile]: renderLoadedClasses(classes),
@@ -89,6 +94,7 @@ export async function writeObjectsFile(
   root: string,
   objects: AppClasses,
   database: boolean,
+  registry: boolean,
 ): Promise<void> {
   const migrations = database
     ? await migrationsOf(root, objects)
@@ -98,7 +104,7 @@ export async function writeObjectsFile(
 
   writeIfChanged(
     `${root}/${objectsFile}`,
-    renderObjects(objects, database, migrations),
+    renderObjects(objects, database, migrations, registry),
   )
 }
 
@@ -159,6 +165,7 @@ function renderObjects(
   objects: AppClasses,
   database: boolean,
   migrations: ReadonlyMap<string, readonly Migration[]>,
+  registry: boolean,
 ): string {
   if (objects.size === 0) return `${generatedNotice}\nexport {}\n`
 
@@ -170,6 +177,9 @@ function renderObjects(
     `import * as classes from './loaded-classes.js'`,
     `import { exportDurableObject, registerObjectErrors } from '@pistonjs/objects/worker'`,
     `import * as core from '@pistonjs/core'`,
+    ...(registry
+      ? [`import { registerObjects } from '@pistonjs/objects/registry'`]
+      : []),
     ...(database
       ? [
           `import * as database from '@pistonjs/database'`,
@@ -182,6 +192,11 @@ function renderObjects(
     ),
     '',
     `registerObjectErrors(core, ${database ? 'database, ' : ''}classes)`,
+    ...(registry
+      ? [
+          `registerObjects(${entries.map((_, index) => `object${index}`).join(', ')})`,
+        ]
+      : []),
     ...entries.map(([name], index) =>
       database
         ? `export const ${name} = exportDurableObject(object${index}, objectTables(object${index}, ${JSON.stringify(migrations.get(name) ?? [])}))`

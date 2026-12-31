@@ -17,9 +17,19 @@ import {
   fail,
 } from './library.js'
 import {
+  RegistryBroken as RegistryBrokenClass,
+  RegistryOutlet as RegistryOutletClass,
+  RegistryStore as RegistryStoreClass,
+  brokenTables,
+  registryStoreTables,
+} from './registry-store.js'
+import {
   exportDurableObject,
   registerObjectErrors,
 } from '@pistonjs/objects/worker'
+import { registerObjects } from '@pistonjs/objects/registry'
+
+registerObjects(RegistryBrokenClass, RegistryOutletClass, RegistryStoreClass)
 
 registerObjectErrors(core, database, {
   LimitReached,
@@ -42,6 +52,15 @@ export const Store = exportDurableObject(
   objectTables(StoreClass, storeMigrations),
 )
 export const WakeStore = exportDurableObject(WakeStoreClass, wakeTables)
+export const RegistryStore = exportDurableObject(
+  RegistryStoreClass,
+  registryStoreTables,
+)
+export const RegistryOutlet = exportDurableObject(RegistryOutletClass)
+export const RegistryBroken = exportDurableObject(
+  RegistryBrokenClass,
+  brokenTables,
+)
 
 const app = core.routes((r) => {
   r.get('/binding', async (c) =>

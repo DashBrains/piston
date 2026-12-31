@@ -9,7 +9,15 @@ declare global {
     interface GlobalProps {
       mainModule: typeof Worker
       durableNamespaces:
-        'Counter' | 'Empty' | 'Library' | 'Outlet' | 'Store' | 'WakeStore'
+        | 'Counter'
+        | 'Empty'
+        | 'Library'
+        | 'Outlet'
+        | 'Store'
+        | 'WakeStore'
+        | 'RegistryStore'
+        | 'RegistryOutlet'
+        | 'RegistryBroken'
     }
   }
 }

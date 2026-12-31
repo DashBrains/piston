@@ -1,10 +1,46 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { walk } from 'oxc-walker'
 import { parseSync } from 'vite'
 import { applicationPackages, objectsPackage } from '../application-packages.js'
 import { type AppClasses, findAppClasses } from './app-classes.js'
 
 export const objectsDirectory = 'app/objects/'
+
+/** Looks for the opt-in before adding the registry's runtime import. */
+export function hasObjectLookup(root: string, classes: AppClasses): boolean {
+  for (const file of classes.values()) {
+    if (!file.startsWith(objectsDirectory)) continue
+
+    const fullPath = path.join(root, file)
+    const { program } = parseSync(fullPath, readFileSync(fullPath, 'utf8'))
+    let found = false
+
+    walk(program, {
+      enter(node) {
+        if (
+          node.type !== 'PropertyDefinition' ||
+          !node.static ||
+          node.value === null
+        )
+          return
+
+        if (
+          node.key.type === 'Identifier' &&
+          !node.computed &&
+          node.key.name === 'lookup'
+        )
+          found = true
+        if (node.key.type === 'Literal' && node.key.value === 'lookup')
+          found = true
+      },
+    })
+
+    if (found) return true
+  }
+
+  return false
+}
 
 /**
  * Finds the Durable Object classes that the Worker exports. The application's

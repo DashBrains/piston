@@ -53,18 +53,24 @@ const typesByPackage: Readonly<
 
 /** Reserved in every application, so adding a package breaks no class name. */
 export const reservedPistonNames = new Set([
+  'RegisteredObject',
   ...Object.values(namesByPackage).flat(),
   ...Object.values(typesByPackage).flatMap((types) => Object.keys(types)),
 ])
 
 export function namesFor(
   packages: ReadonlySet<string>,
+  registry = false,
 ): ReadonlyMap<string, string> {
-  return new Map(
+  const names = new Map(
     Object.entries(namesByPackage)
       .filter(([name]) => packages.has(name))
       .flatMap(([from, names]) => names.map((name) => [name, from])),
   )
+
+  if (registry) names.set('RegisteredObject', '@pistonjs/objects/registry')
+
+  return names
 }
 
 export function typeDeclarationsFor(packages: ReadonlySet<string>): string[] {

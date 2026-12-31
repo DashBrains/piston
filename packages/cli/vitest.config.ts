@@ -9,6 +9,7 @@ const devServerTests = [
   'test/local-database.test.ts',
   'test/model-application.test.ts',
   'test/objects-application.test.ts',
+  'test/object-registry.test.ts',
   'test/views-application.test.ts',
 ]
 

@@ -1,5 +1,6 @@
 import { exports } from 'cloudflare:workers'
 import { type DurableObject, type ObjectClass } from '../durable-object.js'
+import { isRetiredObjectError, registryFor } from '../registry/connection.js'
 import { restoreObjectError } from './errors.js'
 import { type ReservedMethod, isHandler, objectMethods } from './names.js'
 import { type ObjectResult } from './result.js'
@@ -44,6 +45,14 @@ export function objectClient<T extends DurableObject<unknown>>(
       } catch (error) {
         // Cloudflare can invalidate a stub when a call fails.
         if (stub === current) stub = undefined
+
+        if (
+          name !== undefined &&
+          object.lookup !== undefined &&
+          isRetiredObjectError(error)
+        ) {
+          throw registryFor(object).notFound(name)
+        }
 
         throw restoreObjectError(error)
       }
