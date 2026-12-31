@@ -183,6 +183,16 @@ test('an error in a model names its file and keeps its message', async () => {
   )
 })
 
+test('piston types writes the declarations of a fresh checkout', async () => {
+  rmSync(path.join(root, '.piston'), { recursive: true, force: true })
+
+  expect(await runPiston(root, ['types'])).toMatchObject({ status: 0 })
+
+  expect(readFileSync(path.join(root, '.piston/names.ts'), 'utf8')).toContain(
+    'export import Post =',
+  )
+})
+
 test('a migration for many new tables gets a short name', async () => {
   for (const name of ['Author', 'Book', 'Shelf']) {
     write(

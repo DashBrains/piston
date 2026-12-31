@@ -10,6 +10,16 @@ beforeEach(async () => {
   expect(await caches.default.match(key)).toBeUndefined()
 })
 
+test('a request leaves work for later', async () => {
+  expect((await request.post('/later')).status).toBe(202)
+  expect(await Post.count()).toBe(1)
+})
+
+test('the work of the test before does not reach this one', async () => {
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(await Post.count()).toBe(1)
+})
+
 let attempts = 0
 
 test(

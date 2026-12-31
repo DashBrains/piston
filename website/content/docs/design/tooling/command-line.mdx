@@ -5,6 +5,7 @@ features:
   npm create piston: designed
   piston dev: designed
   piston test: built
+  piston types: built
   piston routes: designed
   piston generate migration: built
   Other piston generate commands: designed
@@ -15,9 +16,10 @@ features:
 ---
 
 <Callout title="Draft">
-  The commands on this page are agreed. `piston test`, `piston generate
-  migration` (including `--empty`) and `piston db migrate` for the local D1
-  database are built. The other commands and remote environments are planned.
+  The commands on this page are agreed. `piston test`, `piston types`, `piston
+  generate migration` (including `--empty`) and `piston db migrate` for the
+  local D1 database are built. The other commands and remote environments are
+  planned.
 </Callout>
 
 ```sh
@@ -30,6 +32,7 @@ npm create piston@latest blog
 | ---------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `piston dev`                       | Runs the app, jobs, cron and storage on your machine                                            |
 | `piston test [vitest arguments]`   | Runs the application's Vitest tests once and forwards the arguments                             |
+| `piston types`                     | Writes the declarations of autoloaded names, which `tsc` needs in a fresh checkout              |
 | `piston console`                   | Opens a prompt where you can call `Post.find(1)`                                                |
 | `piston routes`                    | Lists every route with its controller and action                                                |
 | `piston generate migration [name]` | Writes SQL for model changes to `db/migrate/` and updates `db/schema.json` (`--empty` is blank) |

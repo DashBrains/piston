@@ -6,7 +6,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "test": "piston test",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p test",
+    "typecheck": "piston types && tsc --noEmit && tsc --noEmit -p test",
     "preview": "vite preview",
     "db:migrate": "piston db migrate"
   },
