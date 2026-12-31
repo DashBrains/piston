@@ -3,6 +3,7 @@ import { type Plugin, type PluginOption } from 'vite'
 import {
   applicationPackages,
   databasePackage,
+  jobsPackage,
 } from '../application-packages.js'
 import { autoload, workerEntry } from '../autoload/index.js'
 import { databaseBinding, defaultDatabase } from '../database/binding.js'
@@ -11,11 +12,14 @@ import { workerSettings } from '../worker-settings.js'
 /** Runs and builds a Piston application with Vite. */
 export function piston(): PluginOption[] {
   let database = false
+  let jobs = false
 
   const packages: Plugin = {
     name: 'piston:packages',
     config: ({ root = process.cwd() }, { command, isPreview, mode }) => {
-      database = applicationPackages(root).has(databasePackage)
+      const dependencies = applicationPackages(root)
+      database = dependencies.has(databasePackage)
+      jobs = dependencies.has(jobsPackage)
 
       return {
         define: {
@@ -32,17 +36,42 @@ export function piston(): PluginOption[] {
     autoload(),
     packages,
     cloudflare({
-      config: (config) => ({
-        ...config,
-        worker: {
+      config: (config) => {
+        const worker = {
           ...workerSettings,
           ...config.worker,
           entrypoint: workerEntry,
-          ...(database && {
-            env: { [databaseBinding]: defaultDatabase, ...config.worker.env },
-          }),
-        },
-      }),
+        }
+
+        if (database) {
+          worker.env = { [databaseBinding]: defaultDatabase, ...worker.env }
+        }
+
+        if (jobs) {
+          const queue = `${worker.name}-jobs`
+          const failedQueue = `${queue}-failed`
+
+          worker.env = {
+            ...worker.env,
+            JOBS: { type: 'queue', name: queue },
+            FAILED_JOBS: { type: 'queue', name: failedQueue },
+          }
+
+          worker.triggers = [
+            ...(worker.triggers ?? []),
+            {
+              type: 'queue',
+              name: queue,
+              maxRetries: 100,
+              maxBatchSize: 10,
+              maxBatchTimeout: 1,
+              deadLetterQueue: failedQueue,
+            },
+          ]
+        }
+
+        return { ...config, worker }
+      },
     }),
   ]
 }

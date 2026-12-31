@@ -55,3 +55,12 @@ export function types(post: Post, sql: SqlStorage): void {
   const position: number = new Cursor().position
   void [id, owner, body, position]
 }
+
+test('does not autoload job helpers without the jobs package', () => {
+  // @ts-expect-error The job assertion is only generated for apps with jobs.
+  expect(typeof assertEnqueued).toBe('undefined')
+  // @ts-expect-error The negative job assertion is only generated for apps with jobs.
+  expect(typeof assertNotEnqueued).toBe('undefined')
+  // @ts-expect-error The queue runner is only generated for apps with jobs.
+  expect(typeof runJobs).toBe('undefined')
+})

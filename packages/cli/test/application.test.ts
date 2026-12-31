@@ -103,6 +103,20 @@ test('the production build runs and keeps every class name', async () => {
   server = await preview({ ...settings(), preview: { port: 0 } })
 
   expect(await read()).toEqual(answer)
+
+  const generated = (file: string): string =>
+    readFileSync(path.join(root, file), 'utf8')
+
+  const workerConfig = generated(
+    '.cloudflare/output/v1/workers/default/worker.config.json',
+  )
+
+  expect(workerConfig).not.toMatch(/JOBS|FAILED_JOBS|"type":"queue"/)
+  expect(generated('.piston/worker.ts')).not.toMatch(/createJobConsumer|queue:/)
+
+  expect(generated('.piston/names.ts')).not.toMatch(
+    /@pistonjs\/jobs|FAILED_JOBS/,
+  )
 })
 
 test('resource paths and pathTo use the controller names in a production build', async () => {

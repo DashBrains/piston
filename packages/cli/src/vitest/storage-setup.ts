@@ -6,12 +6,17 @@ import { readMigrations } from '../migrations/read.js'
 
 export const storageSetup = '.piston/test-storage.js'
 
+interface SetupOptions {
+  readonly database: boolean
+  readonly jobs: boolean
+}
+
 export async function writeStorageSetup(
   root: string,
-  database: boolean,
+  options: SetupOptions,
 ): Promise<void> {
   const file = path.join(root, storageSetup)
-  const content = await renderStorageSetup(root, database)
+  const content = await renderStorageSetup(root, options)
 
   mkdirSync(path.dirname(file), { recursive: true })
   writeIfChanged(file, content)
@@ -19,7 +24,7 @@ export async function writeStorageSetup(
 
 async function renderStorageSetup(
   root: string,
-  database: boolean,
+  { database, jobs }: SetupOptions,
 ): Promise<string> {
   try {
     const migrations = database ? await readMigrations(root) : []
@@ -30,6 +35,13 @@ async function renderStorageSetup(
         ? `import { applyD1Migrations, env, reset } from 'cloudflare:test'`
         : `import { reset } from 'cloudflare:test'`,
       `import { aroundEach } from 'vitest'`,
+      ...(jobs
+        ? [
+            `import { withRecordedJobs } from '@pistonjs/cli/testing'`,
+            `import { runQueuedJob } from '@pistonjs/jobs/worker'`,
+            `import * as classes from './loaded-classes.js'`,
+          ]
+        : []),
       // The plugin has no public function for this. Its version is pinned.
       `import { waitForGlobalWaitUntil } from 'cloudflare:test-internal'`,
       '',
@@ -40,9 +52,18 @@ async function renderStorageSetup(
             `  await applyD1Migrations(env.${databaseBinding}, ${JSON.stringify(migrations)})`,
           ]
         : []),
-      '  await runTest()',
       // Work left by a request would write into the next test's storage.
-      '  await waitForGlobalWaitUntil()',
+      ...(jobs
+        ? [
+            '  await withRecordedJobs(async () => {',
+            '    try {',
+            '      await runTest()',
+            '    } finally {',
+            '      await waitForGlobalWaitUntil()',
+            '    }',
+            '  }, (message) => runQueuedJob(classes, message))',
+          ]
+        : ['  await runTest()', '  await waitForGlobalWaitUntil()']),
       '})',
       '',
     ].join('\n')

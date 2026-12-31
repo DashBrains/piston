@@ -3,25 +3,33 @@ import { type AppClasses } from './app-classes.js'
 import { globalNames, writeIfChanged } from './generated-files.js'
 
 const helperNames = ['assertInvalid', 'assertRedirect', 'factory', 'request']
+const jobHelperNames = ['assertEnqueued', 'assertNotEnqueued', 'runJobs']
 const testingEntry = '@pistonjs/cli/testing'
 
 export function namesForTests(
   factories: AppClasses,
   resolve: (file: string) => string,
+  jobs: boolean,
 ): Map<string, string> {
-  const names = new Map(helperNames.map((name) => [name, testingEntry]))
+  const helpers = jobs ? [...helperNames, ...jobHelperNames] : helperNames
+  const names = new Map(helpers.map((name) => [name, testingEntry]))
 
   for (const [name, file] of factories) names.set(name, resolve(file))
 
   return names
 }
 
-export function writeTestNames(root: string, factories: AppClasses): void {
+export function writeTestNames(
+  root: string,
+  factories: AppClasses,
+  jobs: boolean,
+): void {
   const folder = `${root}/test/.piston`
 
   const names = namesForTests(
     factories,
     (file) => `../../${file.replace(/\.ts$/, '.js')}`,
+    jobs,
   )
 
   mkdirSync(folder, { recursive: true })

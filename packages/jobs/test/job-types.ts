@@ -1,0 +1,40 @@
+import * as z from 'zod'
+import { Job } from '../src/index.js'
+
+class CleanJob extends Job {}
+
+class DateJob extends Job.args({ value: z.date() }) {}
+
+class ParseJob extends Job.args(
+  z.object({
+    value: z.string().transform(Number),
+  }),
+) {
+  override perform(): void {
+    const parsed: number = this.args.value
+    void parsed
+  }
+}
+
+class NestedJob extends Job.args({
+  nested: z.object({ date: z.date() }).array(),
+}) {}
+
+async function jobTypes(): Promise<void> {
+  await CleanJob.later()
+  await CleanJob.laterIn('1 second')
+  await CleanJob.laterAll([undefined, undefined])
+  await DateJob.now({ value: new Date() })
+  await ParseJob.later({ value: '1' })
+
+  // @ts-expect-error Dates can run locally but cannot go over the queue.
+  await DateJob.later({ value: new Date() })
+  // @ts-expect-error Dates are rejected even inside an array of objects.
+  await NestedJob.laterAll([{ nested: [{ date: new Date() }] }])
+  // @ts-expect-error The queued input is a string.
+  await ParseJob.later({ value: 1 })
+  // @ts-expect-error A schema can only be set once.
+  ParseJob.args({})
+}
+
+void jobTypes

@@ -1,0 +1,207 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import * as z from 'zod'
+import { Job } from '../src/index.js'
+import { messageBytes } from '../src/message.js'
+import {
+  type FailedJobMessage,
+  createJobConsumer,
+} from '../src/worker/index.js'
+
+const perform = vi.fn<(value: number) => Promise<void>>()
+const log = vi.fn()
+
+class RunJob extends Job.args({ value: z.string().transform(Number) }) {
+  static override retries = 8
+
+  override async perform(): Promise<void> {
+    await perform(this.args.value)
+  }
+}
+
+class NeverJob extends Job.args({ secret: z.string() }) {
+  static override retries = 0
+
+  override perform(): never {
+    const error = new Error('é'.repeat(20_000))
+    error.stack = '😀'.repeat(50_000)
+    throw error
+  }
+}
+
+class OtherClass {}
+
+const consume = createJobConsumer({ RunJob, OtherClass, NeverJob }, () => 0.5)
+
+function message(job: string, args: unknown, attempts = 1) {
+  return {
+    id: job,
+    timestamp: new Date(),
+    attempts,
+    body: { job, args },
+    ack: vi.fn<() => void>(),
+    retry: vi.fn<(options?: QueueRetryOptions) => void>(),
+  }
+}
+
+function batch(...messages: Message[]): MessageBatch {
+  return {
+    messages,
+    queue: 'test-jobs',
+    metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+    retryAll: vi.fn(),
+    ackAll: vi.fn(),
+  }
+}
+
+function failedQueue() {
+  return {
+    send: vi
+      .fn<Pick<Queue<FailedJobMessage>, 'send'>['send']>()
+      .mockResolvedValue({
+        metadata: { metrics: { backlogCount: 1, backlogBytes: 100 } },
+      }),
+  }
+}
+
+beforeEach(() => {
+  perform.mockReset()
+  log.mockClear()
+  vi.spyOn(console, 'error').mockImplementation(log)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+test('runs the jobs concurrently and retries only the one that throws', async () => {
+  const first = message('RunJob', { value: '10' })
+  const second = message('RunJob', { value: '20' }, 3)
+  const done = Promise.withResolvers<void>()
+  const error = new Error('later')
+
+  perform.mockImplementation(async (value) => {
+    if (value === 10) return done.promise
+
+    done.resolve()
+    throw error
+  })
+
+  const failed = failedQueue()
+  await consume(batch(first, second), { FAILED_JOBS: failed })
+
+  expect(first.ack).toHaveBeenCalledOnce()
+  expect(second.ack).not.toHaveBeenCalled()
+  expect(second.retry).toHaveBeenCalledWith({ delaySeconds: 89 })
+  expect(failed.send).not.toHaveBeenCalled()
+
+  expect(log).toHaveBeenCalledWith(
+    'Job RunJob, attempt 3: retrying in 89 seconds.',
+    error,
+  )
+})
+
+test('drops a missing record and caps the computed retry delay', async () => {
+  const missing = message('RunJob', { value: '10' })
+  const late = message('RunJob', { value: '20' }, 18)
+  const failed = failedQueue()
+
+  class LongJob extends RunJob {
+    static override retries = 100
+  }
+  late.body.job = 'LongJob'
+
+  const recordError = Object.assign(new Error('gone'), {
+    name: 'RecordNotFound',
+  })
+
+  perform
+    .mockRejectedValueOnce(recordError)
+    .mockRejectedValueOnce(new Error('later'))
+
+  await createJobConsumer({ RunJob, LongJob }, () => 0.99)(
+    batch(missing, late),
+    { FAILED_JOBS: failed },
+  )
+
+  expect(missing.ack).toHaveBeenCalledOnce()
+  expect(missing.retry).not.toHaveBeenCalled()
+  expect(late.retry).toHaveBeenCalledWith({ delaySeconds: 86_400 })
+  expect(failed.send).not.toHaveBeenCalled()
+})
+
+test('sends unknown, invalid and over-limit jobs straight to the failed queue', async () => {
+  const messages = [
+    message('MissingJob', {}),
+    message('OtherClass', {}),
+    message('RunJob', { value: false }),
+    message('RunJob', { value: '42' }, 10),
+  ]
+
+  const failed = failedQueue()
+  await consume(batch(...messages), { FAILED_JOBS: failed })
+
+  expect(perform).not.toHaveBeenCalled()
+
+  for (const item of messages) {
+    expect(failed.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ...item.body,
+        attempts: item.attempts,
+        failedAt: expect.any(String),
+        error: expect.objectContaining({
+          name: expect.any(String),
+          message: expect.any(String),
+          stack: expect.any(String),
+        }),
+      }),
+      { contentType: 'json' },
+    )
+
+    expect(item.ack).toHaveBeenCalledOnce()
+    expect(item.retry).not.toHaveBeenCalled()
+  }
+})
+
+test('shortens large failure details and waits for the failed queue before acknowledging', async () => {
+  const item = message('NeverJob', { secret: 'ü'.repeat(63_000) })
+  const sent = Promise.withResolvers<QueueSendResponse>()
+  const failed = failedQueue()
+  failed.send.mockReturnValueOnce(sent.promise)
+
+  const running = consume(batch(item), { FAILED_JOBS: failed })
+  await vi.waitFor(() => expect(failed.send).toHaveBeenCalledOnce())
+  expect(item.ack).not.toHaveBeenCalled()
+
+  const [record] = failed.send.mock.calls[0] ?? []
+
+  expect(record).toMatchObject({
+    ...item.body,
+    error: { name: 'Error', stack: '' },
+  })
+
+  if (record === undefined) throw new Error('No failure record was sent.')
+
+  expect(record.error.message.length).toBeLessThan(20_000)
+  expect(messageBytes(record)).toBeLessThanOrEqual(128_000)
+  expect(log).not.toHaveBeenCalled()
+
+  sent.resolve({
+    metadata: { metrics: { backlogCount: 1, backlogBytes: 100 } },
+  })
+
+  await running
+  expect(item.ack).toHaveBeenCalledOnce()
+})
+
+test('retries a message when the failed queue send rejects', async () => {
+  const item = message('RunJob', { value: '10' }, 9)
+  const failed = failedQueue()
+  failed.send.mockRejectedValueOnce(new Error('queue unavailable'))
+  perform.mockRejectedValueOnce(new Error('job failed'))
+
+  await consume(batch(item), { FAILED_JOBS: failed })
+
+  expect(item.ack).not.toHaveBeenCalled()
+  expect(item.retry).toHaveBeenCalledOnce()
+  expect(log).toHaveBeenCalledOnce()
+})
