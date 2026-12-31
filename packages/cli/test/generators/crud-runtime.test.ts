@@ -36,7 +36,7 @@ test('all three generators write applications that run in workerd', async () => 
     try {
       const result = await exec(process.execPath, [tool, ...args], {
         cwd: root,
-        env: { ...process.env, PWD: root },
+        env: { ...process.env, NO_COLOR: '1', PWD: root },
         timeout: 40_000,
       })
 
