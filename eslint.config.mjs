@@ -37,7 +37,11 @@ export default [
   {
     // Piston autoloads views, and TypeScript reports a name that is unknown.
     files: ['{packages,examples}/**/*.tsx'],
-    rules: { 'react/jsx-no-undef': 'off' },
+    rules: {
+      'react/jsx-no-undef': 'off',
+      // It cannot see the htmlFor that {...form.label('title')} spreads.
+      'jsx-a11y/label-has-associated-control': 'off',
+    },
   },
   {
     // The fixtures use the packages of the one that tests them.
