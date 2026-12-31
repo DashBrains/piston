@@ -7,7 +7,10 @@
     "cloudflare-workers": "1.0.0"
   },
   "disabled": {
-    "core": ["Spacing within functions", "Copy and design work"]
+    "core": [
+      "Spacing within functions",
+      "Copy and design work"
+    ]
   },
   "scopes": {
     "website": {
@@ -16,8 +19,13 @@
         "react": "1.0.0"
       },
       "disabled": {
-        "react": ["Remote data"]
+        "react": [
+          "Remote data"
+        ]
       }
+    },
+    "packages": {
+      "packs": {}
     }
   }
 }

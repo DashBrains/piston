@@ -1,9 +1,13 @@
 packages:
   - website
+  - packages/*
+  - examples/*
 
 saveExact: true
 minimumReleaseAge: 10080
 allowBuilds:
   '@parcel/watcher': false
   esbuild: true
+  sharp: false
   unrs-resolver: true
+  workerd: true

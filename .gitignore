@@ -14,6 +14,8 @@ dist/
 website/src/routeTree.gen.ts
 
 # Workers
+.piston/
+.cloudflare/
 .wrangler/
 .dev.vars
 .dev.vars.*
