@@ -1,24 +1,52 @@
 ---
 title: Deployment
-description: Getting a new version to production.
+description: Planned command that migrates and publishes a new version.
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  The four steps, migrations before code and the stop on unsafe migrations are
+  agreed. The rest is a proposal. Nothing on this page is built.
 </Callout>
 
-One command builds, migrates and deploys in a safe order.
+`piston deploy` runs four steps and stops at the first problem.
 
-## To settle
+1. **Check.** It stops if a secret is missing, or if a model needs a migration that does not exist.
+2. **Create.** It lists each missing database, queue and bucket and asks before it creates them, because some can cost money.
+3. **Migrate.** It applies the pending migrations of the main database.
+4. **Publish.** It sends the new code to Cloudflare. [Durable Objects migrate themselves](/docs/design/durable-objects/migrations) when they next wake.
 
-- Whether migrations run before or after the new code
-- How old and new code run together during a rollout
-- How a gradual rollout works with Durable Objects
-- How a bad version is rolled back
-- How deploys run from CI
-- Whether `piston deploy` creates missing databases, queues and buckets before it migrates and publishes
+The same command runs in CI. There it cannot ask, so it fails unless you pass `--create-resources`.
+
+## Unsafe migrations
+
+The old code keeps running between steps 3 and 4. If a migration drops a column that this code uses, visitors see errors.
+
+Each deploy records the columns that its code uses. The next deploy stops when a migration drops or renames one of them, and it names the column. Pass `--allow-destructive` to continue anyway.
+
+Dropping a column safely takes two deploys.
+
+1. Remove the field from the model and deploy. The column stays, and Piston reminds you that nothing uses it. A required column without a default needs a migration that makes it optional first.
+2. Generate the migration that drops the column and deploy again.
+
+To rename a column, add the new one, copy the data, and then drop the old one in the same way.
+
+## Going back
+
+`piston rollback` publishes the previous version of the code. It does not undo migrations. Because unsafe migrations stop, the previous version still finds its columns.
+
+Cloudflare [refuses a rollback](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) past a deploy that added, renamed or removed a Durable Object class.
+
+D1 can [return a database to an earlier minute](https://developers.cloudflare.com/d1/reference/time-travel/), up to 7 days back on the Free plan and 30 on the Paid plan. It also loses every later write, so Piston prints the command and never runs it.
+
+## Open questions
+
+- How does Piston run these checks for a Postgres database?
+- Does a new application include a GitHub workflow that deploys?
+- Does Piston support a gradual rollout, where two versions share the traffic?
 
 ## References
 
 - [Void: Deployment](https://void.cloud/guide/deployment)
+- [Strong Migrations for Rails](https://github.com/ankane/strong_migrations)
+- [Cloudflare: Automatic provisioning](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning)
 - [Cloudflare: Versions and deployments](https://developers.cloudflare.com/workers/versions-and-deployments/)

@@ -66,7 +66,7 @@ A field name that the model does not have fails to compile. A field that you do 
 
 ## Invalid input
 
-A failed check returns a 422 that names each invalid field, as JSON. To show the page again, pass `invalid`.
+A failed check throws `InvalidInput`, and Piston answers with a 422 that names each invalid field. The [errors page](/docs/design/foundations/errors) shows its JSON. To show the page again, pass `invalid`.
 
 ```ts
 async create() {
@@ -81,7 +81,6 @@ async create() {
 
 ## Open questions
 
-- What JSON shape does a 422 use?
 - How does a view read one field's error and typed value from `form`?
 - Does `permit` take `invalid` too?
 - How does a form take fields from a model and add its own?

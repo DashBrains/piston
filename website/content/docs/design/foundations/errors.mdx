@@ -1,24 +1,93 @@
 ---
 title: Errors
-description: Error classes, HTTP status codes and what a client sees.
+description: Planned error classes and one place that turns them into responses.
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  One global place that catches errors is agreed. The rest is a proposal.
+  Nothing on this page is built.
 </Callout>
 
-Piston maps known errors to responses and hides the details of unknown ones.
+An action does not catch errors to build a response. It throws, and `rescue` in `ApplicationController` answers.
 
-## To settle
+## Error classes
 
-- Which built-in error classes Piston includes and what status code each one returns
-- What JSON shape an error response uses
-- How an application adds an error or changes a status mapping
-- How errors keep their type across Durable Object and service calls
-- What development shows that production hides
+An application gives its own errors a status code.
+
+```ts title="app/errors/plan_limit_reached.ts"
+export class PlanLimitReached extends ApplicationError {
+  static status = 402
+
+  constructor(readonly plan: string) {
+    super(`The ${plan} plan is full.`)
+  }
+}
+```
+
+Throwing it from a controller, a model or a service ends the request with a 402. Its message is public, so write it for the visitor.
+
+## One place for every error
+
+Override `rescue` to answer some errors in another way.
+
+```ts title="app/controllers/application_controller.ts"
+export class ApplicationController extends Controller {
+  rescue(error: unknown) {
+    if (error instanceof PlanLimitReached) {
+      return this.redirect(`/billing?plan=${error.plan}`)
+    }
+
+    return super.rescue(error)
+  }
+}
+```
+
+Every controller inherits it, and one controller can add its own `rescue`. TypeScript knows the fields of each error after `instanceof`. A `rescue` that forgets `super.rescue(error)` does not compile. Piston also calls it when no route matches the request.
+
+Rails uses a `rescue_from` list for this. Piston uses a method because TypeScript can check it.
+
+## Default answers
+
+| Error                                   | Status             | Reported |
+| --------------------------------------- | ------------------ | -------- |
+| `RouteNotFound`, `RecordNotFound`       | 404                | No       |
+| `InvalidInput`                          | 422                | No       |
+| An `ApplicationError` with a 4xx status | The error's status | No       |
+| Anything else                           | 500                | Yes      |
+
+A request for a page gets `app/views/errors/404.tsx`, or the file for its status. A new application includes pages for 404, 422 and 500.
+
+Any other request gets JSON.
+
+```json
+{
+  "error": {
+    "code": "invalid_input",
+    "message": "Some fields are not valid.",
+    "fields": { "email": ["Invalid email address"] }
+  }
+}
+```
+
+The `code` comes from the class name. A 500 never includes the message of the original error. In development it shows the message and the stack.
+
+## Errors from a Durable Object
+
+Cloudflare [does not keep the class](https://developers.cloudflare.com/workers/runtime-apis/rpc/error-handling/) of an error that leaves a Durable Object, so `instanceof` would fail. Piston rebuilds an `ApplicationError` on the caller's side with its message and fields.
+
+## Limits
+
+An error after a streamed response has started cannot change its status. Piston reports it and ends the stream.
+
+## Open questions
+
+- Does `ApplicationJob` get a `rescue` too, next to its retry rules?
+- How does a visitor's error page refer to the matching report?
 
 ## References
 
-- [Rails: Action Controller advanced topics](https://guides.rubyonrails.org/action_controller_advanced_topics.html)
+- [Rails: `rescue_from`](https://guides.rubyonrails.org/action_controller_advanced_topics.html#rescue-from)
+- [Laravel: Error handling](https://laravel.com/docs/12.x/errors)
+- [Hono: HTTPException](https://hono.dev/docs/api/exception)
 - [Cruz: Error handling](https://www.cruzjs.dev/basics/error-handling/)
 - [Stratal: Error handling](https://stratal.dev/guides/error-handling/)

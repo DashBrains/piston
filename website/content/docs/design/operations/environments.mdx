@@ -1,20 +1,26 @@
 ---
 title: Environments and previews
-description: Staging, production and one copy for each pull request.
+description: Planned production and staging copies of one application.
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Starting with production only and adding staging by name are agreed. The rest
+  is a proposal. Nothing on this page is built.
 </Callout>
 
-Staging, production and pull request previews each run with isolated data and secrets.
+A new application has one environment, which is production.
 
-## To settle
+`piston deploy staging` creates a second copy on its first run. The copy has its own database, queues, files, objects and secrets, and it never reads production data. Piston adds the environment to the name of each resource, as in `blog-staging`.
 
-- How Piston names and separates resources for each environment
-- What data a preview starts with
-- How Piston tears down a preview environment
-- How cron and email behave outside production
+Any name works, so a team can have more than one copy.
+
+A copy for each pull request may come after the first version.
+
+## Open questions
+
+- Do cron jobs and email run outside production?
+- What data does a new copy start with?
+- Which command deletes a copy, and how does it confirm?
 
 ## References
 

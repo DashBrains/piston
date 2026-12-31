@@ -4,7 +4,8 @@ description: Planned commands that change the database when models change.
 ---
 
 <Callout title="Draft">
-  This is a first proposal. Nothing on this page is agreed or built.
+  Migrations that you generate or write by hand are agreed. The rest is a
+  proposal. Nothing on this page is built.
 </Callout>
 
 You can generate a migration or write it by hand. Both kinds are SQL files in `db/migrate/`, and Piston applies them in order.
@@ -17,9 +18,11 @@ piston db migrate                    # applies every pending migration
 
 Drizzle Kit compares the models with the last migration to write the SQL. Its [custom migrations](https://orm.drizzle.team/docs/kit-custom-migrations) provide the blank file. You can edit a generated file before you apply it. Models that belong to a Durable Object get [their own migrations](/docs/design/durable-objects/migrations).
 
+`piston deploy` applies them to production and [stops when one is unsafe](/docs/design/operations/deployment#unsafe-migrations).
+
 ## Open questions
 
-- How does Piston rename a column instead of dropping it and adding another?
+- How does Piston tell a renamed field from a removed one and a new one?
 - Does a data change that needs TypeScript run as a job, or as a second kind of migration?
 - How does an application undo a migration?
 - How does Piston warn when a migration written by hand no longer matches the models?
