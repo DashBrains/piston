@@ -8,12 +8,14 @@ features:
 ---
 
 <Callout title="Agreed, not built">
-  The registry and `static models` are agreed and not built yet. Piston owns the
-  registry logic, and the registry table's migration goes into the application's
-  `db/migrate/`. Addressing objects with `get()` and `named()` is built.
+  The registry (`static lookup`, `create`, `findBy`, `find`, `all`, `rename` and
+  `destroy`) is agreed and not built yet. Piston owns the registry logic, and
+  the registry table's migration goes into the application's `db/migrate/`.
+  Addressing objects with `get()` and `named()` and tables inside an object with
+  `static models` are built.
 </Callout>
 
-This is the shape for one object per customer, such as a store with its own database.
+This is the shape for one object per customer, such as a store with its own database. `static models` works today with `get()` and `named()`; the registry methods below are planned.
 
 ```ts title="app/objects/store.ts"
 export class Store extends ApplicationObject {
@@ -33,7 +35,7 @@ const store = await Store.findBy({ domain: 'acme.example' })
 await store.addProduct({ name: 'Anvil' })
 ```
 
-Inside the object, `Product` reads and writes that store's own database. A model listed in `static models` has no table in D1, and calling it outside an object throws an error. Two object classes can list the same model, and each object still keeps its own rows.
+Inside the object, `Product` reads and writes that store's own database. A model listed in `static models` has no table in D1, and calling it outside an object class that lists it throws an error. Two object classes can list the same model, and each object keeps its own rows. A `belongsTo()` inside an object requires its parent in the same `static models`. See [Object migrations](/docs/design/durable-objects/migrations).
 
 ## The registry
 

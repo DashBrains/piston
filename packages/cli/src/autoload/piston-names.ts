@@ -12,6 +12,7 @@ export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
   '@pistonjs/jobs': ['Job', 'enqueueJob', 'schedule'],
   '@pistonjs/objects': ['DurableObject'],
   '@pistonjs/database': [
+    'MigrationFailed',
     'Model',
     'RecordHasChildren',
     'RecordInvalid',

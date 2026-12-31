@@ -1,7 +1,7 @@
 import { getTableName } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Model, string } from '../src/index.js'
-import { tablesOf } from '../src/schema/index.js'
+import { Model, belongsTo, string } from '../src/index.js'
+import { schemasOf } from '../src/schema/index.js'
 import { d1 } from './d1.js'
 
 class Post extends Model.fields({ title: string().required() }) {}
@@ -36,8 +36,9 @@ it('derives table names and maps acronyms, numbers and camelCase to column names
 })
 
 it('collects model tables and skips classes without fields', () => {
-  expect(tablesOf({ Post, NoFields, unrelated: class {} })).toEqual({
-    posts: Post.table,
+  expect(schemasOf({ Post, NoFields, unrelated: class {} })).toEqual({
+    database: { posts: Post.table },
+    objects: {},
   })
 
   expect(() => NoFields.table).toThrow('NoFields has no fields.')
@@ -51,7 +52,7 @@ it('collects table names that also exist on Object.prototype', () => {
     static override readonly tableName = '__proto__'
   }
 
-  const tables = tablesOf({ LegacyConstructor, LegacyPrototype })
+  const { database: tables } = schemasOf({ LegacyConstructor, LegacyPrototype })
 
   expect(Object.keys(tables)).toEqual(['constructor', '__proto__'])
   expect(tables['constructor']).toBe(LegacyConstructor.table)
@@ -59,9 +60,164 @@ it('collects table names that also exist on Object.prototype', () => {
 })
 
 it('rejects two definitions of the same table in one schema', () => {
-  expect(() => tablesOf({ Post, LegacyPost })).toThrow(
+  expect(() => schemasOf({ Post, LegacyPost })).toThrow(
     'Post and LegacyPost both use the table posts.',
   )
+})
+
+describe('object schemas', () => {
+  it('routes models listed in static models to their object classes, including inherited and shared models', () => {
+    class Category extends Model.fields({ name: string().required() }) {}
+    class Product extends Model.fields({
+      name: string().required(),
+      category: belongsTo(() => Category),
+    }) {}
+    class BaseStore {
+      static models = [Category, Product]
+    }
+    class Store extends BaseStore {}
+    class Warehouse {
+      static models = [Category]
+    }
+    class Counter {}
+
+    const schemas = schemasOf(
+      { Post, Category, Product, BaseStore, Store, Warehouse, Counter },
+      ['Store', 'Warehouse', 'Counter'],
+    )
+
+    expect(schemas).toEqual({
+      database: { posts: Post.table },
+      objects: {
+        Store: { categories: Category.table, products: Product.table },
+        Warehouse: { categories: Category.table },
+      },
+    })
+  })
+
+  it('allows the same table name in different databases and rejects duplicates within one object', () => {
+    class StorePost extends Model.fields({ title: string() }) {
+      static override readonly tableName = 'posts'
+    }
+    class WarehousePost extends Model.fields({ title: string() }) {
+      static override readonly tableName = 'posts'
+    }
+    class Store {
+      static models = [StorePost]
+    }
+    class Warehouse {
+      static models = [WarehousePost]
+    }
+    class DuplicateStore {
+      static models = [StorePost, LegacyPost]
+    }
+
+    expect(
+      schemasOf({ Post, StorePost, WarehousePost, Store, Warehouse }, [
+        'Store',
+        'Warehouse',
+      ]),
+    ).toEqual({
+      database: { posts: Post.table },
+      objects: {
+        Store: { posts: StorePost.table },
+        Warehouse: { posts: WarehousePost.table },
+      },
+    })
+
+    expect(() =>
+      schemasOf({ StorePost, LegacyPost, DuplicateStore }, ['DuplicateStore']),
+    ).toThrow(
+      'StorePost and LegacyPost both use the table posts in DuplicateStore.',
+    )
+  })
+
+  it('ignores static models on unexported base classes when no exported object uses them', () => {
+    class Product extends Model.fields({ name: string() }) {}
+    class BaseStore {
+      static models = [Product]
+    }
+
+    expect(schemasOf({ Product, BaseStore }, [])).toEqual({
+      database: { products: Product.table },
+      objects: {},
+    })
+  })
+
+  it('refuses belongsTo references across D1 and object databases', () => {
+    class Product extends Model.fields({ name: string() }) {}
+    class Review extends Model.fields({
+      product: belongsTo(() => Product),
+    }) {}
+    class OrderItem extends Model.fields({
+      post: belongsTo(() => Post),
+    }) {}
+    class StockNote extends Model.fields({
+      product: belongsTo(() => Product),
+    }) {}
+    class Store {
+      static models = [Product]
+    }
+    class BrokenStore {
+      static models = [OrderItem]
+    }
+    class Warehouse {
+      static models = [StockNote]
+    }
+
+    expect(() => schemasOf({ Product, Review, Store }, ['Store'])).toThrow(
+      /Review.*D1.*Product.*Store/,
+    )
+
+    expect(() =>
+      schemasOf({ Post, OrderItem, BrokenStore }, ['BrokenStore']),
+    ).toThrow(/OrderItem.*BrokenStore.*Post.*D1/)
+
+    expect(() =>
+      schemasOf({ Product, StockNote, Store, Warehouse }, [
+        'Store',
+        'Warehouse',
+      ]),
+    ).toThrow(/StockNote.*Warehouse.*Product.*Warehouse\.models/)
+  })
+
+  it('allows self-references inside an object', () => {
+    class Node extends Model.fields({
+      parent: belongsTo<Node>(() => Node),
+    }) {}
+    class Tree {
+      static models = [Node]
+    }
+
+    expect(schemasOf({ Node, Tree }, ['Tree'])).toEqual({
+      database: {},
+      objects: { Tree: { nodes: Node.table } },
+    })
+  })
+
+  it('rejects invalid static models entries', () => {
+    class NotAnArray {
+      static models = Post
+    }
+    class MissingFields {
+      static models = [NoFields]
+    }
+    class NotAModel {
+      static models = [class Plain {}]
+    }
+
+    expect(() => schemasOf({ NotAnArray }, ['NotAnArray'])).toThrow(
+      'NotAnArray.models must be an array',
+    )
+
+    expect(() =>
+      schemasOf({ NoFields, MissingFields }, ['MissingFields']),
+    ).toThrow('MissingFields.models: NoFields has no fields.')
+
+    expect(() => schemasOf({ NotAModel }, ['NotAModel'])).toThrow(
+      'NotAModel.models: Plain is not a model class.',
+    )
+  })
 })
 
 it('rejects field names that map to the same SQLite column', () => {

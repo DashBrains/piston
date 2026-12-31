@@ -5,12 +5,15 @@ import { migrationsDirectory } from './directory.js'
 
 export type Migration = Awaited<ReturnType<typeof readD1Migrations>>[number]
 
-export async function readMigrations(root: string): Promise<Migration[]> {
-  const directory = path.join(root, migrationsDirectory)
+export async function readMigrations(
+  root: string,
+  directory: string = migrationsDirectory,
+): Promise<Migration[]> {
+  const folder = path.join(root, directory)
 
-  if (statSync(directory, { throwIfNoEntry: false }) === undefined) return []
+  if (statSync(folder, { throwIfNoEntry: false }) === undefined) return []
 
-  const migrations = await readD1Migrations(directory)
+  const migrations = await readD1Migrations(folder)
 
   return migrations.map(({ name, queries }) => ({
     name,

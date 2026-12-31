@@ -1,29 +1,34 @@
 ---
 title: Migrations
-description: Commands that generate SQL migrations from models and apply them to D1, with deploy-time migrations planned.
+description: Commands that generate SQL migrations from models for D1 and Durable Objects, with deploy-time migrations planned.
 features:
   Migrations generated from models: built
   Migrations written by hand: built
   Applying migrations locally and in tests: built
+  Object migrations on wake: built
   Applying migrations on deploy: designed
 ---
 
 <Callout title="Draft">
-  Generating migrations from models, writing empty migrations by hand and
-  applying pending migrations to the local D1 database and in tests are agreed
-  and built. Applying migrations on deploy and Durable Object migrations are
-  proposals. Undoing a migration is not designed yet.
+  Generating migrations from models for D1 and Durable Objects, writing empty
+  migrations by hand, applying pending migrations to the local D1 database and
+  in tests, and applying object migrations on wake are agreed and built.
+  Applying D1 migrations on deploy is a proposal. Undoing a migration is not
+  designed yet.
 </Callout>
 
-You can generate a migration from your models or write one by hand. Both kinds are SQL files in `db/migrate/`, named `<time>_<name>.sql` (for example, `20261231101500_create_posts.sql`), and Piston applies them in order.
+You can generate a migration from your models or write one by hand. D1 migrations are SQL files in `db/migrate/`, and Durable Object migrations are SQL files in `db/objects/<name>/`. Both use `<time>_<name>.sql` (for example, `20261231101500_create_posts.sql`), and Piston applies them in order.
 
 ```sh
-piston generate migration [name]           # writes SQL for what changed in the models
-piston generate migration --empty <name>   # creates a blank file for you to fill in
-piston db migrate                          # applies every pending migration locally
+piston generate migration [name]                            # writes SQL for what changed in D1 and object models
+piston generate migration <name> --empty                    # creates a blank D1 migration for you to fill in
+piston generate migration <name> --empty --object <Class>   # creates a blank migration for one object class
+piston db migrate                                           # applies every pending D1 migration locally
 ```
 
-`piston generate migration` compares your models with `db/schema.json`, writes a new SQL file to `db/migrate/` and updates `db/schema.json`. Commit both `db/migrate/` and `db/schema.json`. When you omit the name, Piston derives it from the change. Passing `--empty` writes a blank SQL file and requires a name. You can edit any generated file before you apply it. Do not edit it afterwards, because `piston db migrate` runs each file once.
+`piston generate migration` compares your D1 models with `db/schema.json` and each Durable Object's `static models` with `db/objects/<name>/schema.json`, writes any new SQL files and updates each snapshot together. If any target fails, Piston writes nothing. Commit `db/migrate/`, `db/schema.json` and `db/objects/`. When you omit the name, Piston derives it from the change. Passing `--empty` writes a blank SQL file and requires a name, and `--object` works only with `--empty`. You can edit any generated file before you apply it. Do not edit it afterwards, because each file runs once.
+
+Model generators (`piston generate model`, `piston generate resource`, `piston generate scaffold`) write D1 migrations because a new model is not in any `static models` yet. To add a model to a Durable Object, generate it with `--no-migration`, add it to `static models`, then run `piston generate migration`.
 
 When a change removes a table or field and adds another, Piston asks in the terminal whether the old one has a new name:
 
@@ -52,7 +57,7 @@ The command refuses a change that would lose something, and says what to do inst
 
 `piston db migrate` applies pending files to the local D1 database and records them in `d1_migrations`, the table that Wrangler uses. Tests apply pending migrations on their own before each test file runs.
 
-Models that belong to a Durable Object will get [their own migrations](/docs/design/durable-objects/migrations), which is planned and not built yet. `piston deploy` will apply migrations to production and [stop when one is unsafe](/docs/design/operations/deployment#unsafe-migrations), which is planned too.
+Models listed in a Durable Object's `static models` get their own migrations in `db/objects/<name>/` and apply them when the object wakes. See [Object migrations](/docs/design/durable-objects/migrations). `piston deploy` will apply D1 migrations to production and [stop when one is unsafe](/docs/design/operations/deployment#unsafe-migrations), which is planned.
 
 ## Open questions
 

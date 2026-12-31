@@ -3,6 +3,7 @@ import { EventEmitter, once } from 'node:events'
 import {
   cpSync,
   existsSync,
+  globSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -173,6 +174,7 @@ export default {
 
   expect(config.exports).toEqual({
     Counter: { type: 'durable-object', storage: 'sqlite' },
+    Store: { type: 'durable-object', storage: 'sqlite' },
     RetiredObject: { type: 'durable-object', state: 'deleted' },
     LegacyCounter: {
       type: 'durable-object',
@@ -182,8 +184,19 @@ export default {
   })
 
   expect(config.env).not.toHaveProperty('Counter')
+  expect(config.env).not.toHaveProperty('Store')
   expect(config.exports).not.toHaveProperty('ApplicationObject')
   expect(config.exports).not.toHaveProperty('BaseRoom')
+
+  const bundle = globSync('.cloudflare/output/v1/workers/default/**/*.js', {
+    cwd: root,
+  })
+    .map((file) => readFileSync(path.join(root, file), 'utf8'))
+    .join('\n')
+
+  expect(bundle).toContain('20261231000000_create_categories_and_products.sql')
+  expect(bundle).toContain('CREATE TABLE `categories`')
+  expect(bundle).toContain('CREATE TABLE `products`')
 
   server = await preview({ ...settings(), preview: { port: 0 } })
   const url = server.resolvedUrls?.local[0]
@@ -302,8 +315,8 @@ test('fails with a clear message when app/objects/ has files without @pistonjs/o
   }
 })
 
-test('removing the package leaves no import of an object that is gone', () => {
-  writeTypes(root)
+test('removing the package leaves no import of an object that is gone', async () => {
+  await writeTypes(root)
   const file = path.join(root, '.piston/objects.ts')
   expect(readFileSync(file, 'utf8')).toContain('rooms/counter.js')
 
@@ -318,7 +331,7 @@ test('removing the package leaves no import of an object that is gone', () => {
     ),
   )
 
-  writeTypes(root)
+  await writeTypes(root)
   expect(readFileSync(file, 'utf8')).not.toContain('import')
 })
 
@@ -457,12 +470,86 @@ export default {
 )
 
 test(
-  'db seed and jobs retry call the objects that piston dev serves',
+  'piston dev restarts objects when a migration in db/objects/ is added, edited or removed without pending warnings',
   { timeout: 60_000 },
   async () => {
-    // The fixture's migration has no snapshot, so the generator writes a new one.
-    rmSync(path.join(root, 'db/migrate'), { recursive: true })
+    expect((await runPiston(root, ['db', 'migrate'])).status).toBe(0)
 
+    const dev = await startDevProcess(root)
+    expect(dev.stdout()).not.toContain('Database:')
+
+    const columns = async (): Promise<unknown> =>
+      (await fetch(new URL('/stores/main/columns', dev.url))).json()
+
+    expect(await columns()).toContain('name')
+
+    const addedFile = path.join(
+      root,
+      'db/objects/store/20990101000000_add_sku.sql',
+    )
+
+    const restartsBeforeAdd = dev.stdout().split('server restarted.').length
+
+    writeFileSync(addedFile, 'ALTER TABLE `products` ADD `sku` text;\n')
+
+    await vi.waitFor(
+      () => {
+        expect(dev.stdout().split('server restarted.').length).toBeGreaterThan(
+          restartsBeforeAdd,
+        )
+
+        expect(
+          readFileSync(path.join(root, '.piston/objects.ts'), 'utf8'),
+        ).toContain('20990101000000_add_sku.sql')
+      },
+      { timeout: 20_000, interval: 150 },
+    )
+
+    expect(dev.stdout()).not.toContain('Database:')
+    expect(await columns()).toContain('sku')
+
+    const restartsBeforeEdit = dev.stdout().split('server restarted.').length
+
+    writeFileSync(addedFile, 'ALTER TABLE `products` ADD `barcode` text;\n')
+
+    await vi.waitFor(
+      () => {
+        expect(dev.stdout().split('server restarted.').length).toBeGreaterThan(
+          restartsBeforeEdit,
+        )
+
+        expect(
+          readFileSync(path.join(root, '.piston/objects.ts'), 'utf8'),
+        ).toContain('`barcode`')
+      },
+      { timeout: 20_000, interval: 150 },
+    )
+
+    const restartsBeforeRemove = dev.stdout().split('server restarted.').length
+
+    rmSync(addedFile)
+
+    await vi.waitFor(
+      () => {
+        expect(dev.stdout().split('server restarted.').length).toBeGreaterThan(
+          restartsBeforeRemove,
+        )
+
+        expect(
+          readFileSync(path.join(root, '.piston/objects.ts'), 'utf8'),
+        ).not.toContain('20990101000000_add_sku.sql')
+      },
+      { timeout: 20_000, interval: 150 },
+    )
+
+    expect(await dev.stop('SIGINT')).toBe(130)
+  },
+)
+
+test(
+  'db reset, db seed and jobs retry call the objects with the generated objects file',
+  { timeout: 60_000 },
+  async () => {
     const generated = await runPiston(root, ['generate', 'failed-jobs'])
     expect(generated.status, generated.stderr).toBe(0)
     expect((await runPiston(root, ['db', 'migrate'])).status).toBe(0)
@@ -484,8 +571,12 @@ await FailedJob.create({
 `,
     )
 
-    const seeded = await runPiston(root, ['db', 'seed'])
-    expect(seeded.status, seeded.stderr).toBe(0)
+    const resetResult = await runPiston(root, ['db', 'reset'])
+    expect(resetResult.status, resetResult.stderr).toBe(0)
+
+    expect(
+      readFileSync(path.join(root, '.piston/objects.ts'), 'utf8'),
+    ).toContain('20261231000000_create_categories_and_products.sql')
 
     const retried = await runPiston(root, ['jobs', 'retry', '--all'])
     expect(retried.status, retried.stderr).toBe(0)
@@ -507,7 +598,7 @@ await FailedJob.create({
 )
 
 test(
-  'watch mode runs the tests again with an object that was added',
+  'watch mode runs the tests again with an added object and with changed object migrations',
   { timeout: 60_000 },
   async () => {
     cpSync(
@@ -523,7 +614,9 @@ test(
 import { test } from 'vitest'
 
 test('reports the objects', async () => {
-  const names = ['Counter', 'Scoreboard'].filter((name) => name in exports)
+  const names = ['Counter', 'Store', 'Scoreboard'].filter((name) => name in exports)
+  const columns = await Store.named('watched').columns()
+  names.push(...columns.filter((name) => ['sku', 'barcode'].includes(name)))
   if ('Scoreboard' in exports) names.push(await exports.Scoreboard.getByName('a').today())
   console.log(names.join(', '))
 })
@@ -558,7 +651,38 @@ test('reports the objects', async () => {
         ],
       })
 
-      expect(await initial).toEqual(['Counter'])
+      expect(await initial).toEqual(['Counter, Store'])
+
+      const addedMigration = nextRun()
+
+      const extraSql = path.join(
+        root,
+        'db/objects/store/20990101000000_add_sku.sql',
+      )
+
+      writeFileSync(extraSql, 'ALTER TABLE `products` ADD `sku` text;\n')
+
+      expect(await addedMigration).toEqual(['Counter, Store, sku'])
+
+      expect(
+        readFileSync(path.join(root, '.piston/objects.ts'), 'utf8'),
+      ).toContain('20990101000000_add_sku.sql')
+
+      const editedMigration = nextRun()
+      writeFileSync(extraSql, 'ALTER TABLE `products` ADD `barcode` text;\n')
+      expect(await editedMigration).toEqual(['Counter, Store, barcode'])
+
+      expect(
+        readFileSync(path.join(root, '.piston/objects.ts'), 'utf8'),
+      ).toContain('`barcode`')
+
+      const removedMigration = nextRun()
+      rmSync(extraSql)
+      expect(await removedMigration).toEqual(['Counter, Store'])
+
+      expect(
+        readFileSync(path.join(root, '.piston/objects.ts'), 'utf8'),
+      ).not.toContain('20990101000000_add_sku.sql')
 
       const added = nextRun()
 
@@ -567,7 +691,7 @@ test('reports the objects', async () => {
         "export class Scoreboard extends ApplicationObject {\n  today(): string { return '2-1' }\n}\n",
       )
 
-      expect(await added).toEqual(['Counter, Scoreboard, 2-1'])
+      expect(await added).toEqual(['Counter, Store, Scoreboard, 2-1'])
     } finally {
       await vitest?.close()
     }

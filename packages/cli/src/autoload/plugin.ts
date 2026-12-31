@@ -56,7 +56,7 @@ export function autoload({
   let testNames: ReadonlyMap<string, string> = new Map()
   let problem: Error | undefined
 
-  function scan(): void {
+  async function scan(): Promise<void> {
     if (routes) requireRoutes(root)
 
     const packages = applicationPackages(root)
@@ -70,7 +70,7 @@ export function autoload({
       return
     }
 
-    writeGeneratedFiles(root, classes, packages, pistonNames)
+    await writeGeneratedFiles(root, classes, packages, pistonNames)
 
     if (tests) {
       const factories = findFactories(root, classes)
@@ -93,10 +93,10 @@ export function autoload({
     name: 'piston:autoload',
 
     // Runs before Cloudflare's plugin, which needs the entry file.
-    config(config) {
+    async config(config) {
       // Vite names files by their real path, even under a linked folder.
       root = normalizePath(realpathSync(config.root ?? process.cwd()))
-      scan()
+      await scan()
 
       // The bundle renames classes that share a name, and Piston derives
       // routes, tables and queues from class names.
@@ -104,6 +104,8 @@ export function autoload({
     },
 
     configureServer(server) {
+      let pending = Promise.resolve()
+
       const rescan = (path: string): void => {
         const file = normalizePath(path)
 
@@ -116,14 +118,16 @@ export function autoload({
 
         if (!isConfig && !isFactory && !file.startsWith(`${root}/app/`)) return
 
-        try {
-          problem = undefined
-          scan()
-        } catch (error) {
-          problem = error as Error
-        }
+        pending = pending.then(async () => {
+          try {
+            problem = undefined
+            await scan()
+          } catch (error) {
+            problem = error as Error
+          }
 
-        reload(server)
+          reload(server)
+        })
       }
 
       server.watcher.on('add', rescan)
@@ -186,12 +190,12 @@ export function autoload({
 }
 
 /** Writes the type declarations that `tsc` needs, without starting Vite. */
-export function writeTypes(root: string): void {
+export async function writeTypes(root: string): Promise<void> {
   requireRoutes(root)
 
   const packages = applicationPackages(root)
   const classes = findAppClasses(root)
-  writeGeneratedFiles(root, classes, packages, namesFor(packages))
+  await writeGeneratedFiles(root, classes, packages, namesFor(packages))
 
   if (existsSync(`${root}/test`)) {
     writeTestNames(root, findFactories(root, classes), {

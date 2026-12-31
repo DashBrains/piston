@@ -4,6 +4,8 @@ import {
   jobsPackage,
   objectsPackage,
 } from '../application-packages.js'
+import { objectTarget } from '../migrations/directory.js'
+import { type Migration, readMigrations } from '../migrations/read.js'
 import { scheduleFile } from '../schedules/read.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
 import { type AppClasses } from './app-classes.js'
@@ -28,15 +30,21 @@ export const classesFile = `${folder}/classes.js`
 export const loadedClassesFile = `${folder}/loaded-classes.js`
 
 /** Writes the files that Vite, the editor and `tsc` read. */
-export function writeGeneratedFiles(
+export async function writeGeneratedFiles(
   root: string,
   classes: AppClasses,
   packages: ReadonlySet<string>,
   pistonNames: ReadonlyMap<string, string>,
-): void {
+): Promise<void> {
+  const database = packages.has(databasePackage)
   const jobs = packages.has(jobsPackage)
   const objects = packages.has(objectsPackage)
   const objectClasses = findObjectClasses(root, classes, packages)
+
+  const objectMigrations =
+    objects && database
+      ? await readObjectMigrations(root, objectClasses)
+      : new Map<string, readonly Migration[]>()
 
   const files = {
     [workerEntry]: renderWorker({
@@ -46,10 +54,7 @@ export function writeGeneratedFiles(
     }),
     // An old file would import a class that is gone.
     ...((objects || existsSync(`${root}/${objectsFile}`)) && {
-      [objectsFile]: renderObjects(
-        objectClasses,
-        packages.has(databasePackage),
-      ),
+      [objectsFile]: renderObjects(objectClasses, database, objectMigrations),
     }),
     [classesFile]: renderClasses(classes),
     [loadedClassesFile]: renderLoadedClasses(classes),
@@ -74,6 +79,41 @@ export function writeGeneratedFiles(
   for (const [file, content] of Object.entries(files)) {
     writeIfChanged(`${root}/${file}`, content)
   }
+}
+
+/** Updates `.piston/objects.ts` when an object migration file changes. */
+export async function writeObjectsFile(
+  root: string,
+  objects: AppClasses,
+  database: boolean,
+): Promise<void> {
+  const migrations = database
+    ? await readObjectMigrations(root, objects)
+    : new Map<string, readonly Migration[]>()
+
+  mkdirSync(`${root}/${folder}`, { recursive: true })
+
+  writeIfChanged(
+    `${root}/${objectsFile}`,
+    renderObjects(objects, database, migrations),
+  )
+}
+
+async function readObjectMigrations(
+  root: string,
+  objects: AppClasses,
+): Promise<Map<string, readonly Migration[]>> {
+  const entries = await Promise.all(
+    [...objects.keys()].map(
+      async (name) =>
+        [
+          name,
+          await readMigrations(root, objectTarget(name).directory),
+        ] as const,
+    ),
+  )
+
+  return new Map(entries)
 }
 
 interface WorkerParts {
@@ -110,7 +150,11 @@ function renderJobs(scheduled: boolean): string[] {
   ]
 }
 
-function renderObjects(objects: AppClasses, database: boolean): string {
+function renderObjects(
+  objects: AppClasses,
+  database: boolean,
+  migrations: ReadonlyMap<string, readonly Migration[]>,
+): string {
   if (objects.size === 0) return `${generatedNotice}\nexport {}\n`
 
   const entries = [...objects]
@@ -121,16 +165,22 @@ function renderObjects(objects: AppClasses, database: boolean): string {
     `import * as classes from './loaded-classes.js'`,
     `import { exportDurableObject, registerObjectErrors } from '@pistonjs/objects/worker'`,
     `import * as core from '@pistonjs/core'`,
-    ...(database ? [`import * as database from '@pistonjs/database'`] : []),
+    ...(database
+      ? [
+          `import * as database from '@pistonjs/database'`,
+          `import { objectTables } from '@pistonjs/database/objects'`,
+        ]
+      : []),
     ...entries.map(
       ([name, file], index) =>
         `import { ${name} as object${index} } from '${importPath(file)}'`,
     ),
     '',
     `registerObjectErrors(core, ${database ? 'database, ' : ''}classes)`,
-    ...entries.map(
-      ([name], index) =>
-        `export const ${name} = exportDurableObject(object${index})`,
+    ...entries.map(([name], index) =>
+      database
+        ? `export const ${name} = exportDurableObject(object${index}, objectTables(object${index}, ${JSON.stringify(migrations.get(name) ?? [])}))`
+        : `export const ${name} = exportDurableObject(object${index})`,
     ),
     '',
   ].join('\n')

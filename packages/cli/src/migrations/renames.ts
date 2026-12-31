@@ -32,13 +32,14 @@ export async function applyRenames(
   previous: Snapshot,
   current: Snapshot,
   ask: AskRename,
+  file: string = schemaFile,
 ): Promise<Renamed> {
   let snapshot = previous
   const sql: string[] = []
   const oldNames = new Map<string, string>()
 
   const tables = await findRenames(previous.tables, current.tables, (names) =>
-    ask({ subject: schemaFile, kind: 'table', ...names }),
+    ask({ subject: file, kind: 'table', ...names }),
   )
 
   for (const [from, to] of tables) {

@@ -4,8 +4,9 @@ import {
   generateSQLiteDrizzleJson,
   generateSQLiteMigration,
 } from 'drizzle-kit/api'
+import { schemaFile } from './directory.js'
 
-export const schemaFile = 'db/schema.json'
+export { schemaFile }
 
 export interface Column {
   readonly name: string
@@ -49,10 +50,13 @@ export interface Snapshot {
 /** Drizzle Kit gives each snapshot a random ID. A fixed one keeps diffs small. */
 const origin = '00000000-0000-0000-0000-000000000000'
 
-export async function readSnapshot(root: string): Promise<Snapshot> {
+export async function readSnapshot(
+  root: string,
+  file: string = schemaFile,
+): Promise<Snapshot> {
   try {
     const snapshot = JSON.parse(
-      readFileSync(path.join(root, schemaFile), 'utf8'),
+      readFileSync(path.join(root, file), 'utf8'),
     ) as Snapshot
 
     // Drizzle Kit checks the format of what it compares.
@@ -61,7 +65,7 @@ export async function readSnapshot(root: string): Promise<Snapshot> {
     return snapshot
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw new Error(`${schemaFile}: ${String(cause)}`, { cause })
+      throw new Error(`${file}: ${String(cause)}`, { cause })
     }
 
     return generateSQLiteDrizzleJson({}) as Promise<Snapshot>
@@ -70,6 +74,7 @@ export async function readSnapshot(root: string): Promise<Snapshot> {
 
 export async function snapshotOf(
   tables: Readonly<Record<string, unknown>>,
+  file: string = schemaFile,
 ): Promise<Snapshot> {
   const snapshot = (await generateSQLiteDrizzleJson({ ...tables })) as Snapshot
   snapshot.id = origin
@@ -77,7 +82,7 @@ export async function snapshotOf(
   for (const table of Object.keys(tables)) {
     if (!Object.hasOwn(snapshot.tables, table)) {
       throw new Error(
-        `${table}: Drizzle Kit could not include this table in ${schemaFile}.`,
+        `${table}: Drizzle Kit could not include this table in ${file}.`,
       )
     }
   }

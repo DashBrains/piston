@@ -14,6 +14,7 @@ import {
   objectsDirectory,
 } from '../autoload/objects.js'
 import { withDatabase } from '../database/binding.js'
+import { objectsMigrationsDirectory } from '../migrations/directory.js'
 import {
   type ScheduleConfig,
   readSchedule,
@@ -74,6 +75,10 @@ export function piston(): PluginOption[] {
             event !== 'change' &&
             file.startsWith(app) &&
             file.endsWith('/failed_job.ts')) ||
+          (database &&
+            objects.size > 0 &&
+            file.startsWith(`${root}/${objectsMigrationsDirectory}/`) &&
+            file.endsWith('.sql')) ||
           (file.startsWith(`${root}/${objectsDirectory}`) &&
             objectsMayHaveChanged(root, objects)),
       )

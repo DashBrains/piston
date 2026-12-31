@@ -2,22 +2,75 @@
 title: Object migrations
 description: Change tables inside objects, and rename or delete Durable Object classes safely.
 features:
-  Migrating an object when it wakes: designed
+  Migrating an object when it wakes: built
+  Migrating every object with a command: designed
   Renaming or removing a class: built
 ---
 
 <Callout title="Status">
-  `static models` with migrations on wake is agreed and not built yet. Renaming
-  or deleting a class through `exports` in `cloudflare.config.ts` is built.
+  `static models` with migrations on wake and renaming or deleting a class
+  through `exports` in `cloudflare.config.ts` are built. `piston objects
+  migrate` is agreed and not built yet.
 </Callout>
 
 ## Tables inside an object
 
-Each store has its own database, so no single command can migrate them all at once. In the agreed design, `piston generate migration` writes the migrations for `Store` to `db/objects/store/`, and the build bundles them into the Worker. An object applies its pending migrations when it next wakes, before it handles a call.
+List the models that live inside a Durable Object in `static models`. Each instance of that class gets its own SQLite tables instead of tables in D1.
 
-Each migration commits together with its version number. If one fails, the object keeps its last good version and its calls throw `MigrationFailed` until a deploy fixes it. Cloudflare resets an object that [blocks for 30 seconds](https://developers.cloudflare.com/durable-objects/api/state/#blockconcurrencywhile), so split a long data change into several migrations.
+```ts title="app/models/product.ts"
+export class Product extends ApplicationModel.fields({
+  name: string().required(),
+}) {}
+```
 
-`piston objects migrate Store` calls every registered store through a queue. An object can [run the old code for up to five minutes](https://developers.cloudflare.com/durable-objects/best-practices/access-durable-objects-storage/) after a deploy, so the command waits until each store reports the new version. It lists the stores that fail.
+```ts title="app/objects/store.ts"
+export class Store extends ApplicationObject {
+  static models = [Product]
+
+  addProduct(input: { name: string }) {
+    return Product.create(input)
+  }
+}
+```
+
+A model listed in `static models` has no table in D1. Calling it outside a method of an object class that lists it throws an error naming the classes that hold it. Two object classes can list the same model, and each object keeps its own rows. A subclass inherits `static models` like any static field.
+
+`belongsTo()` inside an object requires its parent model in the same `static models`. A D1 model cannot belong to a model stored in objects, and an object model cannot belong to a D1 model. `piston generate migration` refuses both and names the two models.
+
+### Generating object migrations
+
+`piston generate migration` plans D1 migrations first and then each object class with `static models`. For `Store`, it writes `<time>_<name>.sql` and `schema.json` in `db/objects/store/`. Commit both files. If any target fails, Piston writes nothing.
+
+Model generators (`piston generate model`, `piston generate resource`, `piston generate scaffold`) still plan D1 migrations because a new model is not in any `static models` yet. To create a new model for an object, generate it with `--no-migration`, add it to `static models`, then run `piston generate migration`.
+
+```sh
+piston generate model Product name:string:required --no-migration
+piston generate migration
+```
+
+To write a blank migration by hand for an object, pass `--empty` and `--object`:
+
+```sh
+piston generate migration backfill_prices --empty --object Store
+```
+
+`--object` works only with `--empty`. Moving an existing model from D1 into `static models` generates a D1 migration that drops its table with its data and an object migration that creates it.
+
+If you rename an object class that has tables, rename its folder under `db/objects/` to match. If you delete the class or remove its `static models`, delete its folder under `db/objects/`. Otherwise `piston generate migration` stops so it does not write a new create migration against existing tables.
+
+### How objects apply migrations
+
+Each object has its own database, so no single command migrates them all at once. The build bundles every class's SQL into the Worker. Each object applies its pending migrations synchronously when it wakes, before any other application code runs in it. `piston dev` watches `db/objects/` and restarts the objects when a migration file is added, changed or removed, without printing a pending-migration notice.
+
+Each migration runs in one `transactionSync` together with its record under `~piston:migrations` in the object's synchronous KV storage. Because existing objects wake at different times and hold different data, every migration must be able to run on every existing object.
+
+If a migration fails, the object stays at its last good version and throws `MigrationFailed`. Every call to that object stops with `MigrationFailed` until a deploy fixes the SQL, and HTTP requests answer 500 without details. Cloudflare resets an object that [blocks for 30 seconds](https://developers.cloudflare.com/durable-objects/api/state/#blockconcurrencywhile), so split a long data change into several migrations.
+
+Calling `this.ctx.storage.deleteAll()` also removes the object's tables and its migration record. The object creates its tables again when it next wakes.
+
+### Migrating every object ahead of time
+
+`piston objects migrate Store` is planned and not built yet. In the agreed design, it calls every registered store through a queue. An object can [run the old code for up to five minutes](https://developers.cloudflare.com/durable-objects/best-practices/access-durable-objects-storage/) after a deploy, so the command waits until each store reports the new version and lists the stores that fail.
 
 ## Renaming or removing a class
 
@@ -31,7 +84,7 @@ Piston adds `{ type: 'durable-object', storage: 'sqlite' }` to `worker.exports` 
   guide before removing a class in production.
 </Callout>
 
-To rename `Store` to `Shop` while keeping its existing instances and data, rename the file and class to `app/objects/shop.ts` (`Shop`), and add a `renamed` entry for the old name in `cloudflare.config.ts`.
+To rename `Store` to `Shop` while keeping its existing instances and data, rename the file and class to `app/objects/shop.ts` (`Shop`), rename `db/objects/store/` to `db/objects/shop/` if it has tables, and add a `renamed` entry for the old name in `cloudflare.config.ts`.
 
 ```ts title="cloudflare.config.ts"
 import { defineWorker } from '@pistonjs/cli/config'
@@ -52,7 +105,7 @@ export default {
 
 While the deploy rolls out, calls to the class can fail for a few seconds. Cloudflare avoids that with [three deploys that export the class under both names](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#avoid-downtime-during-a-rename). Piston exports a class only under its own name, so it does not support that sequence yet.
 
-To delete `OldStore` and permanently erase all of its data, remove `app/objects/old_store.ts` and add a `deleted` entry in `cloudflare.config.ts`.
+To delete `OldStore` and permanently erase all of its data, remove `app/objects/old_store.ts`, delete `db/objects/old_store/` if it exists, and add a `deleted` entry in `cloudflare.config.ts`.
 
 ```ts title="cloudflare.config.ts"
 import { defineWorker } from '@pistonjs/cli/config'
