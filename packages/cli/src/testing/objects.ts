@@ -1,6 +1,7 @@
 interface ObjectType<T extends object = object> {
   readonly name: string
   readonly prototype: T
+  readonly lookup?: readonly string[] | undefined
   get(): object
   named(name: string): object
 }
@@ -47,7 +48,7 @@ export function setObjectRunner(next: ObjectRunner): void {
 
 /** Runs a test callback inside the shared Durable Object for `object`. */
 export function runInObject<C extends ObjectType, Result>(
-  object: C,
+  object: C & { readonly lookup?: undefined },
   callback: (instance: InObject<C>) => Result | PromiseLike<Result>,
 ): Promise<Result>
 /** Runs a test callback inside the named Durable Object for `object`. */
@@ -70,6 +71,12 @@ export async function runInObject<C extends ObjectType, Result>(
   }
 
   const name = typeof nameOrCallback === 'string' ? nameOrCallback : undefined
+
+  if (name === undefined && object.lookup !== undefined) {
+    throw new TypeError(
+      `runInObject() needs the ID of a registered ${object.name}.`,
+    )
+  }
 
   const callback =
     typeof nameOrCallback === 'function' ? nameOrCallback : maybeCallback

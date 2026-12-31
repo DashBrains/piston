@@ -1,11 +1,15 @@
-import { registerHooks } from 'node:module'
+import { builtinModules, registerHooks } from 'node:module'
 import {
   type UserConfig,
   type ViteDevServer,
   createServer,
   loadConfigFromFile,
 } from 'vite'
-import { corePackage, databasePackage } from './application-packages.js'
+import {
+  corePackage,
+  databasePackage,
+  objectsPackage,
+} from './application-packages.js'
 import { type StagedClass, autoload } from './autoload/index.js'
 
 export interface NodeRunOptions {
@@ -72,12 +76,12 @@ export async function runInNode<T>(
       environments: {
         ssr: {
           resolve: {
-            builtins: [/^cloudflare:/],
+            builtins: [...builtinModules, /^node:/, /^cloudflare:/],
             // Node.js would load a second copy whose classes and maps differ.
             noExternal:
               resolve?.noExternal === true
                 ? true
-                : [corePackage, databasePackage],
+                : [corePackage, databasePackage, objectsPackage],
           },
         },
       },

@@ -1,80 +1,72 @@
 ---
 title: Object registry
-description: Planned registry that finds, lists, renames and deletes objects.
+description: Create, find, list, rename and delete registered Durable Objects.
 features:
-  A record of every object: designed
-  Finding objects by a key: designed
-  Listing objects: designed
+  A record of every object: built
+  Finding objects by a key: built
+  Listing objects: built
 ---
 
-<Callout title="Agreed, not built">
-  The registry (`static lookup`, `create`, `findBy`, `find`, `all`, `rename` and
-  `destroy`) is agreed and not built yet. Piston owns the registry logic, and
-  the registry table's migration goes into the application's `db/migrate/`.
-  Addressing objects with `get()` and `named()` and tables inside an object with
-  `static models` are built.
-</Callout>
-
-This is the shape for one object per customer, such as a store with its own database. `static models` works today with `get()` and `named()`; the registry methods below are planned. `create` will give each object a generated ID, so data that you store under a name such as `Store.named('acme.example')` cannot move into the registry later.
+Declare `static lookup` to give each store its own database and find it by a key such as its domain. Piston keeps the registry in D1. It names the object with a random UUID, so changing its domain leaves its storage in place.
 
 ```ts title="app/objects/store.ts"
 export class Store extends ApplicationObject {
-  static lookup = ['domain']
+  static lookup = ['domain'] as const
   static models = [Product]
 
-  addProduct(input: Input<typeof Product>) {
+  addProduct(input: { name: string }) {
     return Product.create(input)
   }
 }
 ```
 
-```ts
-await Store.create({ domain: 'acme.example' })
+Install `@pistonjs/database`, then run `piston generate migration` and apply the D1 migration before creating stores. Piston adds `registered_objects` to the migration in `db/migrate/` when the application has a registered class. `RegisteredObject` is an autoloaded model you can query for an admin page.
 
-const store = await Store.findBy({ domain: 'acme.example' })
+```ts
+const store = await Store.create({ domain: 'acme.example' })
 await store.addProduct({ name: 'Anvil' })
 ```
 
-Inside the object, `Product` reads and writes that store's own database. A model listed in `static models` has no table in D1, and calling it outside an object class that lists it throws an error. Two object classes can list the same model, and each object keeps its own rows. A `belongsTo()` inside an object requires its parent in the same `static models`. See [Object migrations](/docs/design/durable-objects/migrations).
+Inside the object, `Product` reads and writes that store's database. Piston gives each object its own rows. The model works only inside an object that lists it in `static models`. See [Object migrations](/docs/design/durable-objects/migrations).
 
-## The registry
+## Finding and changing objects
 
-Cloudflare has no documented way to list objects by name. An object also exists for any name you ask for, so a mistyped domain would silently open an empty store. Piston owns the registry logic and keeps the entries in the application's main database, with the table's migration in `db/migrate/`. Every object made with `create` is in it. `RegisteredObject` is a normal model, so an application can query the entries for its own admin page.
+Supply exactly the fields in `static lookup` as non-empty strings. The fields together form one unique key per class. Piston compares keys exactly, including capital letters, so save a domain in lower case. Creating or renaming to a key already in use throws `RecordInvalid` with an error for each lookup field.
 
-`static lookup` adds a unique key, such as a domain. An object without one is found by its ID.
+| Call                       | What it does                                                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `Store.create({ domain })` | Reserves the key, initializes the store and marks its entry ready.                                                     |
+| `Store.findBy({ domain })` | Returns the ready store for the key or throws `RecordNotFound`.                                                        |
+| `Store.find(id)`           | Returns the ready store for the ID or throws `RecordNotFound`.                                                         |
+| `Store.get(id)`            | Addresses the ID without reading D1. Its methods throw `RecordNotFound` if the store was never created or was deleted. |
+| `Store.all()`              | Yields ready stores in their creation order, with up to 100 rows per D1 query.                                         |
+| `store.rename({ domain })` | Returns a new handle for the same ID and frees the old key.                                                            |
+| `store.destroy()`          | Marks the entry, stops the object, clears its storage and removes the entry.                                           |
 
-| Call                       | What it does                                                                                                                                 |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Store.create({ domain })` | Adds a registry entry, creates the object, then marks it ready                                                                               |
-| `Store.findBy({ domain })` | Looks up the permanent ID. Throws `RecordNotFound` if no ready store has it                                                                  |
-| `Store.find(id)`           | Looks up the object by ID. Throws `RecordNotFound` if it is not ready                                                                        |
-| `Store.get(id)`            | Addresses the object by ID, without reading the registry. Its methods throw `RecordNotFound` if the store was never created or was destroyed |
-| `Store.all()`              | Lists the ready objects in pages                                                                                                             |
-| `store.rename({ domain })` | Changes the lookup key and keeps the data                                                                                                    |
-| `store.destroy()`          | Marks the entry, deletes the storage, then removes the entry                                                                                 |
+The handle from `create`, `find`, `findBy`, `all` or `rename` carries the object's methods, `id`, `lookup`, `rename()` and `destroy()`. `get(id)` supplies the methods and `id`. A registered class cannot have its own methods with the names `lookup`, `rename` or `destroy`. In tests, pass the ID to `runInObject(Store, store.id, callback)`.
 
-An object's name decides which object you reach, so naming a store after its domain would lose the data when the domain changes. Piston names each object with a generated ID and keeps the domain in the registry.
+## Partial operations
 
-D1 and the object cannot commit together, so each registry row has a state.
+D1 and the object commit separately. Every registry row has a state.
 
-| State      | Meaning                                                           |
-| ---------- | ----------------------------------------------------------------- |
-| `pending`  | `create` started and has not finished. Its unique key is reserved |
-| `ready`    | `find`, `findBy` and `all` return the object                      |
-| `deleting` | `destroy` started. The key stays reserved until it ends           |
+| State      | Meaning                                                                 |
+| ---------- | ----------------------------------------------------------------------- |
+| `pending`  | Creation reserved the key and is setting up the object.                 |
+| `ready`    | `find`, `findBy` and `all` return the object.                           |
+| `deleting` | Deletion is clearing storage. The key stays reserved until it finishes. |
 
-A sweep clears the storage and removes the row when `create` has been pending for more than ten minutes. It also finishes any `destroy` that stopped halfway. Every change checks the ID and the current state. If `create` resumes after the sweep removed its row, it clears the object and throws an error.
+Each registered object checks its storage for a creation marker before it runs application code. Calling an unknown ID leaves its storage empty. Deletion saves a marker and stops the running instance before a second call clears its tables, keys and alarm. Calls between those steps throw `RecordNotFound`.
 
-## Objects without an entry
+At the end of `create` and `destroy`, Piston tries to clear a few entries across the registered classes that have been pending or deleting for more than ten minutes. A taken key also triggers that check for its row. If creation resumes after a sweep removed its row, it clears the object and throws. If that clearing fails too, the object's storage stays without an entry, and nothing removes it later.
 
-Some objects need no list, such as one rate limiter for each visitor. `RateLimiter.named(address)` opens an object by name without `create`, so it is not in the registry. A class that uses `create` cannot use `named`, so a mistyped name never opens an empty store.
+A store cannot destroy itself, because `destroy()` stops the code that runs in it. Call it from outside the object. Piston throws an error before it changes anything.
 
-`LiveScores.get()` with no ID returns a single shared object, which needs no entry either.
+## Objects without a lookup key
+
+Declare `static lookup = [] as const` to register objects addressed only by ID. Call `create()` with no arguments, then use `find(id)` or `get(id)` to reach one.
+
+Leave out `static lookup` to choose the object's name yourself. For example, `RateLimiter.named(address)` addresses one object per visitor, and `LiveScores.get()` addresses one shared object. These classes have no registry entry. To move existing data into the registry, export it before adding `static lookup`, then import it into newly created objects. The new IDs differ from the names you used before.
 
 ## Queries across stores
 
-Each query reaches one store. For search, reports or an admin list, have a store write a summary to D1 when it changes.
-
-## Open questions
-
-- What does `create` do in an application that has no database? One option is an error that names the missing database.
+Each query inside an object reaches one store. For search, reports or an admin list across stores, have a store write a summary to D1 when it changes.

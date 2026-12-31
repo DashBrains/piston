@@ -1,6 +1,12 @@
 import * as core from '@pistonjs/core'
+import { answerInside } from '@pistonjs/core/routing'
 import * as database from '@pistonjs/database'
 import { objectTables } from '@pistonjs/database/objects'
+import {
+  TenantStore as TenantStoreClass,
+  drawInsideRoutes,
+  tenantStoreMigrations,
+} from './inside-fixture.js'
 import {
   Empty as EmptyClass,
   Outlet as OutletClass,
@@ -17,9 +23,24 @@ import {
   fail,
 } from './library.js'
 import {
+  RegistryBroken as RegistryBrokenClass,
+  RegistryOutlet as RegistryOutletClass,
+  RegistryStore as RegistryStoreClass,
+  brokenTables,
+  registryStoreTables,
+} from './registry-store.js'
+import {
   exportDurableObject,
   registerObjectErrors,
 } from '@pistonjs/objects/worker'
+import { registerObjects } from '@pistonjs/objects/registry'
+
+registerObjects(
+  TenantStoreClass,
+  RegistryBrokenClass,
+  RegistryOutletClass,
+  RegistryStoreClass,
+)
 
 registerObjectErrors(core, database, {
   LimitReached,
@@ -29,19 +50,30 @@ registerObjectErrors(core, database, {
 
 export const Counter = exportDurableObject(CounterClass)
 export const Library = exportDurableObject(LibraryClass)
-export const Empty = exportDurableObject(
-  EmptyClass,
-  objectTables(EmptyClass, []),
-)
-export const Outlet = exportDurableObject(
-  OutletClass,
-  objectTables(OutletClass, storeMigrations),
-)
-export const Store = exportDurableObject(
-  StoreClass,
-  objectTables(StoreClass, storeMigrations),
-)
-export const WakeStore = exportDurableObject(WakeStoreClass, wakeTables)
+export const Empty = exportDurableObject(EmptyClass, {
+  tables: objectTables(EmptyClass, []),
+})
+export const Outlet = exportDurableObject(OutletClass, {
+  tables: objectTables(OutletClass, storeMigrations),
+})
+export const Store = exportDurableObject(StoreClass, {
+  answer: answerInside,
+  tables: objectTables(StoreClass, storeMigrations),
+})
+export const TenantStore = exportDurableObject(TenantStoreClass, {
+  answer: answerInside,
+  tables: objectTables(TenantStoreClass, tenantStoreMigrations),
+})
+export const WakeStore = exportDurableObject(WakeStoreClass, {
+  tables: wakeTables,
+})
+export const RegistryStore = exportDurableObject(RegistryStoreClass, {
+  tables: registryStoreTables,
+})
+export const RegistryOutlet = exportDurableObject(RegistryOutletClass)
+export const RegistryBroken = exportDurableObject(RegistryBrokenClass, {
+  tables: brokenTables,
+})
 
 const app = core.routes((r) => {
   r.get('/binding', async (c) =>
@@ -58,6 +90,8 @@ const app = core.routes((r) => {
   )
 
   r.get('/local/:kind', (c) => fail(c.req.param('kind')))
+
+  drawInsideRoutes(r)
 })
 
 export default {

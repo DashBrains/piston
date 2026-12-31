@@ -1,24 +1,20 @@
 ---
 title: Tenants
-description: Planned routes that run a whole request inside one customer's object.
+description: Routes that run a whole request inside one customer's Durable Object.
 features:
-  Requests that run inside an object: designed
+  Requests that run inside an object: built
   Methods called from outside: built
 ---
-
-<Callout title="Agreed, not built">
-  Running a request inside an object with `r.inside` is agreed and not built
-  yet. Calling an object's methods from outside is built.
-</Callout>
 
 A tenant is one customer with its own data, such as a shop. Each tenant is a [Durable Object with its own database](/docs/design/durable-objects/registry).
 
 ## Inside the object
 
-Use this by default. `r.inside` finds the tenant from the request, then runs the whole request inside its object.
+Use `r.inside` to pick the tenant from the request and run the whole request inside its object.
 
 ```ts title="config/routes.ts"
 export default routes((r) => {
+  // The request's hostname is the lookup key: Store.findBy({ domain: hostname })
   r.inside(Store, { by: 'domain' }, (r) => {
     r.resources(ProductsController)
   })
@@ -28,14 +24,82 @@ export default routes((r) => {
 ```ts title="app/controllers/products_controller.ts"
 export class ProductsController extends ApplicationController {
   index() {
-    return Product.all()
+    return Product.order('id')
   }
 }
 ```
 
-`Product.all()` reads only this store's products, because the controller runs where they are stored. An unknown domain gets a 404. A job that the request enqueues runs in the same store.
+`Product.order('id')` reads only this store's products, because the controller runs where they are stored.
+
+### Selecting the object
+
+`r.inside` takes the object class, a selector, and a callback that draws the block's routes.
+
+- `{ by: 'domain' }` reads the request hostname and calls `Store.findBy({ domain: hostname })`. The class needs `static lookup = ['domain'] as const`, with that one key. A browser sends the hostname in lower case, so store it that way.
+- A selector function receives the Hono context and returns a client from `find()`, `findBy()`, `named()` or `get()`, or a promise of one. It can read path parameters, headers, cookies or tokens. TypeScript refuses a client with other methods, and Piston checks the class of the client on each request.
+
+```ts title="config/routes.ts"
+export default routes((r) => {
+  r.scope('/admin/:storeId', (r) => {
+    r.inside(
+      Store,
+      (c) => Store.find(c.req.param('storeId')),
+      (r) => {
+        r.resources(AdminProductsController)
+      },
+    )
+  })
+})
+```
+
+Give each place its own controller, as here. When one controller has routes in two places, `pathTo` returns the path of the first.
+
+An error thrown while selecting the object is handled outside it. `RecordNotFound`, for an unknown hostname or ID, answers 404.
+
+## What runs where
+
+- Middleware declared outside `r.inside`, the cross-site post check and the `_method` override run once before the request enters the object.
+- Middleware declared inside `r.inside` (`r.use`), controllers, views, `rescue`, error pages and development stack traces run once inside the object.
+- `r.scope`, `r.resources` and `r.use` work inside the block. Nesting `r.inside` inside another `r.inside` fails at startup.
+- Passing a class that does not extend `DurableObject` fails at startup and names the class.
+- A path that the block does not define gets the outer app's 404 without waking the object.
+- For a few minutes after a deploy, an object can still run the previous code. Routes that both versions have keep working. A route that the object does not have yet answers 500.
+- Code inside a store cannot destroy that store, because `destroy()` stops the object. Call it from a route outside `r.inside`, or from a job sent with `enqueueJob({ job, args })`.
+- WebSocket upgrades through `r.inside` answer with a 501 error until channels are built.
+
+Requests enter the object over Piston's internal RPC method (`~piston:request`) with the native `Request` and `Response`, not through the object's `fetch` handler. Your own `fetch` method stays separate and visitor requests cannot imitate Piston's transport.
+
+### Request features and RPC limits
+
+Params, `permit`, forms that re-render with errors, redirects, `pathTo`, `_method` in form bodies and multipart query strings, `this.c.env`, `c.executionCtx.waitUntil`, `request.cf`, multiple `set-cookie` headers and `HEAD` work inside the object. Request uploads and streamed responses pass through without buffering.
+
+A response stream runs after the controller has answered, so its `pull` and `cancel` callbacks cannot use the object's models or send jobs to the object. Read what the stream needs before you return it.
+
+Cancelling a streamed response body propagates across RPC and triggers the stream's `cancel` handler inside the object. Aborting `request.signal` before a response starts does not cross Cloudflare RPC into the object, though the outer fetch aborts and the object stays healthy.
 
 All requests for one store share one thread. Cloudflare gives an object a [soft limit of 1,000 requests per second](https://developers.cloudflare.com/durable-objects/platform/limits/).
+
+## Jobs
+
+A job enqueued during an `r.inside` request runs in the same object, and jobs that it enqueues run there too. A job enqueued from an ordinary RPC method called from outside stays outside, as before.
+
+- The queue message carries an optional `object` field with the class name and object name.
+- `later`, `laterIn` and `laterAll` choose the object by themselves. `enqueueJob` runs a job in an object only when you pass `object`.
+- The queue consumer sends the job to the object over `~piston:job`.
+- Retries, delays, schedules, the 128 KB message size limit, error classes and the failed queue keep working.
+- `Job.now()` runs where it is called.
+- When `RecordNotFound` is thrown because the object or a record no longer exists, the queue drops the job without retrying.
+- Generated `FailedJob` models store the optional `object` field, `JobFailure` carries it, and `retry()` sends the job back to that object. See [Failed jobs](/docs/design/jobs/failed-jobs#jobs-from-durable-objects) for a `FailedJob` generated before that field existed.
+
+## Testing
+
+Pass a full URL with the tenant's hostname to `request.get()` and the other request helpers to reach `{ by: 'domain' }` routes.
+
+```ts title="test/controllers/products_controller_test.ts"
+const response = await request.get('https://acme.example/products')
+```
+
+The helper uses the URL's origin for the `Origin` header, so form posts pass the cross-site check automatically.
 
 ## Outside the object
 
@@ -50,8 +114,6 @@ Use this for a busy page that can answer from a cache, or for work that touches 
 
 ## Open questions
 
-- Which middleware runs before the request enters the object?
-- Can a route select a tenant from a path or a token as well as a domain?
 - How does a tenant use its own custom domain?
 - How does one tenant move to its own region?
 - How do plans and limits apply to a tenant?

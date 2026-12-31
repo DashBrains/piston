@@ -37,6 +37,7 @@ const paths = new WeakMap<
 
 const pistonApps = new WeakSet<Hono>()
 const internalHandlers = new WeakSet<object>()
+const handlerAliases = new WeakMap<object, string | null>()
 
 const actionTargets = new WeakMap<
   object,
@@ -51,11 +52,18 @@ export function rememberPaths(
   app: Hono,
   actions: readonly ActionRoute[],
   internal: readonly object[],
+  aliases?: ReadonlyMap<object, string | null>,
 ): void {
   pistonApps.add(app)
 
   for (const handler of internal) {
     internalHandlers.add(handler)
+  }
+
+  if (aliases !== undefined) {
+    for (const [handler, name] of aliases) {
+      handlerAliases.set(handler, name)
+    }
   }
 
   for (const route of actions) {
@@ -97,6 +105,16 @@ export function routesOf(app: Hono): readonly RouteEntry[] | undefined {
         path: route.path,
         controller: action.controller.name,
         action: String(action.action),
+      })
+
+      continue
+    }
+
+    if (handlerAliases.has(target)) {
+      entries.push({
+        method: route.method,
+        path: route.path,
+        handler: handlerAliases.get(target) ?? null,
       })
 
       continue

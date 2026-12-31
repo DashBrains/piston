@@ -549,11 +549,11 @@ test('piston types and vite build write the same .piston/objects.ts, and apps wi
   )
 
   expect(fromTypes).toContain(
-    'export const Counter = exportDurableObject(object0, objectTables(object0, []))',
+    'export const Counter = exportDurableObject(object0, { ...inside, tables: objectTables(object0, []) })',
   )
 
   expect(fromTypes).toContain(
-    'export const Store = exportDurableObject(object1, objectTables(object1, [',
+    'export const Store = exportDurableObject(object1, { ...inside, tables: objectTables(object1, [',
   )
 
   expect(fromTypes).toContain(
@@ -616,7 +616,7 @@ test('piston types and vite build write the same .piston/objects.ts, and apps wi
     expect(objectsTs).not.toContain('@pistonjs/database')
 
     expect(objectsTs).toContain(
-      'export const Ping = exportDurableObject(object0)',
+      'export const Ping = exportDurableObject(object0, inside)',
     )
   } finally {
     rmSync(noDbRoot, { recursive: true, force: true })

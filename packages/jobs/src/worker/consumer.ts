@@ -11,6 +11,7 @@ import {
   failedJobMessage,
   jobMessageSchema,
 } from '../message.js'
+import { type InvalidArguments, objectRunner } from '../object-context.js'
 import {
   type LoadedClasses,
   asError,
@@ -54,10 +55,10 @@ export async function runQueuedJob(
 ): Promise<void> {
   const message = jobMessageSchema.parse(body)
   const job = findJob(classes, message.job)
-  const args = await parseArgs(job, message.args)
+  const run = await jobRun(message, job)
 
   try {
-    await performJob(job, args)
+    await run()
   } catch (error) {
     if (!missingRecord(error)) throw error
 
@@ -88,7 +89,7 @@ async function consume(
 
   const body = decoded.data
   let job: JobClass
-  let args: unknown
+  let run: () => Promise<void>
   let retries: number
 
   try {
@@ -101,7 +102,7 @@ async function consume(
       )
     }
 
-    args = await parseArgs(job, body.args)
+    run = await jobRun(body, job)
   } catch (error) {
     await fail(message, body, asError(error), failedQueue, random)
 
@@ -109,9 +110,11 @@ async function consume(
   }
 
   try {
-    await performJob(job, args)
+    await run()
   } catch (error) {
-    if (missingRecord(error)) {
+    if (error instanceof ObjectJobInvalid) {
+      await fail(message, body, error, failedQueue, random)
+    } else if (missingRecord(error)) {
       logFailure(body.job, attempts, 'dropped', error)
       message.ack()
     } else if (attempts <= retries) {
@@ -133,6 +136,61 @@ async function consume(
   }
 
   message.ack()
+}
+
+/**
+ * Decides where a job runs before it starts, so an unknown class is no retry.
+ * An object reads the arguments itself, because their schema may use its models.
+ */
+async function jobRun(
+  { object, ...body }: JobMessage,
+  job: JobClass,
+): Promise<() => Promise<void>> {
+  if (object === undefined) {
+    const args = await parseArgs(job, body.args)
+
+    return () => performJob(job, args)
+  }
+
+  const runInObject = objectRunner(object.class)
+
+  return async () => {
+    const invalid = await runInObject(object.name, body.job, body.args)
+
+    if (invalid !== undefined) throw new ObjectJobInvalid(invalid)
+  }
+}
+
+/** The arguments failed inside the object, so another attempt would too. */
+class ObjectJobInvalid extends Error {
+  constructor({ name, message, stack }: InvalidArguments) {
+    super(message)
+    this.name = name
+
+    if (stack !== undefined) this.stack = stack
+  }
+}
+
+/** Runs a job that the queue consumer sent into this object. */
+export async function runObjectJob(
+  classes: LoadedClasses,
+  jobName: string,
+  rawArgs: unknown,
+): Promise<InvalidArguments | undefined> {
+  const job = findJob(classes, jobName)
+  let args: unknown
+
+  try {
+    args = await parseArgs(job, rawArgs)
+  } catch (error) {
+    const { name, message, stack } = asError(error)
+
+    return { name, message, stack }
+  }
+
+  await performJob(job, args)
+
+  return undefined
 }
 
 function findJob(classes: LoadedClasses, name: string): JobClass {

@@ -6,7 +6,10 @@ import { messageBytes } from '../src/message.js'
 import {
   type FailedJobMessage,
   type JobFailure,
+  connectJobObjects,
   createJobConsumer,
+  runObjectJob,
+  runQueuedJob,
 } from '../src/worker/index.js'
 
 const perform = vi.fn<(value: number) => Promise<void>>()
@@ -462,4 +465,217 @@ test('throws when a failed queue batch arrives without FailedJob loaded', async 
       FAILED_JOBS: failedQueue(),
     }),
   ).rejects.toThrow('No FailedJob class is loaded.')
+})
+
+test('checks the arguments of an object job in the object and fails it at once', async () => {
+  const classes = { ReadsObjectJob: undefined as unknown }
+
+  const dispatch = vi.fn((_name: string, job: string, args: unknown) =>
+    runObjectJob(classes, job, args),
+  )
+
+  connectJobObjects({ current: () => undefined, runnerFor: () => dispatch })
+
+  class ReadsObjectJob extends Job.args({
+    id: z.number().transform((): string => {
+      throw new Error('This model is stored in an object.')
+    }),
+  }) {
+    override perform(): void {}
+  }
+
+  classes.ReadsObjectJob = ReadsObjectJob
+
+  try {
+    const failed = failedQueue()
+
+    const item = {
+      ...message('ReadsObjectJob', { id: 7 }),
+      body: {
+        job: 'ReadsObjectJob',
+        args: { id: 7 },
+        object: { class: 'Store', name: 'acme' },
+      },
+    }
+
+    const consumer = createJobConsumer({ ReadsObjectJob }, () => 0.5)
+    await consumer(batch(item), { FAILED_JOBS: failed })
+
+    expect(dispatch).toHaveBeenCalledWith('acme', 'ReadsObjectJob', { id: 7 })
+    expect(item.retry).not.toHaveBeenCalled()
+    expect(item.ack).toHaveBeenCalledOnce()
+
+    expect(failed.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        object: { class: 'Store', name: 'acme' },
+        error: expect.objectContaining({
+          message: 'This model is stored in an object.',
+        }),
+      }),
+      { contentType: 'json' },
+    )
+  } finally {
+    connectJobObjects({
+      current: () => undefined,
+      runnerFor: () => undefined,
+    })
+  }
+})
+
+test('dispatches object jobs, preserves object in failures, drops missing objects, and rejects unknown classes', async () => {
+  const dispatch =
+    vi.fn<(name: string, job: string, args: unknown) => Promise<undefined>>()
+
+  connectJobObjects({
+    current: () => undefined,
+    runnerFor: (className) => (className === 'Store' ? dispatch : undefined),
+  })
+
+  try {
+    const record = vi.fn<(failure: JobFailure) => Promise<void>>()
+
+    class FailedJob {
+      static record = record
+    }
+
+    const consumer = createJobConsumer(
+      { RunJob, OtherClass, FailedJob },
+      () => 0.5,
+    )
+
+    const okItem = {
+      ...message('RunJob', { value: '7' }),
+      body: {
+        job: 'RunJob',
+        args: { value: '7' },
+        object: { class: 'Store', name: 'acme' },
+      },
+    }
+
+    const missingObjectItem = {
+      ...message('RunJob', { value: '8' }),
+      body: {
+        job: 'RunJob',
+        args: { value: '8' },
+        object: { class: 'Store', name: 'deleted-store' },
+      },
+    }
+
+    const retryItem = {
+      ...message('RunJob', { value: '9' }, 9),
+      body: {
+        job: 'RunJob',
+        args: { value: '9' },
+        object: { class: 'Store', name: 'acme' },
+      },
+    }
+
+    const unknownClassItem = {
+      ...message('RunJob', { value: '10' }),
+      body: {
+        job: 'RunJob',
+        args: { value: '10' },
+        object: { class: 'OtherClass', name: 'acme' },
+      },
+    }
+
+    const missingRecordError = Object.assign(new Error('Store gone'), {
+      name: 'RecordNotFound',
+    })
+
+    dispatch
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(missingRecordError)
+      .mockRejectedValueOnce(new Error('inside crash'))
+
+    const failed = failedQueue()
+
+    await consumer(
+      batch(okItem, missingObjectItem, retryItem, unknownClassItem),
+      { FAILED_JOBS: failed },
+    )
+
+    expect(dispatch).toHaveBeenCalledTimes(3)
+
+    expect(dispatch).toHaveBeenNthCalledWith(1, 'acme', 'RunJob', {
+      value: '7',
+    })
+
+    expect(okItem.ack).toHaveBeenCalledOnce()
+    expect(missingObjectItem.ack).toHaveBeenCalledOnce()
+    expect(missingObjectItem.retry).not.toHaveBeenCalled()
+
+    expect(failed.send).toHaveBeenCalledTimes(2)
+
+    expect(failed.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        job: 'RunJob',
+        args: { value: '9' },
+        object: { class: 'Store', name: 'acme' },
+        error: expect.objectContaining({ message: 'inside crash' }),
+      }),
+      { contentType: 'json' },
+    )
+
+    expect(failed.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        job: 'RunJob',
+        args: { value: '10' },
+        object: { class: 'OtherClass', name: 'acme' },
+        error: expect.objectContaining({
+          message: 'No Durable Object class named OtherClass is loaded.',
+        }),
+      }),
+      { contentType: 'json' },
+    )
+
+    // FailedJob.record receives the object field for both Piston failures and dead letters.
+    const recordedMsg = failed.send.mock.calls.find(
+      ([entry]) => entry.object?.class === 'Store',
+    )?.[0]
+
+    await consumer(
+      failedBatch(
+        failedMessage('f-1', recordedMsg),
+        failedMessage('f-2', {
+          job: 'RunJob',
+          args: { value: '1' },
+          object: { class: 'Store', name: 'beta' },
+        }),
+      ),
+      { FAILED_JOBS: failed },
+    )
+
+    expect(record).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        job: 'RunJob',
+        object: { class: 'Store', name: 'acme' },
+      }),
+    )
+
+    expect(record).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        job: 'RunJob',
+        object: { class: 'Store', name: 'beta' },
+      }),
+    )
+
+    // runQueuedJob dispatches to the object and drops RecordNotFound.
+    dispatch.mockRejectedValueOnce(missingRecordError)
+
+    await runQueuedJob(
+      { RunJob },
+      {
+        job: 'RunJob',
+        args: { value: '5' },
+        object: { class: 'Store', name: 'gone' },
+      },
+    )
+
+    expect(dispatch).toHaveBeenCalledTimes(4)
+  } finally {
+    connectJobObjects({ current: () => undefined, runnerFor: () => undefined })
+  }
 })

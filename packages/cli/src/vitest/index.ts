@@ -132,7 +132,10 @@ export function pistonTest(): PluginOption[] {
           pending = pending
             .then(async () => {
               if (isObjectMigration) {
-                await writeObjectsFile(root, objectClasses, database)
+                await writeObjectsFile(root, objectClasses, {
+                  database,
+                  jobs,
+                })
               }
 
               if (isMigration || isSchedule) {

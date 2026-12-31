@@ -1,7 +1,24 @@
 import { DurableObject as CloudflareObject } from 'cloudflare:workers'
 import { type CacheDuration, ObjectCache } from './cache.js'
+import { registryFor, requireUnregistered } from './registry/connection.js'
+import {
+  addressedObject,
+  registeredHandle,
+  registeredHandles,
+} from './registry/handles.js'
+import {
+  type AddressedObject,
+  type CreateArguments,
+  type LookupInput,
+  type LookupValues,
+  type RegisteredClass,
+  type RegisteredObjectHandle,
+  type UnregisteredClass,
+} from './registry/types.js'
 import { type ObjectStub, objectClient } from './rpc/client.js'
 import { type ObjectResult } from './rpc/result.js'
+
+const objectClassSymbol = Symbol.for('piston.object.class')
 
 export interface ObjectClass<
   T extends DurableObject<unknown> = DurableObject<unknown>,
@@ -10,6 +27,7 @@ export interface ObjectClass<
   readonly prototype: T
   readonly location?: DurableObjectLocationHint | undefined
   readonly models?: readonly ModelClass[] | undefined
+  readonly lookup?: readonly string[] | undefined
 }
 
 /** A database model's static shape. The objects package does not load it. */
@@ -21,22 +39,112 @@ interface ModelClass {
 
 /** Runs application methods next to their own Durable Object storage. */
 export class DurableObject<Env = Cloudflare.Env> extends CloudflareObject<Env> {
+  static readonly [objectClassSymbol] = true
   static readonly location?: DurableObjectLocationHint | undefined
   static readonly models?: readonly ModelClass[] | undefined
 
   readonly #cache = new ObjectCache(this.ctx.storage)
 
   static get<T extends DurableObject<unknown>>(
+    this: UnregisteredClass<T>,
+  ): ObjectStub<T>
+  static get<T extends DurableObject<unknown>>(
+    this: RegisteredClass<T>,
+    id: string,
+  ): AddressedObject<T>
+  static get<T extends DurableObject<unknown>>(
     this: ObjectClass<T>,
-  ): ObjectStub<T> {
+    id?: string,
+  ): ObjectStub<T> | AddressedObject<T> {
+    if (arguments.length > 0) {
+      registryFor(this)
+
+      return addressedObject(this, DurableObject.prototype, id ?? '')
+    }
+
+    requireUnregistered(this)
+
     return objectClient(this, DurableObject.prototype)
   }
 
   static named<T extends DurableObject<unknown>>(
-    this: ObjectClass<T>,
+    this: UnregisteredClass<T>,
     name: string,
   ): ObjectStub<T> {
+    requireUnregistered(this)
+
     return objectClient(this, DurableObject.prototype, name)
+  }
+
+  static async create<
+    T extends DurableObject<unknown>,
+    const Keys extends readonly string[],
+    const Input extends LookupValues<Keys>,
+  >(
+    this: ObjectClass<T> & { readonly lookup: Keys },
+    ...args: CreateArguments<Keys, Input>
+  ): Promise<RegisteredObjectHandle<T, Keys>> {
+    const registry = registryFor(this)
+    const entry = await registry.create(args[0])
+
+    return registeredHandle<T, Keys>(
+      this,
+      DurableObject.prototype,
+      registry,
+      entry,
+    )
+  }
+
+  static async find<
+    T extends DurableObject<unknown>,
+    const Keys extends readonly string[],
+  >(
+    this: ObjectClass<T> & { readonly lookup: Keys },
+    id: string,
+  ): Promise<RegisteredObjectHandle<T, Keys>> {
+    const registry = registryFor(this)
+    const entry = await registry.find(id)
+
+    return registeredHandle<T, Keys>(
+      this,
+      DurableObject.prototype,
+      registry,
+      entry,
+    )
+  }
+
+  static async findBy<
+    T extends DurableObject<unknown>,
+    const Keys extends readonly string[],
+    const Input extends LookupValues<Keys>,
+  >(
+    this: ObjectClass<T> & { readonly lookup: Keys },
+    lookup: number extends Keys['length']
+      ? 'Declare static lookup with as const.'
+      : Keys extends readonly []
+        ? never
+        : LookupInput<Keys, Input>,
+  ): Promise<RegisteredObjectHandle<T, Keys>> {
+    const registry = registryFor(this)
+    const entry = await registry.findBy(lookup)
+
+    return registeredHandle<T, Keys>(
+      this,
+      DurableObject.prototype,
+      registry,
+      entry,
+    )
+  }
+
+  static all<
+    T extends DurableObject<unknown>,
+    const Keys extends readonly string[],
+  >(
+    this: ObjectClass<T> & { readonly lookup: Keys },
+  ): AsyncIterable<RegisteredObjectHandle<T, Keys>> {
+    const registry = registryFor(this)
+
+    return registeredHandles<T, Keys>(this, DurableObject.prototype, registry)
   }
 
   /**

@@ -1,6 +1,8 @@
+import { routes } from '@pistonjs/core'
 import { expectTypeOf } from 'vitest'
 import { Counter } from './counter.js'
 import { Library } from './library.js'
+import { Store } from './store.js'
 import { type ObjectStub, DurableObject } from '@pistonjs/objects'
 
 class TypedRecord {
@@ -130,5 +132,77 @@ function calls(): void {
   expectTypeOf<Extract<keyof typeof fixture, 'helper' | 'secret'>>().toBeNever()
 }
 
+class SingleLookupStore extends DurableObject {
+  static readonly lookup = ['domain'] as const
+
+  catalog(): string[] {
+    return []
+  }
+}
+
+class MultiLookupStore extends DurableObject {
+  static readonly lookup = ['tenant', 'domain'] as const
+}
+
+class EmptyLookupStore extends DurableObject {
+  static readonly lookup = [] as const
+}
+
+function insideTypes(): void {
+  routes((r) => {
+    r.inside(
+      Store,
+      () => Store.get(),
+      () => {},
+    )
+
+    r.inside(
+      Store,
+      () => Store.named('a'),
+      () => {},
+    )
+
+    r.inside(
+      Store,
+      async () => Store.named('a'),
+      () => {},
+    )
+
+    r.inside(
+      Store,
+      // @ts-expect-error Counter client does not belong to Store.
+      () => Counter.named('a'),
+      () => {},
+    )
+
+    r.scope('/admin/:store', (r) => {
+      r.inside(
+        Store,
+        (c) => {
+          const name: string = c.req.param('store')
+
+          return Store.named(name)
+        },
+        () => {},
+      )
+    })
+
+    r.inside(SingleLookupStore, { by: 'domain' }, () => {})
+
+    // @ts-expect-error Wrong lookup key for SingleLookupStore.
+    r.inside(SingleLookupStore, { by: 'other' }, () => {})
+
+    // @ts-expect-error Multi-key lookup cannot use { by }.
+    r.inside(MultiLookupStore, { by: 'domain' }, () => {})
+
+    // @ts-expect-error Empty lookup cannot use { by }.
+    r.inside(EmptyLookupStore, { by: 'domain' }, () => {})
+
+    // @ts-expect-error Unregistered class cannot use { by }.
+    r.inside(Counter, { by: 'domain' }, () => {})
+  })
+}
+
 void calls
+void insideTypes
 void InvalidLocation

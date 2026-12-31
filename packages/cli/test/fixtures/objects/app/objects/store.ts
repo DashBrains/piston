@@ -24,4 +24,8 @@ export class Store extends ApplicationObject {
     const category = await Category.find(id)
     await category.destroy()
   }
+
+  async queueOutsideAudit(name: string): Promise<void> {
+    await AuditItemJob.later({ name })
+  }
 }

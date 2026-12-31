@@ -9,13 +9,30 @@ import {
 import { RouteNotFound, runRescue } from '../errors/index.js'
 import { parentId, resourceName } from '../names/index.js'
 import { formMethod } from './form-method.js'
+import {
+  type InsideObjectClass,
+  type InsideSelector,
+  createInsideForwarder,
+  createInsideSelector,
+  registerInsideApp,
+  requireDurableObjectClass,
+} from './inside.js'
 import { type ActionRoute, rememberPaths } from './path-to.js'
 import { requireUniqueParameters, resourcePath, scopePath } from './paths.js'
 
-interface RouteMethod {
+type JoinPath<Prefix extends string, Path extends string> = Path extends
+  '/' | ''
+  ? Prefix extends ''
+    ? '/'
+    : Prefix
+  : Path extends `/${infer Rest}`
+    ? `${Prefix}/${Rest}`
+    : `${Prefix}/${Path}`
+
+interface RouteMethod<Prefix extends string = ''> {
   <P extends string>(
     path: P,
-    handler: Handler<{ Bindings: Cloudflare.Env }, P>,
+    handler: Handler<{ Bindings: Cloudflare.Env }, JoinPath<Prefix, P>>,
   ): void
   <C extends Controller>(
     path: string,
@@ -28,20 +45,29 @@ export interface ResourceOptions {
   readonly path?: string | undefined
 }
 
-export interface RouteBuilder {
+export interface RouteBuilder<Prefix extends string = ''> {
   /** Answers `GET /` (or the current prefix) with an action. */
   root<C extends Controller>(
     controllerClass: ControllerClass<C>,
     action: ActionName<NoInfer<C>>,
   ): void
-  get: RouteMethod
-  post: RouteMethod
-  put: RouteMethod
-  patch: RouteMethod
-  delete: RouteMethod
+  get: RouteMethod<Prefix>
+  post: RouteMethod<Prefix>
+  put: RouteMethod<Prefix>
+  patch: RouteMethod<Prefix>
+  delete: RouteMethod<Prefix>
   use(...handlers: MiddlewareHandler[]): void
   use(path: string, ...handlers: MiddlewareHandler[]): void
-  scope(path: string, draw: (r: RouteBuilder) => void): void
+  scope<S extends string>(
+    path: S,
+    draw: (r: RouteBuilder<JoinPath<Prefix, S>>) => void,
+  ): void
+  /** Runs the routes inside the selected Durable Object instance. */
+  inside<O extends InsideObjectClass>(
+    objectClass: O,
+    selector: InsideSelector<O, Prefix>,
+    draw: (r: RouteBuilder<Prefix>) => void,
+  ): void
   resources(
     controllerClass: ControllerClass<Controller>,
     nested?: (r: RouteBuilder) => void,
@@ -54,6 +80,29 @@ export interface RouteBuilder {
 }
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete'
+
+type DrawnInsideRoute =
+  | {
+      readonly method: Method
+      readonly path: string
+      readonly controller: ControllerClass<Controller>
+      readonly action: PropertyKey
+    }
+  | {
+      readonly method: Method
+      readonly path: string
+      readonly handlerName: string | null
+    }
+
+interface InsideBlock {
+  readonly objectClass: InsideObjectClass
+  readonly app: Hono
+  readonly routes: readonly string[]
+}
+
+function insideRouteName({ method, path }: DrawnInsideRoute): string {
+  return `${method.toUpperCase()} ${path}`
+}
 
 const resourceRoutes = [
   ['index', '', 'get'],
@@ -82,12 +131,18 @@ const blockOtherSites: MiddlewareHandler = (c, next) =>
 export function routes(draw: (r: RouteBuilder) => void): Hono {
   const app = new Hono()
   const drawnActions: ActionRoute[] = []
+  const handlerAliases = new Map<object, string | null>()
+  const insideBlocks: InsideBlock[] = []
   const overrideFormMethod = formMethod(app)
 
   app.use(blockOtherSites)
   app.post('*', overrideFormMethod)
 
-  function builder(prefix: string): RouteBuilder {
+  function builder(
+    targetApp: Hono,
+    prefix: string,
+    insideRoutes?: DrawnInsideRoute[],
+  ): RouteBuilder {
     // Hono accepts paths with or without a leading slash.
     const fullPath = (path: string): string =>
       path === '/' || path === ''
@@ -103,9 +158,13 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
     ): void {
       requireUniqueParameters(path)
       const handler = runAction(controller, action, create)
-      app[method](path, handler)
+      targetApp[method](path, handler)
 
-      drawnActions.push({ path, controller, action, handler })
+      if (insideRoutes !== undefined) {
+        insideRoutes.push({ method, path, controller, action })
+      } else {
+        drawnActions.push({ path, controller, action, handler })
+      }
     }
 
     function verb(method: Method): RouteMethod {
@@ -117,7 +176,15 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
 
         if (target.length === 1) {
           const [handler] = target
-          app[method](resolved, handler)
+          targetApp[method](resolved, handler)
+
+          if (insideRoutes !== undefined) {
+            insideRoutes.push({
+              method,
+              path: resolved,
+              handlerName: handler.name || null,
+            })
+          }
 
           return
         }
@@ -136,13 +203,60 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
       delete: verb('delete'),
       use(path: string | MiddlewareHandler, ...handlers: MiddlewareHandler[]) {
         if (typeof path === 'string') {
-          app.use(fullPath(path), ...handlers)
+          targetApp.use(fullPath(path), ...handlers)
         } else {
-          app.use(prefix ? `${prefix}/*` : '*', path, ...handlers)
+          targetApp.use(prefix ? `${prefix}/*` : '*', path, ...handlers)
         }
       },
-      scope(path, draw) {
-        draw(builder(fullPath(scopePath(path))))
+      scope(path, drawScope) {
+        drawScope(
+          builder(
+            targetApp,
+            fullPath(scopePath(path)),
+            insideRoutes,
+          ) as RouteBuilder<never>,
+        )
+      },
+      inside(objectClass, selector, drawInside) {
+        if (insideRoutes !== undefined) {
+          throw new Error(
+            'r.inside() cannot be nested inside another r.inside() block.',
+          )
+        }
+
+        requireDurableObjectClass(objectClass)
+        const selectClient = createInsideSelector(objectClass, selector)
+        const innerApp = new Hono()
+        const collected: DrawnInsideRoute[] = []
+
+        drawInside(builder(innerApp, prefix, collected) as RouteBuilder<never>)
+
+        insideBlocks.push({
+          objectClass,
+          app: innerApp,
+          routes: collected.map(insideRouteName),
+        })
+
+        for (const route of collected) {
+          const outerHandler = createInsideForwarder(
+            objectClass,
+            selectClient,
+            insideRouteName(route),
+          )
+
+          app[route.method](route.path, outerHandler)
+
+          if ('controller' in route) {
+            drawnActions.push({
+              path: route.path,
+              controller: route.controller,
+              action: route.action,
+              handler: outerHandler,
+            })
+          } else {
+            handlerAliases.set(outerHandler, route.handlerName)
+          }
+        }
       },
       resources(
         controller: ControllerClass<Controller>,
@@ -184,13 +298,19 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
           }
         }
 
-        nested?.(builder(`${path}/:${parentId(name)}`))
+        nested?.(builder(targetApp, `${path}/:${parentId(name)}`, insideRoutes))
       },
     }
   }
 
-  draw(builder(''))
-  rememberPaths(app, drawnActions, [blockOtherSites, overrideFormMethod])
+  draw(builder(app, ''))
+
+  rememberPaths(
+    app,
+    drawnActions,
+    [blockOtherSites, overrideFormMethod],
+    handlerAliases,
+  )
 
   const errorController = applicationController(drawnActions)
 
@@ -201,9 +321,15 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
     return runRescue(c, error, () => new errorController(c))
   }
 
-  app.onError(rescueApplicationError)
+  // The first block with a route answers it, so register the first one last.
+  for (const block of insideBlocks.toReversed()) {
+    registerInsideApp(block.objectClass, block.routes, block.app)
+  }
 
-  app.notFound((c) => rescueApplicationError(new RouteNotFound(), c))
+  for (const target of [app, ...insideBlocks.map((block) => block.app)]) {
+    target.onError(rescueApplicationError)
+    target.notFound((c) => rescueApplicationError(new RouteNotFound(), c))
+  }
 
   return app
 }

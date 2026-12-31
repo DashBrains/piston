@@ -21,12 +21,24 @@
     "./worker": {
       "types": "./dist/worker/index.d.ts",
       "default": "./dist/worker/index.js"
+    },
+    "./registry": {
+      "types": "./dist/registry/index.d.ts",
+      "default": "./dist/registry/index.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@pistonjs/database": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@pistonjs/database": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.13.2",

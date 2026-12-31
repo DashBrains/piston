@@ -362,4 +362,4 @@ test('db seed runs jobs enqueued by db/seeds.ts and fails when a job fails', asy
   expect(failed.stdout).toBe('')
   expect(failed.stderr).toContain('app/jobs/seed_post_job.ts:9')
   expect(failed.stderr).toContain('Seed job exploded')
-}, 30_000)
+})

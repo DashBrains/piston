@@ -1,10 +1,18 @@
 import * as z from 'zod'
 import { type Json, jsonRoundTrip } from './json.js'
 
+export const jobObjectSchema = z.object({
+  class: z.string().min(1),
+  name: z.string().min(1),
+})
+
+export type JobObject = z.output<typeof jobObjectSchema>
+
 export const jobMessageSchema = z.object({
   job: z.string(),
   // Keep the input exactly as it reached the queue, including its JSON keys.
   args: z.custom<Json>((value) => jsonRoundTrip(value) !== undefined),
+  object: jobObjectSchema.optional(),
 })
 
 export type JobMessage = z.output<typeof jobMessageSchema>
@@ -27,6 +35,7 @@ export interface JobFailure {
   readonly messageId: string
   readonly job: string
   readonly args: Json
+  readonly object?: JobObject | undefined
   readonly error: {
     readonly name: string
     readonly message: string
@@ -91,6 +100,8 @@ export function failedJobMessage(
     ...message,
     job: message.job.slice(0, 200),
     args: null,
+    // A shortened name would name another object.
+    object: undefined,
     error: {
       name: 'Error',
       message:

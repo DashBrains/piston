@@ -256,6 +256,64 @@ export default {
   expect(JSON.parse(unexpectedBody)).toEqual({
     error: { code: 'internal_error', message: 'Internal server error.' },
   })
+
+  // r.inside resource + chained object jobs + production 500 hiding details.
+  const createdProduct = await fetch(new URL('/stores/prod/products', url), {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      origin: new URL(url).origin,
+    },
+    body: JSON.stringify({ name: 'Lantern', price: 15, category: 'Gear' }),
+  })
+
+  expect(createdProduct.status).toBe(201)
+  const lantern = (await createdProduct.json()) as { id: number }
+
+  const restockQueued = await fetch(
+    new URL(`/stores/prod/products/${lantern.id}/restock`, url),
+    {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        origin: new URL(url).origin,
+      },
+      body: JSON.stringify({ add: 5, tag: 'prod' }),
+    },
+  )
+
+  expect(restockQueued.status).toBe(202)
+
+  await vi.waitFor(
+    async () => {
+      const response = await fetch(
+        new URL(`/stores/prod/products/${lantern.id}`, url),
+        { headers: { accept: 'application/json' } },
+      )
+
+      expect(response.status).toBe(200)
+
+      expect(await response.json()).toMatchObject({
+        name: 'Lantern [prod]',
+        price: 20,
+      })
+    },
+    { timeout: 15_000, interval: 150 },
+  )
+
+  const insideBoom = await fetch(new URL('/stores/prod/boom', url), {
+    headers: { accept: 'application/json' },
+  })
+
+  expect(insideBoom.status).toBe(500)
+  const boomBody = await insideBoom.text()
+  expect(boomBody).not.toContain('Inside store explosion')
+
+  expect(JSON.parse(boomBody)).toEqual({
+    error: { code: 'internal_error', message: 'Internal server error.' },
+  })
 })
 
 test.each([
@@ -349,6 +407,41 @@ test(
       ).json(),
     ).toEqual({ count: 1, memory: 1 })
 
+    // r.inside works in piston dev, and the dev error page shows inside stacks.
+    const devOrigin = new URL(dev.url).origin
+
+    const createdDev = await fetch(new URL('/stores/dev/products', dev.url), {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        origin: devOrigin,
+      },
+      body: JSON.stringify({ name: 'Compass', price: 30 }),
+    })
+
+    expect(createdDev.status).toBe(201)
+
+    const listedDev = await fetch(new URL('/stores/dev/products', dev.url), {
+      headers: { accept: 'application/json' },
+    })
+
+    expect(listedDev.status).toBe(200)
+
+    expect(await listedDev.json()).toMatchObject([
+      { name: 'Compass', price: 30 },
+    ])
+
+    const devBoom = await fetch(new URL('/stores/dev/boom', dev.url), {
+      headers: { accept: 'text/html' },
+    })
+
+    expect(devBoom.status).toBe(500)
+    const devBoomHtml = await devBoom.text()
+    expect(devBoomHtml).toContain('Inside store explosion')
+    expect(devBoomHtml).toContain('Stack trace')
+    expect(devBoomHtml).toContain('products_controller')
+
     const scoreboardFile = path.join(root, 'app/objects/scoreboard.ts')
 
     writeFileSync(
@@ -367,8 +460,8 @@ test(
     writeFileSync(
       routesFile,
       originalRoutes.replace(
-        '})',
-        "  r.get('/scores', async (c) => c.json({ score: await Scoreboard.get().today() }))\n})",
+        /\n\}\)\s*$/,
+        "\n  r.get('/scores', async (c) => c.json({ score: await Scoreboard.get().today() }))\n})\n",
       ),
     )
 
@@ -573,6 +666,13 @@ test(
       `await Counter.named('seeded').add(4)
 await BumpCounterJob.later({ name: 'seeded', amount: 2 })
 
+const seededCategory = await Store.named('seeded').addCategory('Tools')
+const seededProduct = await Store.named('seeded').addProduct({
+  name: 'Saw',
+  price: 10,
+  categoryId: seededCategory.id,
+})
+
 await FailedJob.create({
   messageId: 'message-1',
   job: 'BumpCounterJob',
@@ -580,6 +680,16 @@ await FailedJob.create({
   errorName: 'Error',
   errorMessage: 'temporary error',
   attempts: 1,
+  failedAt: new Date(),
+})
+
+await FailedJob.record({
+  messageId: 'message-2',
+  job: 'RestockProductJob',
+  args: { productId: seededProduct.id, add: 15, tag: 'retried' },
+  object: { class: 'Store', name: 'seeded' },
+  error: { name: 'Error', message: 'store busy', stack: null },
+  attempts: 6,
   failedAt: new Date(),
 })
 `,
@@ -592,9 +702,21 @@ await FailedJob.create({
       readFileSync(path.join(root, '.piston/objects.ts'), 'utf8'),
     ).toContain('20261231000000_create_categories_and_products.sql')
 
+    const failedList = await runPiston(root, ['jobs', 'failed', '--json'])
+    expect(failedList.status, failedList.stderr).toBe(0)
+
+    expect(JSON.parse(failedList.stdout)).toMatchObject([
+      { job: 'BumpCounterJob', object: null },
+      {
+        job: 'RestockProductJob',
+        object: { class: 'Store', name: 'seeded' },
+      },
+    ])
+
     const retried = await runPiston(root, ['jobs', 'retry', '--all'])
     expect(retried.status, retried.stderr).toBe(0)
     expect(retried.stdout).toContain('(BumpCounterJob).')
+    expect(retried.stdout).toContain('(RestockProductJob).')
 
     server = await createServer({
       ...settings(),
@@ -608,6 +730,15 @@ await FailedJob.create({
     )
 
     expect(await response.json()).toEqual({ count: 16, memory: 0 })
+
+    const seededProducts = await fetch(
+      new URL('/stores/seeded/products', server.resolvedUrls?.local[0]),
+      { headers: { accept: 'application/json' } },
+    )
+
+    expect(await seededProducts.json()).toMatchObject([
+      { name: 'Saw [retried]', price: 25 },
+    ])
   },
 )
 

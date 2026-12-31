@@ -41,6 +41,21 @@ export function loadSchemas(
       ) => LoadedSchemas
     }
 
-    return schema.schemasOf(classes, objectNames)
+    const registered = objectNames.some((name) => {
+      const object = classes[name]
+
+      return (
+        typeof object === 'function' &&
+        Reflect.get(object, 'lookup') !== undefined
+      )
+    })
+
+    if (!registered) return schema.schemasOf(classes, objectNames)
+
+    const { RegisteredObject } = (await server.ssrLoadModule(
+      '@pistonjs/objects/registry',
+    )) as { RegisteredObject: unknown }
+
+    return schema.schemasOf({ ...classes, RegisteredObject }, objectNames)
   })
 }

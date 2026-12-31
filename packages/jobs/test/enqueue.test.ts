@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest'
 import * as z from 'zod'
 import { Job, enqueueJob } from '../src/index.js'
 import { messageBytes, type JobMessage } from '../src/message.js'
+import { connectJobObjects } from '../src/object-context.js'
 
 class CleanJob extends Job {
   override perform(): void {}
@@ -221,4 +222,94 @@ test('reports missing JOBS binding without mentioning seeds', async () => {
   await expect(CleanJob.later()).rejects.toThrow(
     'There is no queue binding named JOBS here. In a Worker, add piston() to vite.config.ts or pistonTest() to vitest.config.ts.',
   )
+})
+
+test('carries the current or explicit object in queued messages and validates it', async () => {
+  const send = vi.fn()
+  const sendBatch = vi.fn()
+
+  connectJobObjects({
+    current: () => ({ class: 'Store', name: 'acme' }),
+    runnerFor: () => undefined,
+  })
+
+  try {
+    await withEnv({ JOBS: { send, sendBatch } }, async () => {
+      await ParseJob.later({ value: '1' })
+      await ParseJob.laterIn('1 minute', { value: '2' })
+      await ParseJob.laterAll([{ value: '3' }])
+      await enqueueJob({ job: 'CustomJob', args: { ok: true } })
+      await enqueueJob({ job: 'OutsideJob', args: {}, object: null })
+
+      await enqueueJob({
+        job: 'ExplicitJob',
+        args: { id: 9 },
+        object: { class: 'Outlet', name: ' ' },
+      })
+
+      await expect(
+        enqueueJob({
+          job: 'BadJob',
+          args: {},
+          object: { class: '', name: 'acme' },
+        }),
+      ).rejects.toThrow('non-empty class name and object name')
+
+      await expect(
+        SaveJob.later({ value: 'x'.repeat(127_800) }),
+      ).rejects.toThrow('Cloudflare Queues 128 KB message limit')
+    })
+  } finally {
+    connectJobObjects({ current: () => undefined, runnerFor: () => undefined })
+  }
+
+  expect(send.mock.calls).toEqual([
+    [
+      {
+        job: 'ParseJob',
+        args: { value: '1' },
+        object: { class: 'Store', name: 'acme' },
+      },
+      { contentType: 'json' },
+    ],
+    [
+      {
+        job: 'ParseJob',
+        args: { value: '2' },
+        object: { class: 'Store', name: 'acme' },
+      },
+      { contentType: 'json', delaySeconds: 60 },
+    ],
+    [
+      {
+        job: 'CustomJob',
+        args: { ok: true },
+      },
+      { contentType: 'json' },
+    ],
+    [{ job: 'OutsideJob', args: {} }, { contentType: 'json' }],
+    [
+      {
+        job: 'ExplicitJob',
+        args: { id: 9 },
+        object: { class: 'Outlet', name: ' ' },
+      },
+      { contentType: 'json' },
+    ],
+  ])
+
+  expect(sendBatch.mock.calls).toEqual([
+    [
+      [
+        {
+          body: {
+            job: 'ParseJob',
+            args: { value: '3' },
+            object: { class: 'Store', name: 'acme' },
+          },
+          contentType: 'json',
+        },
+      ],
+    ],
+  ])
 })

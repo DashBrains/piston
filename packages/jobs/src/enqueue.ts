@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers'
 import { jsonRoundTrip } from './json.js'
 import {
   type JobMessage,
+  type JobObject,
   checkedMessageBytes,
   maxBatchBytes,
   maxBatchCount,
@@ -11,6 +12,8 @@ import {
 export interface EnqueueJobInput {
   readonly job: string
   readonly args: unknown
+  /** Runs the job in this object. Without it, the job runs outside. */
+  readonly object?: JobObject | null | undefined
 }
 
 const secondsPerUnit = { second: 1, minute: 60, hour: 3600 }
@@ -55,6 +58,7 @@ export function jobsQueue(): Queue<JobMessage> {
 export async function enqueueJob({
   job,
   args,
+  object,
 }: EnqueueJobInput): Promise<void> {
   if (job.trim() === '') {
     throw new TypeError('A job name cannot be empty.')
@@ -66,9 +70,29 @@ export async function enqueueJob({
     throw new TypeError(`${job} arguments must round-trip through JSON.`)
   }
 
-  const body: JobMessage = { job, args: JSON.parse(encoded) }
+  const target = resolveJobObject(object)
+
+  const body: JobMessage =
+    target === undefined
+      ? { job, args: JSON.parse(encoded) }
+      : { job, args: JSON.parse(encoded), object: target }
+
   checkedMessageBytes(body)
   await jobsQueue().send(body, { contentType: 'json' })
+}
+
+function resolveJobObject(
+  object: JobObject | null | undefined,
+): JobObject | undefined {
+  if (object === null || object === undefined) return undefined
+
+  if (object.class === '' || object.name === '') {
+    throw new TypeError(
+      'A job object must include a non-empty class name and object name.',
+    )
+  }
+
+  return { class: object.class, name: object.name }
 }
 
 interface EnqueuedMessage {

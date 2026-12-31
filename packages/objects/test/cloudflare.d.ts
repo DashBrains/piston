@@ -4,12 +4,22 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database
+      APP_NAME: string
     }
 
     interface GlobalProps {
       mainModule: typeof Worker
       durableNamespaces:
-        'Counter' | 'Empty' | 'Library' | 'Outlet' | 'Store' | 'WakeStore'
+        | 'Counter'
+        | 'Empty'
+        | 'Library'
+        | 'Outlet'
+        | 'Store'
+        | 'WakeStore'
+        | 'RegistryStore'
+        | 'RegistryOutlet'
+        | 'RegistryBroken'
+        | 'TenantStore'
     }
   }
 }

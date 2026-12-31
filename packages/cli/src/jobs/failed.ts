@@ -75,7 +75,7 @@ function toRecord(row: Row): FailedJobRecord {
 }
 
 function readValue(column: string, value: unknown): unknown {
-  if (column === 'args' && typeof value === 'string') {
+  if ((column === 'args' || column === 'object') && typeof value === 'string') {
     return parseStoredArgs(value)
   }
 
