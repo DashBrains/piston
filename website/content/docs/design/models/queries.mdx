@@ -60,7 +60,7 @@ Check request data with Zod before you pass it to `where()`, because `where()` i
 
 ## Reusable query methods
 
-Put reusable filters as static methods on the model or on `ApplicationModel`.
+Put reusable filters as static methods on the model.
 
 ```ts title="app/models/post.ts"
 export class Post extends ApplicationModel.fields({
@@ -75,6 +75,22 @@ export class Post extends ApplicationModel.fields({
 
 const latest = await Post.published().order('publishedAt', 'desc').limit(5)
 ```
+
+A method on `ApplicationModel` works in every model. It must declare `this`, so that its records keep the type of the model that calls it:
+
+```ts title="app/models/application_model.ts"
+import { type Query } from '@pistonjs/database'
+
+export abstract class ApplicationModel extends Model {
+  static newest<M extends Model>(
+    this: (abstract new (values: never) => M) & Pick<typeof Model, 'order'>,
+  ): Query<M> {
+    return this.order('id', 'desc')
+  }
+}
+```
+
+`await Post.newest()` then returns `Post` records. After such a method, `where()` and `order()` also accept the names of methods and associations, and fail when the query is built.
 
 A method that callers chain from must not be `async`. Because `Query` implements `PromiseLike`, returning a query from an `async` function runs it immediately and returns `Promise<Post[]>` instead of `Query`, so callers cannot chain `.order()`, `.limit()` or `.include()`.
 

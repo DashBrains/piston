@@ -18,7 +18,6 @@ type Values = Readonly<Record<string, unknown>>
 export async function validate(
   model: Validated,
   values: Values,
-  { isNew }: { readonly isNew: boolean },
 ): Promise<Values> {
   const columns = getTableColumns(model.table)
   const valid: Record<string, unknown> = {}
@@ -26,9 +25,6 @@ export async function validate(
 
   for (const [field, definition] of Object.entries(model.definedFields ?? {})) {
     const value = values[field]
-
-    // An update leaves out a field that is undefined.
-    if (value === undefined && !isNew) continue
 
     if (value === undefined || value === null) {
       if (columns[field]?.notNull) errors[field] = ['Required']

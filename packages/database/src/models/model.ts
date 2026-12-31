@@ -202,14 +202,14 @@ export abstract class Model extends Queryable {
     const model = this.constructor as AnyModel
     const values = structuredClone(this.#values())
     const saved = this.#state.kind === 'saved' ? this.#state.row : undefined
-    const isNew = saved === undefined
 
     // A check can change a date in place, and that is not an edit.
-    const valid = await validate(model, structuredClone(values), { isNew })
+    const valid = await validate(model, structuredClone(values))
 
-    const row = isNew
-      ? await insertRow(model, valid)
-      : await updateRow(model, saved, editsToSave(saved, values, valid))
+    const row =
+      saved === undefined
+        ? await insertRow(model, valid)
+        : await updateRow(model, saved, editsToSave(saved, values, valid))
 
     this.#loadSaved(row, values)
   }

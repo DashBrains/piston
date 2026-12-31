@@ -11,8 +11,10 @@ type AnyBuilder = SQLiteColumnBuilder<any, any> & SQLiteColumnBuilderBase
 type Build = (column: string) => AnyBuilder
 
 interface Rules {
-  /** Checks the kind of value, and its limits. */
+  /** Checks the kind of value. */
   readonly type: ZodType
+  /** The same type with what `min()` and `max()` add. */
+  readonly limited?: ZodType
   /** The Zod types that `check()` adds. */
   readonly checks?: readonly ZodType[]
   /** What `default()` sets. */
@@ -55,16 +57,12 @@ export class Field<B extends SQLiteColumnBuilderBase> {
 
   /** Sets the lowest number, or the lowest number of characters in a text. */
   min(limit: Limit<B>): Field<B> {
-    const type = this.#rules.type as ZodNumber | ZodString
-
-    return new Field(this.#build, { ...this.#rules, type: type.min(limit) })
+    return this.#withLimit((type) => type.min(limit))
   }
 
   /** Sets the highest number, or the highest number of characters in a text. */
   max(limit: Limit<B>): Field<B> {
-    const type = this.#rules.type as ZodNumber | ZodString
-
-    return new Field(this.#build, { ...this.#rules, type: type.max(limit) })
+    return this.#withLimit((type) => type.max(limit))
   }
 
   /**
@@ -73,7 +71,8 @@ export class Field<B extends SQLiteColumnBuilderBase> {
    * and `z.email().toLowerCase()` saves the address in lower case.
    *
    * The Zod type must accept its own output, because every save checks the
-   * whole record. Only a field that changed gets the output.
+   * whole record. Only a field that changed gets the output, and `min()` and
+   * `max()` apply to it.
    */
   check<T extends Data<B>>(type: ZodType<T>): Field<$Type<B, T>> {
     const { checks = [] } = this.#rules
@@ -122,12 +121,23 @@ export class Field<B extends SQLiteColumnBuilderBase> {
 
   /** The Zod type of a value that is not null. */
   toZod(): ZodType {
-    const { type, checks = [] } = this.#rules
+    const { type, limited = type, checks = [] } = this.#rules
 
-    if (checks.length === 0) return type
+    if (checks.length === 0) return limited
 
-    // A check can return a value that the column or a limit does not allow.
-    return [...checks, type].reduce((piped, next) => piped.pipe(next), type)
+    // The limits hold for what is saved, such as a text without its spaces.
+    return [...checks, limited].reduce((piped, next) => piped.pipe(next), type)
+  }
+
+  #withLimit(
+    add: (type: ZodNumber | ZodString) => ZodNumber | ZodString,
+  ): Field<B> {
+    const { type, limited = type } = this.#rules
+
+    return new Field(this.#build, {
+      ...this.#rules,
+      limited: add(limited as ZodNumber | ZodString),
+    })
   }
 
   #withColumn<C extends SQLiteColumnBuilderBase>(

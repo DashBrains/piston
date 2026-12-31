@@ -100,6 +100,26 @@ test('rejects what a check returns when the field cannot hold it', async () => {
   expect((await Half.create({ views: 4, title: 'abc' })).views).toBe(2)
 })
 
+test('applies a limit to what a check returns', async () => {
+  class Tag extends Model.fields({
+    name: string().max(5).check(z.string().trim()),
+  }) {}
+
+  await createTables({ Tag })
+  expect((await Tag.create({ name: '  abc  ' })).name).toBe('abc')
+
+  await expect(Tag.create({ name: 'abcdef' })).rejects.toThrow('name: Too big')
+})
+
+test('rejects a required field that is undefined on a saved record', async () => {
+  class Item extends Model.fields({ name: string().required() }) {}
+  await createTables({ Item })
+  const item = await Item.create({ name: 'a' })
+
+  Reflect.set(item, 'name', undefined)
+  await expect(item.save()).rejects.toThrow('name: Required')
+})
+
 test('a record is destroyed only after the save that waits in a check', async () => {
   const account = await Account.create({ name: 'Ada' })
   const { reached, opened } = (gate = newGate())
