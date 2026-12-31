@@ -267,3 +267,45 @@ test('shortens wrong types, enums, literals, formats, unions and unknown errors'
     check: ['Is not valid'],
   })
 })
+
+test('names the exact limit of a file', async () => {
+  const file = new File(['x'.repeat(1000)], 'note.txt')
+
+  for (const [limit, text] of [
+    [1001, '1001 bytes'],
+    [1500, '1.5 KB'],
+    [5_000_000, '5 MB'],
+    [5 * 1024 * 1024, '5 MB'],
+  ] as const) {
+    const body = new FormData()
+    body.set('file', file)
+
+    const schema = z.object({ file: z.file().min(limit) })
+
+    expect(
+      await errorsOf(
+        readParams((params) => params.parse(schema), '/', {
+          method: 'POST',
+          body,
+        }),
+      ),
+    ).toEqual({ file: [`Must be at least ${text}`] })
+  }
+})
+
+test('asks for a choice when a select sends an empty text', async () => {
+  const schema = z.object({ status: z.enum(['draft', 'published']) })
+
+  expect(await parseJson(schema, { status: '' })).toEqual({
+    status: ['Required'],
+  })
+})
+
+test('keeps the message of a key', async () => {
+  const key = z.string().regex(/^[a-z]+$/, 'Use lowercase letters')
+  const schema = z.object({ settings: z.record(key, z.string()) })
+
+  expect(await parseJson(schema, { settings: { BAD: 'x' } })).toEqual({
+    'settings.BAD': ['Use lowercase letters'],
+  })
+})

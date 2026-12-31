@@ -38,11 +38,7 @@ const countedUnits: ReadonlyMap<string, readonly [string, string]> = new Map([
   ['map', ['entry', 'entries']],
 ])
 
-const byteUnits = [
-  [1_000_000_000, 'GB'],
-  [1_000_000, 'MB'],
-  [1_000, 'KB'],
-] as const
+const byteUnits = ['KB', 'MB', 'GB'] as const
 
 /**
  * Turns a Zod issue into a short message for a visitor. Kept identical to the
@@ -82,11 +78,13 @@ export function validationMessage(issue: core.$ZodRawIssue): string {
       )
     }
     case 'invalid_value': {
-      if (issue.input === undefined || issue.input === null) return required
+      const { input, values } = issue
 
-      if (issue.values.length === 0) return fallback
+      // A select sends an empty text for a choice such as "Choose a status".
+      if (input === undefined || input === null || input === '') return required
+      if (values.length === 0) return fallback
 
-      return `Must be one of: ${issue.values.map(String).join(', ')}`
+      return `Must be one of: ${values.map(String).join(', ')}`
     }
     case 'invalid_format':
       return formatMessages.get(issue.format) ?? 'Has the wrong format'
@@ -110,6 +108,10 @@ export function validationMessage(issue: core.$ZodRawIssue): string {
 
       return fallback
     }
+    case 'invalid_key':
+    case 'invalid_element':
+      // What is wrong with the key or the value has a message already.
+      return issue.issues[0]?.message ?? fallback
     default:
       return fallback
   }
@@ -146,6 +148,9 @@ function limitMessage(
 
 function formatDate(timestamp: number): string {
   const date = new Date(timestamp)
+
+  if (Number.isNaN(date.getTime())) return String(date)
+
   const iso = date.toISOString()
 
   if (iso.endsWith('T00:00:00.000Z')) return iso.slice(0, 10)
@@ -160,12 +165,14 @@ function formatDate(timestamp: number): string {
   return `${day} ${clock} UTC`
 }
 
+/** Never rounds, because the text would then name another limit. */
 function formatBytes(bytes: number): string {
-  for (const [size, unit] of byteUnits) {
-    if (bytes >= size) {
-      const value = Number((bytes / size).toFixed(1))
+  // Applications write both 5_000_000 and 5 * 1024 * 1024 for 5 MB.
+  for (const base of [1000, 1024]) {
+    for (const [index, unit] of [...byteUnits.entries()].reverse()) {
+      const count = bytes / base ** (index + 1)
 
-      return `${value} ${unit}`
+      if (count >= 1 && Number.isInteger(count * 10)) return `${count} ${unit}`
     }
   }
 
