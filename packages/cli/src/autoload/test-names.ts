@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { type AppClasses } from './app-classes.js'
 import { globalNames, writeIfChanged } from './generated-files.js'
 
-const helperNames = ['factory']
+const helperNames = ['assertInvalid', 'assertRedirect', 'factory', 'request']
 const testingEntry = '@pistonjs/cli/testing'
 
 export function namesForTests(

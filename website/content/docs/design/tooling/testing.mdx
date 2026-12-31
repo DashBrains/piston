@@ -7,16 +7,16 @@ features:
   Factories: built
   Clean storage for each test: built
   Recorded jobs: designed
-  Response checks: designed
+  Response checks: built
   Fake services and HTTP answers: designed
 ---
 
 <Callout title="Draft">
   Tests in the Workers runtime with a local `DB` binding and automatic D1
-  migrations before each test attempt are built, along with factories and
-  `piston test`. Recorded jobs are agreed and planned. R2 and Durable Object
-  helpers, generators writing tests, response checks, fake services and the
-  other helpers on this page are planned proposals.
+  migrations before each test attempt are built, along with factories, request
+  helpers, response checks and `piston test`. Recorded jobs are agreed and
+  planned. R2 and Durable Object helpers, generators writing tests, fake
+  services and the other helpers on this page are planned proposals.
 </Callout>
 
 Add `pistonTest()` from `@pistonjs/cli/vitest` to the plugins in `vitest.config.ts`. Run `piston test` to run the suite once inside the Workers runtime. Add a file name, `-t`, or `--watch` to select tests or rerun them after edits. For `--coverage`, install the version of `@vitest/coverage-istanbul` that matches your Vitest version.
@@ -28,15 +28,44 @@ test('publishing a post notifies followers', async () => {
   const user = await UserFactory.create()
   const post = await PostFactory.create({ authorId: user.id })
 
-  const response = await actingAs(user).post(`/posts/${post.id}/publish`)
+  const response = await request.post(`/posts/${post.id}/publish`)
 
-  response.assertOk()
+  expect(response.ok).toBe(true)
   assertEnqueued(NotifyFollowersJob, { postId: post.id })
   expect((await post.reload()).status).toBe('published')
 })
 ```
 
-The factories and `post.reload()` in this example are built. `actingAs`, `response.assertOk()` and `assertEnqueued` are planned test helpers.
+`assertEnqueued` in this example is planned with jobs, and everything else is built. A helper that signs a user in comes with the sign-in feature.
+
+## Requests and response checks
+
+`request` calls the application's Worker and returns a standard `Response`. A path uses `https://app.test`. A full URL selects another host in the same test Worker. By default, the request accepts HTML, sends the request URL's origin and leaves redirects for the test to inspect.
+
+`request.get(path, fields)` adds query parameters. The `post`, `put`, `patch` and `delete` methods send form fields with the named HTTP method. Use text, numbers, booleans, dates or lists of those values. A list sends the name once per value. Dates use ISO 8601 text and `undefined` values are omitted. A form with a `File` uses multipart encoding. Pass `{ headers }` as the third argument to set or override request headers.
+
+```ts title="test/controllers/posts_controller_test.ts"
+test('an invalid title shows its error on the form', async () => {
+  const response = await request.post('/posts', { title: 'a'.repeat(121) })
+
+  await assertInvalid(response, 'title', 'Must have at most 120 characters')
+})
+
+test('a valid post redirects to its page', async () => {
+  const response = await request.post('/posts', { title: 'Hello' })
+  const post = await Post.where({ title: 'Hello' }).first()
+
+  if (!post) throw new Error('The request did not create a post.')
+
+  assertRedirect(response, pathTo(PostsController, 'show', post.id), 303)
+})
+```
+
+To send JSON and ask for a JSON response, use `request.json.post(path, data)`. It takes the JSON payload in the same position as form fields. `request.json.get(path, fields)` still sends query parameters.
+
+`assertRedirect(response, path, status?)` compares addresses after resolving them against the request URL. Omit the status to allow any redirect status, or pass a status such as 302 or 303 to require it.
+
+`await assertInvalid(response, field, message?)` checks for status 422 and an error on the named field. It reads the field's JSON messages or the HTML text linked from an invalid control through `aria-describedby`. Pass a message to require it in the response. The check leaves the original body available for further assertions.
 
 ## Test data
 
@@ -57,7 +86,7 @@ export const CommentFactory = factory(Comment, async ({ index, values }) => ({
 
 `PostFactory.create({ title: 'Mine' })` returns a `Post`. `PostFactory.createMany(3)` creates three posts. Each factory starts its index at 1. A supplied value overrides the default, including `null` for a nullable field. An `undefined` value leaves the default in place. The comment factory reads `values.postId` to use an existing post when one is supplied.
 
-Files under `test/` can use `factory` and the named exports from `test/factories/` without imports. You can also import `factory` from `@pistonjs/cli/testing`. For TypeScript, keep `test/` outside the application's `tsconfig.json` and give it a `test/tsconfig.json` that extends the application config. Include `./**/*`, `../.piston/**/*` and `.piston/names.ts` from that folder. Running the tests generates the declarations.
+Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. You can also import the four helpers from `@pistonjs/cli/testing`. For TypeScript, keep `test/` outside the application's `tsconfig.json` and give it a `test/tsconfig.json` that extends the application config. Include `./**/*`, `../.piston/**/*` and `.piston/names.ts` from that folder. Running the tests generates the declarations.
 
 ## A clean start
 
