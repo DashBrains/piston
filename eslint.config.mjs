@@ -29,14 +29,14 @@ export default [
   },
   {
     // The Workers runtime provides this module, so no package holds it.
-    files: ['packages/**/*.ts', 'examples/**/*.ts'],
+    files: ['{packages,examples}/**/*.{ts,tsx}'],
     rules: {
       'import-x/no-unresolved': ['error', { ignore: ['^cloudflare:'] }],
     },
   },
   {
     // The fixtures use the packages of the one that tests them.
-    files: ['packages/*/test/fixtures/**/*.ts'],
+    files: ['packages/*/test/fixtures/**/*.{ts,tsx}'],
     rules: { 'import-x/no-extraneous-dependencies': 'off' },
   },
 ]

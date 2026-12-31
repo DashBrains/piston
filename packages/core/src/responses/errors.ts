@@ -1,5 +1,5 @@
 import { type Context } from 'hono'
-import { HTTPException } from 'hono/http-exception'
+import { type HTTPException } from 'hono/http-exception'
 
 export function routeNotFound(c: Context): Response {
   return c.json(
@@ -9,7 +9,15 @@ export function routeNotFound(c: Context): Response {
 }
 
 export function answerError(error: Error, c: Context): Response {
-  if (error instanceof HTTPException) return error.getResponse()
+  if (isHttpException(error)) {
+    const response = error.getResponse()
+
+    // This keeps the headers set on the context, as Hono's own handler does.
+    return c.newResponse(response.body, response)
+  }
+
+  // The page that failed may have been public, and a cache must not keep this.
+  c.header('cache-control', undefined)
 
   if (error.name === 'RecordNotFound') {
     return c.json(
@@ -44,4 +52,8 @@ export function answerError(error: Error, c: Context): Response {
     { error: { code: 'internal_error', message: 'Internal server error.' } },
     500,
   )
+}
+
+function isHttpException(error: Error): error is HTTPException {
+  return 'getResponse' in error
 }

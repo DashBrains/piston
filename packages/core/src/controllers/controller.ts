@@ -48,8 +48,19 @@ export abstract class Controller {
     })
   }
 
+  /**
+   * Sends the visitor to another page of this site. A location can come from
+   * the request, so one on another site throws. Use `this.c.redirect()` for it.
+   */
   redirect(location: string, status?: RedirectStatusCode): Response {
-    const { method } = this.c.req
+    const { method, url } = this.c.req
+
+    if (new URL(location, url).origin !== new URL(url).origin) {
+      throw new Error(
+        'redirect() only leads to pages of this site. Use this.c.redirect() with an address that you trust to lead to another site.',
+      )
+    }
+
     const changesRecord = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)
 
     return this.c.redirect(location, status ?? (changesRecord ? 303 : 302))

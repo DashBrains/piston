@@ -233,3 +233,72 @@ test('a hidden field can be saved and queried without appearing in JSON', async 
   expect(body).not.toContain('passwordHash')
   expect(body).not.toContain('second')
 })
+
+test('a hidden field stays out of a copy of its record', async () => {
+  const member = await Member.create({ name: 'Ada', passwordHash: 'first' })
+  await member.update({ passwordHash: 'second' })
+  await member.reload()
+
+  expect(member.passwordHash).toBe('second')
+  expect({ ...member }).not.toHaveProperty('passwordHash')
+  expect({ ...member }).toMatchObject({ name: 'Ada' })
+})
+
+test('an exception keeps the headers set on the context', async () => {
+  const app = routes((r) => {
+    r.get('/', (c) => {
+      c.header('set-cookie', 'a=1')
+      throw new HTTPException(401)
+    })
+  })
+
+  const response = await app.request('/')
+
+  expect(response.status).toBe(401)
+  expect(response.headers.get('set-cookie')).toBe('a=1')
+})
+
+test('an error answer drops the cache header of the page that failed', async () => {
+  const app = routes((r) => {
+    r.get('/', async (c) => {
+      c.header('cache-control', 'public, max-age=3600')
+      await Member.find(999)
+
+      return c.text('found')
+    })
+  })
+
+  const response = await app.request('/')
+
+  expect(response.status).toBe(404)
+  expect(response.headers.get('cache-control')).toBeNull()
+})
+
+test.each(['https://other.test/', '//other.test', '/\\other.test'])(
+  'redirect() refuses to lead to %s',
+  async (location) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    class LeavesController extends Controller {
+      index() {
+        return this.redirect(location)
+      }
+    }
+
+    try {
+      const app = routes((r) => r.root(LeavesController, 'index'))
+      const response = await app.request('/')
+
+      expect(response.status).toBe(500)
+      expect(response.headers.get('location')).toBeNull()
+
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining('only leads to pages of this site'),
+        }),
+      )
+    } finally {
+      log.mockRestore()
+    }
+  },
+)

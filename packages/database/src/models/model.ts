@@ -65,6 +65,7 @@ export abstract class Model extends Queryable {
 
   constructor(values: object = {}) {
     super()
+    this.#hideFields()
     this.#assign(values)
     this.#fillIn()
   }
@@ -250,6 +251,22 @@ export abstract class Model extends Queryable {
     await deleteRecord(model, id)
 
     this.#state = { kind: 'destroyed', id }
+  }
+
+  /** Keeps hidden fields out of copies such as `{ ...user }` and of logs. */
+  #hideFields(): void {
+    const { definedFields = {} } = this.constructor as AnyModel
+
+    for (const [field, { isHidden }] of Object.entries(definedFields)) {
+      if (!isHidden) continue
+
+      Object.defineProperty(this, field, {
+        configurable: true,
+        enumerable: false,
+        value: undefined,
+        writable: true,
+      })
+    }
   }
 
   #assign(values: object): void {
