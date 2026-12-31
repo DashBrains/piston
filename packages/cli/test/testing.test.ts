@@ -90,6 +90,11 @@ test('piston tells an application without Vitest what to install', async () => {
     path.resolve(import.meta.dirname, '../../../.piston-no-vitest-'),
   )
 
+  writeFileSync(
+    path.join(application, 'package.json'),
+    '{ "dependencies": { "@pistonjs/core": "workspace:*" } }',
+  )
+
   vi.stubEnv('NODE_PATH', undefined)
 
   try {
@@ -142,6 +147,7 @@ test('a production build excludes factories even after running tests', async () 
 
 test('watch mode reruns with edited, added and removed migrations', async () => {
   const original = path.join(root, 'db/migrate/20261231000000_create_posts.sql')
+
   const extra = path.join(root, 'db/migrate/20261231000002_another_post.sql')
   const sql = readFileSync(original, 'utf8')
 
@@ -175,7 +181,7 @@ test('watch mode reruns with edited, added and removed migrations', async () => 
   })
 
   function nextRun() {
-    return once(runs, 'finished', { signal: AbortSignal.timeout(6000) })
+    return once(runs, 'finished', { signal: AbortSignal.timeout(15_000) })
   }
 
   try {

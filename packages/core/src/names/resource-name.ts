@@ -53,28 +53,49 @@ const singulars = new Map(
   }),
 )
 
+const singularWords = new Set(singulars.values())
+
+const plurals = new Map(
+  [...singulars].map(([plural, single]) => [single, plural]),
+)
+
 export function resourceName(className: string): string {
-  return className
-    .replace(/Controller$/, '')
+  return snakeCase(className.replace(/Controller$/, ''))
+}
+
+export function snakeCase(name: string): string {
+  return name
     .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .toLowerCase()
 }
 
-export function parentId(name: string): string {
+export function singularName(name: string): string {
   const words = name.split('_')
   const last = words.pop() ?? ''
-  const parts = [...words, singular(last)]
 
-  const camel = parts.map((word, i) =>
-    i === 0 ? word : word.charAt(0).toUpperCase() + word.slice(1),
-  )
+  return [...words, singular(last)].join('_')
+}
+
+export function pluralName(name: string): string {
+  const words = name.split('_')
+  const last = words.pop() ?? ''
+
+  return [...words, plural(last)].join('_')
+}
+
+export function parentId(name: string): string {
+  const camel = singularName(name)
+    .split('_')
+    .map((word, i) =>
+      i === 0 ? word : word.charAt(0).toUpperCase() + word.slice(1),
+    )
 
   return `${camel.join('')}Id`
 }
 
 function singular(word: string): string {
-  if (unchanged.has(word)) return word
+  if (unchanged.has(word) || singularWords.has(word)) return word
 
   const irregular = singulars.get(word)
 
@@ -84,4 +105,16 @@ function singular(word: string): string {
   if (/[^s]s$/.test(word) && !/(us|is)$/.test(word)) return word.slice(0, -1)
 
   return word
+}
+
+function plural(word: string): string {
+  if (unchanged.has(word)) return word
+
+  const irregular = plurals.get(word)
+
+  if (irregular !== undefined) return irregular
+  if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`
+  if (/(s|x|z|ch|sh)$/.test(word)) return `${word}es`
+
+  return `${word}s`
 }

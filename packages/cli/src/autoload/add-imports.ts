@@ -48,7 +48,11 @@ export function addImports(
   return { code: output.toString(), map: output.generateMap({ hires: true }) }
 }
 
-/** Routes and tests use classes as they run, so every class loads first. */
+/** Routes, seeds and tests use classes as they run, so every class loads first. */
 function loadsLast(path: string): boolean {
-  return path === 'config/routes.ts' || path.startsWith('test/')
+  return (
+    path === 'config/routes.ts' ||
+    path === 'db/seeds.ts' ||
+    path.startsWith('test/')
+  )
 }

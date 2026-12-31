@@ -3,12 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
+    "dev": "piston dev",
     "build": "vite build",
     "test": "piston test",
     "typecheck": "piston types && tsc --noEmit && tsc --noEmit -p test",
     "preview": "vite preview",
-    "db:migrate": "piston db migrate"
+    "routes": "piston routes",
+    "db:migrate": "piston db migrate",
+    "db:seed": "piston db seed",
+    "db:reset": "piston db reset"
   },
   "dependencies": {
     "@pistonjs/core": "workspace:*",

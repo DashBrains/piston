@@ -1,0 +1,448 @@
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { createServer as createNetServer } from 'node:net'
+import path from 'node:path'
+import { afterEach, expect, test, vi } from 'vitest'
+import { dev } from '../src/commands/dev.js'
+import { pendingMigrations } from '../src/migrations/pending.js'
+import {
+  copyModelsFixture,
+  fixtures,
+  runPiston,
+} from './support/models-fixture.js'
+
+const bin = path.join(import.meta.dirname, '../bin/piston.js')
+const tempRoots: string[] = []
+const runningProcesses: ChildProcess[] = []
+
+afterEach(async () => {
+  for (const child of runningProcesses.splice(0)) {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGKILL')
+      await once(child, 'close').catch(() => {})
+    }
+  }
+
+  for (const dir of tempRoots.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function addViteConfig(root: string): void {
+  const pluginPath = path.join(import.meta.dirname, '../dist/vite/index.js')
+
+  writeFileSync(
+    path.join(root, 'vite.config.ts'),
+    `import { piston } from ${JSON.stringify(pluginPath)}\nexport default { plugins: [piston()] }\n`,
+  )
+}
+
+function copyFixture(name: string): string {
+  const root = mkdtempSync(path.join(fixtures, `copy-dev-${name}-`))
+  tempRoots.push(root)
+
+  for (const entry of ['app', 'config', 'package.json', 'tsconfig.json']) {
+    const source = path.join(fixtures, name, entry)
+
+    if (existsSync(source)) {
+      cpSync(source, path.join(root, entry), { recursive: true })
+    }
+  }
+
+  addViteConfig(root)
+
+  return root
+}
+
+interface StartedDev {
+  readonly child: ChildProcess
+  readonly url: string
+  readonly stdout: () => string
+  stop(signal?: NodeJS.Signals): Promise<number | null>
+}
+
+async function startDev(
+  root: string,
+  args: readonly string[] = ['--port', '0'],
+): Promise<StartedDev> {
+  const child = spawn(process.execPath, [bin, 'dev', ...args], {
+    cwd: root,
+    env: { ...process.env, NO_COLOR: '1' },
+    // Keep stdin open so Vite does not exit on immediate EOF.
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+
+  runningProcesses.push(child)
+
+  let out = ''
+  let err = ''
+
+  child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
+    out += chunk
+  })
+
+  child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+    err += chunk
+  })
+
+  let url = ''
+
+  await vi.waitFor(
+    () => {
+      if (child.exitCode !== null) {
+        throw new Error(
+          `piston dev exited early with ${child.exitCode}:\n${out}\n${err}`,
+        )
+      }
+
+      const match = /Local:\s+(https?:\/\/[^\s]+)/.exec(out)
+
+      if (!match?.[1]) throw new Error('Waiting for dev server URL.')
+
+      url = match[1]
+    },
+    { timeout: 20_000, interval: 100 },
+  )
+
+  return {
+    child,
+    url,
+    stdout: () => out,
+    async stop(signal: NodeJS.Signals = 'SIGINT') {
+      if (child.exitCode !== null) return child.exitCode
+
+      child.kill(signal)
+      const [code] = (await once(child, 'close')) as [number | null]
+
+      return code
+    },
+  }
+}
+
+function childPidsOf(pid: number): number[] {
+  try {
+    return execFileSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' })
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map(Number)
+      .filter(Number.isInteger)
+  } catch {
+    return []
+  }
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function freePort(): Promise<number> {
+  return await new Promise<number>((resolve, reject) => {
+    const probe = createNetServer()
+    probe.once('error', reject)
+
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address()
+
+      if (address === null || typeof address === 'string') {
+        probe.close(() => reject(new Error('Could not determine free port.')))
+
+        return
+      }
+
+      const { port } = address
+      probe.close((error) => (error ? reject(error) : resolve(port)))
+    })
+  })
+}
+
+async function assertPortFree(url: string): Promise<void> {
+  const { hostname, port } = new URL(url)
+
+  await new Promise<void>((resolve, reject) => {
+    const probe = createNetServer()
+    probe.once('error', reject)
+
+    probe.listen(Number(port), hostname, () => {
+      probe.close((error) => (error ? reject(error) : resolve()))
+    })
+  })
+}
+
+test('piston dev parses options and rejects invalid arguments', async () => {
+  for (const valid of [
+    [],
+    ['--port', '4000', '--host', '--open'],
+    ['--port=0', '--host=127.0.0.1', '--open=/posts'],
+  ]) {
+    expect(dev.read(valid)).toBeTypeOf('function')
+  }
+
+  for (const invalid of [
+    ['--port', 'abc'],
+    ['--port', '70000'],
+    ['--unknown'],
+    ['extra'],
+  ]) {
+    expect(dev.read(invalid)).toBeUndefined()
+  }
+
+  const root = copyFixture('errors')
+  expect((await runPiston(root, ['dev', '--unknown'])).status).toBe(2)
+  expect((await runPiston(root, ['dev', '--help'])).status).toBe(0)
+})
+
+test(
+  'piston dev serves from vite.config.ts with hot reload, dev error page and clean Ctrl+C exit',
+  { timeout: 45_000 },
+  async () => {
+    const root = copyFixture('errors')
+    const server = await startDev(root, ['--port', '0', '--host', '127.0.0.1'])
+
+    expect(server.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/)
+    expect(server.stdout()).not.toContain('Database:')
+
+    const crash = await fetch(new URL('/crash', server.url), {
+      headers: { accept: 'text/html' },
+    })
+
+    const page = await crash.text()
+    expect(crash.status).toBe(500)
+    expect(page).toContain('Stack trace')
+    expect(page).toContain('AccountsController.crash')
+
+    const controllerPath = path.join(
+      root,
+      'app/controllers/accounts_controller.ts',
+    )
+
+    const original = readFileSync(controllerPath, 'utf8')
+
+    writeFileSync(
+      controllerPath,
+      original.replace('Private crash details.', 'Updated crash details.'),
+    )
+
+    await vi.waitFor(
+      async () => {
+        const reloaded = await fetch(new URL('/crash', server.url), {
+          headers: { accept: 'text/html' },
+        })
+
+        expect(await reloaded.text()).toContain('Updated crash details.')
+      },
+      { timeout: 10_000, interval: 150 },
+    )
+
+    const pid = server.child.pid
+    const descendants = pid === undefined ? [] : childPidsOf(pid)
+    expect(descendants.length).toBeGreaterThan(0)
+    expect(await server.stop('SIGINT')).toBe(130)
+
+    await vi.waitFor(() => expect(descendants.some(isAlive)).toBe(false), {
+      timeout: 5_000,
+      interval: 100,
+    })
+
+    await assertPortFree(server.url)
+  },
+)
+
+test(
+  'piston dev reports pending migrations on start and on new files without applying them',
+  { timeout: 60_000 },
+  async () => {
+    const root = copyModelsFixture()
+    tempRoots.push(root)
+    addViteConfig(root)
+
+    expect((await runPiston(root, ['generate', 'migration'])).status).toBe(0)
+
+    expect(
+      (await runPiston(root, ['generate', 'migration', 'add_note', '--empty']))
+        .status,
+    ).toBe(0)
+
+    expect(await pendingMigrations(root)).toHaveLength(2)
+
+    const first = await startDev(root)
+
+    await vi.waitFor(
+      () =>
+        expect(first.stdout()).toContain(
+          'Database: 2 pending migrations. Run piston db migrate.',
+        ),
+      { timeout: 5_000, interval: 50 },
+    )
+
+    expect(await (await fetch(first.url)).json()).toEqual({ hasTable: false })
+    expect(await first.stop('SIGINT')).toBe(130)
+    await assertPortFree(first.url)
+
+    expect((await runPiston(root, ['db', 'migrate'])).status).toBe(0)
+    expect(await pendingMigrations(root)).toEqual([])
+
+    const second = await startDev(root, ['--port', '0', '--host', '127.0.0.1'])
+    expect(second.stdout()).not.toContain('Database:')
+    expect(await (await fetch(second.url)).json()).toEqual({ hasTable: true })
+
+    writeFileSync(
+      path.join(root, 'db/migrate/20990101000000_later.sql'),
+      'SELECT 1;\n',
+    )
+
+    await vi.waitFor(
+      () =>
+        expect(second.stdout()).toContain(
+          'Database: 1 pending migration. Run piston db migrate.',
+        ),
+      { timeout: 10_000, interval: 150 },
+    )
+
+    const secondPid = second.child.pid
+
+    const secondDescendants =
+      secondPid === undefined ? [] : childPidsOf(secondPid)
+
+    expect(await second.stop('SIGTERM')).toBe(143)
+
+    await vi.waitFor(
+      () => expect(secondDescendants.some(isAlive)).toBe(false),
+      {
+        timeout: 5_000,
+        interval: 100,
+      },
+    )
+
+    await assertPortFree(second.url)
+    expect(await pendingMigrations(root)).toEqual(['20990101000000_later.sql'])
+    expect((await runPiston(root, ['db', 'migrate'])).status).toBe(0)
+  },
+)
+
+test(
+  'piston dev still starts when migration state cannot be read',
+  { timeout: 45_000 },
+  async () => {
+    const root = copyModelsFixture()
+    tempRoots.push(root)
+    addViteConfig(root)
+
+    // A directory ending in .sql causes readD1Migrations to fail with EISDIR.
+    mkdirSync(path.join(root, 'db/migrate/20990101000000_broken.sql'), {
+      recursive: true,
+    })
+
+    const server = await startDev(root)
+    expect(server.stdout()).not.toContain('Database:')
+
+    const response = await fetch(server.url)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ hasTable: false })
+    expect(await server.stop('SIGINT')).toBe(130)
+  },
+)
+
+test(
+  'piston dev closes the server if startup fails after listen',
+  { timeout: 45_000 },
+  async () => {
+    const root = copyFixture('errors')
+    const pluginPath = path.join(import.meta.dirname, '../dist/vite/index.js')
+    const port = await freePort()
+
+    writeFileSync(
+      path.join(root, 'vite.config.ts'),
+      [
+        `import { piston } from ${JSON.stringify(pluginPath)}`,
+        'export default {',
+        '  plugins: [',
+        '    piston(),',
+        '    {',
+        "      name: 'fail-after-listen',",
+        '      configureServer(server) {',
+        '        server.printUrls = () => {',
+        "          throw new Error('Print failed')",
+        '        }',
+        '      },',
+        '    },',
+        '  ],',
+        '}',
+        '',
+      ].join('\n'),
+    )
+
+    const result = await runPiston(root, [
+      'dev',
+      '--port',
+      String(port),
+      '--host',
+      '127.0.0.1',
+    ])
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('Print failed')
+    await assertPortFree(`http://127.0.0.1:${port}/`)
+  },
+)
+
+test(
+  'piston dev keeps watching migrations once after Vite restarts itself',
+  { timeout: 60_000 },
+  async () => {
+    const root = copyModelsFixture()
+    tempRoots.push(root)
+    addViteConfig(root)
+
+    expect((await runPiston(root, ['generate', 'migration'])).status).toBe(0)
+    expect((await runPiston(root, ['db', 'migrate'])).status).toBe(0)
+
+    const server = await startDev(root, ['--port', '0', '--host', '127.0.0.1'])
+    expect(server.stdout()).not.toContain('Database:')
+
+    const configPath = path.join(root, 'vite.config.ts')
+
+    writeFileSync(
+      configPath,
+      `${readFileSync(configPath, 'utf8')}\n// restart\n`,
+    )
+
+    await vi.waitFor(
+      () => expect(server.stdout()).toContain('server restarted.'),
+      { timeout: 15_000, interval: 150 },
+    )
+
+    writeFileSync(
+      path.join(root, 'db/migrate/20990101000000_after_restart.sql'),
+      'SELECT 1;\n',
+    )
+
+    const notice = 'Database: 1 pending migration. Run piston db migrate.'
+
+    await vi.waitFor(() => expect(server.stdout()).toContain(notice), {
+      timeout: 15_000,
+      interval: 150,
+    })
+
+    // Give a duplicate watcher a chance to print a second time.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+
+    expect(server.stdout().split(notice).length - 1).toBe(1)
+    expect(await server.stop('SIGINT')).toBe(130)
+  },
+)

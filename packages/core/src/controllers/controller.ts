@@ -10,9 +10,9 @@ import {
   FormBuilder,
   Submissions,
   readFields,
-  snakeCase,
   subjectKey,
 } from '../forms/index.js'
+import { snakeCase } from '../names/index.js'
 import { type Params, paramsOf } from '../params/index.js'
 import {
   type Layout,

@@ -99,7 +99,7 @@ export function appNameOf(file: string): string {
     .join('')
 }
 
-function ownerOf(name: string): string | undefined {
+export function ownerOf(name: string): string | undefined {
   if (reservedPistonNames.has(name)) return 'Piston'
   if (isRuntimeGlobal(name)) return 'the Workers runtime'
   if (typescriptNames.has(name)) return 'TypeScript'

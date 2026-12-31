@@ -217,3 +217,61 @@ test('a possible rename needs a terminal', async () => {
 
   expect(files()).toHaveLength(1)
 })
+
+test('generate migration carries over resolve settings from vite.config.ts without starting plugins', async () => {
+  write(
+    'lib/fields.ts',
+    "import { text } from '@pistonjs/database'\nexport const summaryField = () => text()\n",
+  )
+
+  write(
+    'vite.config.ts',
+    [
+      'export default {',
+      '  resolve: {',
+      `    alias: { '@lib': ${JSON.stringify(path.join(root, 'lib'))} },`,
+      '  },',
+      '  plugins: [{',
+      "    name: 'must-not-start',",
+      '    config() {',
+      "      throw new Error('Vite plugins must not run during generate migration')",
+      '    },',
+      '  }],',
+      '}',
+      '',
+    ].join('\n'),
+  )
+
+  write(
+    modelPath,
+    `import { summaryField } from '@lib/fields'\n${model.replace(
+      '  body:',
+      '  summary: summaryField(),\n  body:',
+    )}`,
+  )
+
+  await expectWrote(/create_posts\.sql$/)
+  const [file] = files()
+  expect(read(`${migrationFolder}/${file}`)).toContain('`summary` text')
+})
+
+test('commands stop outside an application and write nothing', async () => {
+  const folder = path.join(root, 'app')
+  const before = readdirSync(folder, { recursive: true })
+
+  for (const command of [
+    ['generate', 'error', 'Foo'],
+    ['generate', 'form', 'Foo', 'title'],
+    ['generate', 'controller', 'Foo', 'index'],
+    ['dev'],
+  ]) {
+    expect(await runPiston(folder, command)).toEqual({
+      status: 1,
+      stdout: '',
+      stderr:
+        'Run this command from the application root, where package.json lists @pistonjs/core in dependencies.',
+    })
+  }
+
+  expect(readdirSync(folder, { recursive: true })).toEqual(before)
+})

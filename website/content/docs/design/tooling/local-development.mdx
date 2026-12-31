@@ -7,16 +7,23 @@ features:
   Remote data: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout type="warn" title="Partially designed">
+  `piston dev` runs the local Vite server and checks for pending local
+  migrations. Running cron, delayed jobs, Durable Object reloads and remote data
+  are not designed yet.
 </Callout>
 
-One command runs the API, queues, cron, objects and storage locally.
+`piston dev` runs the application locally through Vite from the application's own `vite.config.ts`. It accepts `--port`, `--host` and `--open`, enables hot reload and the development error page, and shuts down cleanly on Ctrl+C.
+
+When the application uses `@pistonjs/database`, `piston dev` checks the local D1 database on start and whenever a new SQL file appears in `db/migrate/`. If migrations are pending, it prints a notice to run `piston db migrate` and never applies them automatically. If all migrations are applied, it prints nothing extra.
+
+Local data lives in `.cloudflare/state/v3`. [`piston db reset`](/docs/design/models/seeds) empties the database and leaves other storage alone.
+
+Running queues, cron, objects and storage together under `piston dev` is planned.
 
 ## To settle
 
 - How a developer triggers cron jobs and delayed jobs on demand
-- Where local data lives and how a developer resets it
 - How local code can use remote data safely
 - How a code change reloads running Durable Objects
 

@@ -15,8 +15,8 @@ features:
   Tests in the Workers runtime with a local `DB` binding and automatic D1
   migrations before each test attempt are built, along with factories, request
   helpers, response checks and `piston test`. Recorded jobs are agreed and
-  planned. R2 and Durable Object helpers, generators writing tests, fake
-  services and the other helpers on this page are planned proposals.
+  planned. R2 and Durable Object helpers, fake services and the other helpers on
+  this page are planned proposals.
 </Callout>
 
 Add `pistonTest()` from `@pistonjs/cli/vitest` to the plugins in `vitest.config.ts`. Run `piston test` to run the suite once inside the Workers runtime. Add a file name, `-t`, or `--watch` to select tests or rerun them after edits. For `--coverage`, install the version of `@vitest/coverage-istanbul` that matches your Vitest version.

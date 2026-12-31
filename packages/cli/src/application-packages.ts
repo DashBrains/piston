@@ -4,16 +4,28 @@ import path from 'node:path'
 export const corePackage = '@pistonjs/core'
 export const databasePackage = '@pistonjs/database'
 
-/** Lists what the application installs. A test fixture may have no package.json. */
+/** Lists the application's dependencies and always counts the core package. */
 export function applicationPackages(root: string): ReadonlySet<string> {
-  const packages = new Set([corePackage])
+  return new Set([corePackage, ...dependenciesOf(root)])
+}
+
+/** Stops a command that would write or start something in another folder. */
+export function requireApplication(root: string, name: string): void {
+  if (dependenciesOf(root).includes(name)) return
+
+  throw new Error(
+    `Run this command from the application root, where package.json lists ${name} in dependencies.`,
+  )
+}
+
+function dependenciesOf(root: string): readonly string[] {
   const manifest = path.join(root, 'package.json')
   let source: string
 
   try {
     source = readFileSync(manifest, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return packages
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
 
     throw error
   }
@@ -23,10 +35,8 @@ export function applicationPackages(root: string): ReadonlySet<string> {
       dependencies?: Record<string, unknown>
     }
 
-    for (const name of Object.keys(dependencies ?? {})) packages.add(name)
+    return Object.keys(dependencies ?? {})
   } catch (cause) {
     throw new Error(`${manifest} is not valid JSON.`, { cause })
   }
-
-  return packages
 }

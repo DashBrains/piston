@@ -1,14 +1,40 @@
 import {
-  applicationPackages,
+  corePackage,
   databasePackage,
+  requireApplication,
 } from '../application-packages.js'
 import { type Command } from './command.js'
 import { dbMigrate } from './db-migrate.js'
+import { dbReset } from './db-reset.js'
+import { dbSeed } from './db-seed.js'
+import { dev } from './dev.js'
+import { generateController } from './generate-controller.js'
+import { generateError } from './generate-error.js'
+import { generateForm } from './generate-form.js'
 import { generateMigration } from './generate-migration.js'
+import { generateModel } from './generate-model.js'
+import { generateResource } from './generate-resource.js'
+import { generateScaffold } from './generate-scaffold.js'
+import { routes } from './routes.js'
 import { test } from './test.js'
 import { types } from './types.js'
 
-const commands: readonly Command[] = [generateMigration, dbMigrate, test, types]
+const commands: readonly Command[] = [
+  dev,
+  test,
+  routes,
+  types,
+  generateModel,
+  generateController,
+  generateResource,
+  generateScaffold,
+  generateForm,
+  generateError,
+  generateMigration,
+  dbMigrate,
+  dbSeed,
+  dbReset,
+]
 
 /** Runs one command and returns the exit code. */
 export async function run(args: readonly string[]): Promise<number> {
@@ -34,7 +60,10 @@ export async function run(args: readonly string[]): Promise<number> {
   try {
     const root = process.cwd()
 
-    if (command.needsDatabase) requireDatabase(root)
+    requireApplication(
+      root,
+      command.needsDatabase ? databasePackage : corePackage,
+    )
 
     return (await runCommand(root)) ?? 0
   } catch (error) {
@@ -46,7 +75,11 @@ export async function run(args: readonly string[]): Promise<number> {
 }
 
 function startsWith(args: readonly string[], name: string): boolean {
-  return wordsOf(name).every((word, index) => args[index] === word)
+  return wordsOf(name).every(
+    (word, index) =>
+      args[index] === word ||
+      (index === 0 && word === 'generate' && args[index] === 'g'),
+  )
 }
 
 function wordsOf(name: string): string[] {
@@ -68,12 +101,4 @@ function helpText(): string {
   )
 
   return `Usage:\n${rows.join('')}`
-}
-
-function requireDatabase(root: string): void {
-  if (applicationPackages(root).has(databasePackage)) return
-
-  throw new Error(
-    'Run this command from the application root, where package.json lists @pistonjs/database in dependencies.',
-  )
 }

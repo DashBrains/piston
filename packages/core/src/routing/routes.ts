@@ -7,9 +7,9 @@ import {
   runAction,
 } from '../controllers/index.js'
 import { RouteNotFound, runRescue } from '../errors/index.js'
+import { parentId, resourceName } from '../names/index.js'
 import { formMethod } from './form-method.js'
 import { type ActionRoute, rememberPaths } from './path-to.js'
-import { parentId, resourceName } from './resource-name.js'
 
 interface RouteMethod {
   <P extends string>(
@@ -70,10 +70,11 @@ const blockOtherSites: MiddlewareHandler = (c, next) =>
 /** Draws the application's routes and returns the Hono app that serves them. */
 export function routes(draw: (r: RouteBuilder) => void): Hono {
   const app = new Hono()
-  const actionRoutes: ActionRoute[] = []
+  const drawnActions: ActionRoute[] = []
+  const overrideFormMethod = formMethod(app)
 
   app.use(blockOtherSites)
-  app.post('*', formMethod(app))
+  app.post('*', overrideFormMethod)
 
   function builder(prefix: string): RouteBuilder {
     // Hono accepts paths with or without a leading slash.
@@ -89,8 +90,10 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
       action: PropertyKey,
       create = false,
     ): void {
-      app[method](path, runAction(controller, action, create))
-      actionRoutes.push({ controller, action, path })
+      const handler = runAction(controller, action, create)
+      app[method](path, handler)
+
+      drawnActions.push({ path, controller, action, handler })
     }
 
     function verb(method: Method): RouteMethod {
@@ -98,13 +101,16 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
         path: string,
         ...target: [Handler] | [ControllerClass<Controller>, PropertyKey]
       ): void => {
+        const resolved = fullPath(path)
+
         if (target.length === 1) {
-          app[method](fullPath(path), target[0])
+          const [handler] = target
+          app[method](resolved, handler)
 
           return
         }
 
-        addAction(method, fullPath(path), ...target)
+        addAction(method, resolved, ...target)
       }
     }
 
@@ -155,9 +161,9 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
   }
 
   draw(builder(''))
-  rememberPaths(actionRoutes)
+  rememberPaths(app, drawnActions, [blockOtherSites, overrideFormMethod])
 
-  const errorController = applicationController(actionRoutes)
+  const errorController = applicationController(drawnActions)
 
   function rescueApplicationError(
     error: unknown,
@@ -174,10 +180,10 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
 }
 
 function applicationController(
-  routes: readonly ActionRoute[],
+  actions: readonly ActionRoute[],
 ): ControllerClass<Controller> {
-  for (const { controller } of routes) {
-    let ancestor: ControllerClass<Controller> | null = controller
+  for (const route of actions) {
+    let ancestor: ControllerClass<Controller> | null = route.controller
 
     while (ancestor && ancestor !== Controller) {
       if (ancestor.name === 'ApplicationController') return ancestor

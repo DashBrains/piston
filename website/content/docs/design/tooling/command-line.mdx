@@ -2,59 +2,74 @@
 title: Command line
 description: The `piston` command that runs, changes and deploys an application.
 features:
-  npm create piston: designed
-  piston dev: designed
+  create-piston: built
+  piston dev: built
   piston test: built
+  piston routes: built
   piston types: built
-  piston routes: designed
   piston generate migration: built
-  Other piston generate commands: designed
+  piston generate model: built
+  piston generate form and error: built
+  piston generate controller: built
+  piston generate resource: built
+  piston generate scaffold: built
   piston db migrate: built
-  piston db seed and reset: designed
+  piston db seed and reset: built
   piston add: designed
   piston secrets: designed
 ---
 
 <Callout title="Draft">
-  The commands on this page are agreed. `piston test`, `piston types`, `piston
-  generate migration` (including `--empty`) and `piston db migrate` for the
-  local D1 database are built. The other commands and remote environments are
-  planned.
+  The commands on this page are agreed. `piston console`, `piston add`, `piston
+  secrets set`, `piston deploy` and remote environments are planned. The other
+  commands are built for the local machine. No package is on npm yet, so
+  `create-piston` runs from a checkout of this repository.
 </Callout>
 
 ```sh
 npm create piston@latest blog
 ```
 
-`npm create piston` is planned and will create a new application. Every other task is a `piston` command.
+`npm create piston` creates a new application. Every other task is a `piston` command.
 
-| Command                            | What it does                                                                                    |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `piston dev`                       | Runs the app, jobs, cron and storage on your machine                                            |
-| `piston test [vitest arguments]`   | Runs the application's Vitest tests once and forwards the arguments                             |
-| `piston types`                     | Writes the declarations of autoloaded names, which `tsc` needs in a fresh checkout              |
-| `piston console`                   | Opens a prompt where you can call `Post.find(1)`                                                |
-| `piston routes`                    | Lists every route with its controller and action                                                |
-| `piston generate migration [name]` | Writes SQL for model changes to `db/migrate/` and updates `db/schema.json` (`--empty` is blank) |
-| `piston generate`                  | Creates a model, controller, job or object                                                      |
-| `piston add mail`                  | Installs an optional package                                                                    |
-| `piston db migrate`                | Applies pending migrations to the local database and records them in `d1_migrations`            |
-| `piston db seed`                   | Runs the seed file                                                                              |
-| `piston db reset`                  | Empties the local database, then migrates and seeds it                                          |
-| `piston secrets set STRIPE_KEY`    | Asks for a secret and stores it in Cloudflare                                                   |
-| `piston deploy`                    | [Publishes the application](/docs/design/operations/deployment)                                 |
+| Command                                               | What it does                                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `piston dev [--port <port>] [--host [host]] [--open]` | Runs the local development server from `vite.config.ts` and warns about pending local migrations |
+| `piston test [vitest arguments]`                      | Runs the application's Vitest tests once and passes the arguments on                             |
+| `piston console`                                      | Opens a prompt where you can call `Post.find(1)`                                                 |
+| `piston routes [filter] [--json]`                     | Lists every route with its method, path and `Controller#action` or handler name                  |
+| `piston types`                                        | Writes the declarations of autoloaded names, which `tsc` needs in a fresh checkout               |
+| `piston generate migration [name]`                    | Writes SQL for model changes to `db/migrate/` and updates `db/schema.json` (`--empty` is blank)  |
+| `piston generate model <name>`                        | [Creates a model, test, factory and migration](/docs/design/tooling/generators)                  |
+| `piston generate controller <name> [action ...]`      | [Creates a controller, test and pages for its actions](/docs/design/tooling/generators)          |
+| `piston generate resource <name> [field ...]`         | [Creates the model and a JSON CRUD controller](/docs/design/tooling/generators)                  |
+| `piston generate scaffold <name> [field ...]`         | [Creates the model, HTML CRUD controller, views and tests](/docs/design/tooling/generators)      |
+| `piston generate form <name>`                         | [Creates a form class and test](/docs/design/tooling/generators)                                 |
+| `piston generate error <name>`                        | [Creates an application error and test](/docs/design/tooling/generators)                         |
+| `piston add mail`                                     | Installs an optional package                                                                     |
+| `piston db migrate`                                   | Applies pending migrations to the local database and records them in `d1_migrations`             |
+| `piston db seed`                                      | Runs `db/seeds.ts`                                                                               |
+| `piston db reset`                                     | Empties the local database, then migrates and seeds it                                           |
+| `piston secrets set STRIPE_KEY`                       | Asks for a secret and stores it in Cloudflare                                                    |
+| `piston deploy`                                       | [Publishes the application](/docs/design/operations/deployment)                                  |
 
-`piston generate scaffold Post title:string body:text` is planned and will create the model, its migration, a controller, its views, the route and the tests.
+`piston routes` loads `config/routes.ts` from the application root without starting a server or opening a database. It prints aligned rows in matching order, including routes added directly on the returned Hono app, mounted sub-apps and `app.all` handlers, while omitting middleware. Like Hono, it counts a handler that declares a second parameter as middleware. It pairs `PATCH` and `PUT` for one action on one line as `PATCH|PUT`, and prints a plain Hono handler's name or `(handler)`. Pass text such as `piston routes posts` to filter matching lines, or `--json` to print an array for scripts.
+
+`piston dev` starts Vite's development server from the application's `vite.config.ts`, prints the server addresses, and checks local D1 for pending migrations without applying them. When migrations are waiting on start or when a new SQL file appears in `db/migrate/`, it prints a short notice to run `piston db migrate`. Support for local jobs, cron and storage in `piston dev` is planned.
+
+`piston g` is short for `piston generate`.
+
+`piston generate scaffold Post title:string body:text` creates an HTML CRUD flow and registers it at `/posts`. Run `piston db migrate` to apply the new migration before opening the pages.
 
 ## Local and remote
 
 Targeting remote environments is planned and not built yet. In that design, commands work on your machine unless you name an environment, as in `piston db migrate production`. `piston secrets set` and `piston deploy` will always reach Cloudflare and use production by default.
 
-`piston db reset` will work only on your machine.
+`piston db reset` works only on your machine and never reaches a remote database.
 
 ## Open questions
 
-- Which commands print JSON for scripts?
+- Which other commands print JSON for scripts (beyond `piston routes --json`)?
 - How does an application add its own command?
 - Does `piston console production` exist, and who may open it?
 

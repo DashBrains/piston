@@ -33,8 +33,11 @@ function readOptions(
     if (positionals.length > 1) return undefined
 
     return { name: positionals[0], empty: values.empty }
-  } catch {
-    // parseArgs throws on an unknown option, which the help text answers.
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+
+    process.stderr.write(`${error.message}\n`)
+
     return undefined
   }
 }

@@ -1,33 +1,117 @@
+import { type Hono } from 'hono'
+import { findTargetHandler, isMiddleware } from 'hono/utils/handler'
 import {
   type ActionName,
   type Controller,
   type ControllerClass,
 } from '../controllers/index.js'
 
+export type RouteMethodName = string
+
 export interface ActionRoute {
+  readonly path: string
   readonly controller: ControllerClass<Controller>
   readonly action: PropertyKey
-  readonly path: string
+  readonly handler: object
 }
+
+export interface HandlerRoute {
+  readonly method: RouteMethodName
+  readonly path: string
+  readonly handler: string | null
+}
+
+export type RouteEntry =
+  | {
+      readonly method: RouteMethodName
+      readonly path: string
+      readonly controller: string
+      readonly action: string
+    }
+  | HandlerRoute
 
 const paths = new WeakMap<
   ControllerClass<Controller>,
   Map<PropertyKey, string>
 >()
 
+const pistonApps = new WeakSet<Hono>()
+const internalHandlers = new WeakSet<object>()
+
+const actionTargets = new WeakMap<
+  object,
+  {
+    readonly controller: ControllerClass<Controller>
+    readonly action: PropertyKey
+  }
+>()
+
 /** Replaces what an earlier call drew, because a dev server draws again. */
-export function rememberPaths(routes: readonly ActionRoute[]): void {
+export function rememberPaths(
+  app: Hono,
+  actions: readonly ActionRoute[],
+  internal: readonly object[],
+): void {
+  pistonApps.add(app)
+
+  for (const handler of internal) {
+    internalHandlers.add(handler)
+  }
+
+  for (const route of actions) {
+    actionTargets.set(route.handler, {
+      controller: route.controller,
+      action: route.action,
+    })
+  }
+
   for (const [controller, drawn] of Map.groupBy(
-    routes,
+    actions,
     (route) => route.controller,
   )) {
     // The first route of an action wins, and a Map keeps the last one.
-    const actions = drawn
+    const entries = drawn
       .toReversed()
       .map(({ action, path }) => [action, path] as const)
 
-    paths.set(controller, new Map(actions))
+    paths.set(controller, new Map(entries))
   }
+}
+
+/** Returns every route on a Piston Hono app in matching order. */
+export function routesOf(app: Hono): readonly RouteEntry[] | undefined {
+  if (!pistonApps.has(app)) return undefined
+
+  const entries: RouteEntry[] = []
+
+  for (const route of app.routes) {
+    const target = findTargetHandler(route.handler)
+
+    if (internalHandlers.has(target)) continue
+
+    const action = actionTargets.get(target)
+
+    if (action !== undefined) {
+      entries.push({
+        method: route.method,
+        path: route.path,
+        controller: action.controller.name,
+        action: String(action.action),
+      })
+
+      continue
+    }
+
+    if (isMiddleware(target)) continue
+
+    entries.push({
+      method: route.method,
+      path: route.path,
+      handler: target.name || null,
+    })
+  }
+
+  return entries
 }
 
 /** Builds the first registered path to an action using values in path order. */

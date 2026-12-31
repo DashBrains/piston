@@ -1,5 +1,8 @@
 {
   "name": "errors-fixture",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@pistonjs/core": "workspace:*"
+  }
 }
