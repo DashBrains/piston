@@ -2,21 +2,49 @@
 title: Generators
 description: Creating an application and its files.
 features:
-  New application: not designed
+  New application: built
   Models, controllers and jobs: not designed
   Scaffolds: not designed
   Protecting changed files: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout type="warn" title="Partial draft">
+  Creating a new application with `create-piston` is agreed and built. The other
+  generators on this page are still to settle.
 </Callout>
 
 `npm create piston@latest` starts an application, and [`piston generate`](/docs/design/tooling/command-line) adds a model, controller, job or object. Fields follow the name, as in `piston generate scaffold Post title:string body:text`.
 
+## New application
+
+`create-piston <directory>` creates a minimal Piston application, initializes Git, installs its packages and prints the next commands for the active package manager. It refuses to write into a folder that already holds files.
+
+```sh
+npm create piston@latest my-app
+```
+
+| Flag                          | What it does                                             |
+| ----------------------------- | -------------------------------------------------------- |
+| `--pm <npm\|pnpm\|yarn\|bun>` | Uses the named package manager instead of detecting one  |
+| `--eslint`                    | Adds ESLint with a flat config for Piston without asking |
+| `--no-install`                | Skips installing packages                                |
+| `--no-git`                    | Skips running `git init`                                 |
+| `-y`, `--yes`                 | Skips prompts and uses the defaults                      |
+
+In an interactive terminal without `--eslint` or `--yes`, `create-piston` asks `Add ESLint?` with no as the default. Choosing ESLint adds `@eslint/js`, `eslint`, `typescript-eslint`, a `lint` script and `eslint.config.mjs` with `no-undef` off for autoloaded application files.
+
+A new application contains:
+
+- `package.json` with scripts for `piston dev`, `vite build`, `vite preview`, `piston test`, `tsc --noEmit`, `piston routes`, `piston db migrate`, `piston db seed` and `piston db reset`
+- `.gitignore`, `tsconfig.json`, `vite.config.ts` and `vitest.config.ts` (plus `pnpm-workspace.yaml` allowing `esbuild` and `workerd` build scripts when created with pnpm)
+- `config/routes.ts` pointing `r.root` at `HomeController`
+- `app/controllers/application_controller.ts`, `app/controllers/home_controller.ts`, `app/models/application_model.ts`, `app/views/application_layout.tsx` and `app/views/home/index.tsx`
+- `db/seeds.ts` and `test/controllers/home_controller_test.ts`
+
+Before `@pistonjs/*` packages are published to npm, running `create-piston` from a local checkout packs `@pistonjs/core`, `@pistonjs/database` and `@pistonjs/cli` into `.piston-local/` inside the new application so it installs outside the monorepo.
+
 ## To settle
 
-- What a new application contains
 - What files and tests a resource generator creates
 - How a generator avoids overwriting changed files
 

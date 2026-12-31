@@ -1,0 +1,40 @@
+{
+  "name": "create-piston",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Create a new Piston application",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pistonjs/piston.git",
+    "directory": "packages/create-piston"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "bin": {
+    "create-piston": "./bin/create-piston.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/write-versions.mjs",
+    "test": "vitest run",
+    "test:e2e": "vitest run -c vitest.e2e.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
