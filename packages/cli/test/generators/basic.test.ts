@@ -11,6 +11,7 @@ import {
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { generateObjectFiles } from '../../src/generators/index.js'
 import { copyModelsFixture, runPiston } from '../support/models-fixture.js'
 
 const exec = promisify(execFile)
@@ -486,7 +487,38 @@ test('the failed-jobs generator requires @pistonjs/jobs and behaves like other g
   )
 })
 
-test('the object generator requires @pistonjs/objects, writes methods and tests, and refuses invalid names', async () => {
+test('the object generator refuses method names that a Durable Object uses itself', async () => {
+  for (const method of [
+    'fetch',
+    'connect',
+    'alarm',
+    'webSocketMessage',
+    'webSocketClose',
+    'webSocketError',
+    'name',
+    'id',
+    'dup',
+    'then',
+    'constructor',
+    'cached',
+    'laterIn',
+    'ctx',
+    'env',
+  ]) {
+    await expect(
+      generateObjectFiles(root, 'BadMethods', [method], {}),
+      method,
+    ).rejects.toThrow(`Durable Objects use the name ${method} themselves`)
+  }
+
+  await expect(
+    generateObjectFiles(root, 'BadMethods', ['today', 'today'], {}),
+  ).rejects.toThrow('already in use')
+
+  expect(has('app/objects')).toBe(false)
+})
+
+test('the object generator requires @pistonjs/objects and writes methods and tests', async () => {
   const missingPackage = await run('g', 'object', 'LiveScores', 'today')
   expect(missingPackage).toMatchObject({ status: 1, stdout: '' })
   expect(missingPackage.stderr).toContain('@pistonjs/objects')
@@ -603,37 +635,6 @@ test('the object generator requires @pistonjs/objects, writes methods and tests,
     status: 1,
     stderr: expect.stringContaining('ApplicationObject'),
   })
-
-  for (const method of [
-    'fetch',
-    'connect',
-    'alarm',
-    'webSocketMessage',
-    'webSocketClose',
-    'webSocketError',
-    'name',
-    'id',
-    'dup',
-    'then',
-    'constructor',
-    'cached',
-    'laterIn',
-    'ctx',
-    'env',
-  ]) {
-    const rejected = await run('g', 'object', 'BadMethods', method)
-    expect(rejected, method).toMatchObject({ status: 1, stdout: '' })
-    expect(rejected.stderr, method).toContain(method)
-  }
-
-  expect(
-    await run('g', 'object', 'BadMethods', 'today', 'today'),
-  ).toMatchObject({
-    status: 1,
-    stderr: expect.stringContaining('already in use'),
-  })
-
-  expect(has('app/objects/bad_methods.ts')).toBe(false)
 
   await expectFormat(
     'app/objects/application_object.ts',
