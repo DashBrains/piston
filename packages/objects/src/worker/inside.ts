@@ -35,7 +35,7 @@ export interface InsideHandlers {
 }
 
 interface JobStub {
-  '~piston:job'(job: string, args: unknown): Promise<void>
+  '~piston:job'(name: string, job: string, args: unknown): Promise<void>
 }
 
 const jobObject = new AsyncLocalStorage<ObjectReference | undefined>()
@@ -61,7 +61,7 @@ export function jobObjects(...exported: readonly ObjectClass[]): {
         const stub = objectStubForName(object, name) as unknown as JobStub
 
         try {
-          await stub['~piston:job'](job, args)
+          await stub['~piston:job'](name, job, args)
         } catch (error) {
           throw callerError(object, name, error)
         }
@@ -94,10 +94,10 @@ export function addInsideMethods<Wrapper extends object>(
 ): void {
   async function enter<Result>(
     wrapper: Wrapper,
+    name: string,
     callback: () => Promise<Result>,
   ): Promise<Result> {
-    const { id } = state(wrapper)
-    const reference = { class: object.name, name: id.name ?? String(id) }
+    const reference = { class: object.name, name }
 
     try {
       return await run(wrapper, () => jobObject.run(reference, callback))
@@ -110,10 +110,10 @@ export function addInsideMethods<Wrapper extends object>(
     '~piston:request': {
       value(
         this: Wrapper,
-        { block, cf }: ForwardedRequest,
+        { block, name, cf }: ForwardedRequest,
         request: Request,
       ): Promise<Response> {
-        return enter(this, async () => {
+        return enter(this, name, async () => {
           if (handlers.answer === undefined) {
             throw new Error(
               `This Worker cannot answer r.inside(${object.name}). Load it through piston() or pistonTest().`,
@@ -130,8 +130,13 @@ export function addInsideMethods<Wrapper extends object>(
       },
     },
     '~piston:job': {
-      value(this: Wrapper, job: string, args: unknown): Promise<void> {
-        return enter(this, async () => {
+      value(
+        this: Wrapper,
+        name: string,
+        job: string,
+        args: unknown,
+      ): Promise<void> {
+        return enter(this, name, async () => {
           if (handlers.runJob === undefined) {
             throw new Error(
               `This Worker cannot run ${job} in ${object.name}. Add @pistonjs/jobs and load the Worker through piston() or pistonTest().`,

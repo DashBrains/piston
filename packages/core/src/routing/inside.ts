@@ -1,4 +1,5 @@
 import { type Context, type Handler, type Hono } from 'hono'
+import { cloneRawRequest } from 'hono/request'
 import { ApplicationError } from '../errors/index.js'
 
 const objectClassSymbol = Symbol.for('piston.object.class')
@@ -35,7 +36,7 @@ const insideApps = new WeakMap<object, Map<string, Hono>>()
 
 interface InsideTransport {
   readonly owner: InsideObjectClass
-  request(block: string, request: Request): Promise<Response>
+  request(block: string, request: Request, cf: unknown): Promise<Response>
 }
 
 interface LookupObjectClass extends InsideObjectClass {
@@ -160,7 +161,11 @@ export function createInsideForwarder(
 
     const client = await selectClient(c)
     const transport = readInsideTransport(client, objectClass)
-    const response = await transport.request(blockKey, c.req.raw)
+    const { raw } = c.req
+
+    // Middleware or the selector may have read the body. Hono keeps a copy.
+    const request = raw.bodyUsed ? await cloneRawRequest(c.req) : raw
+    const response = await transport.request(blockKey, request, raw.cf)
 
     // Merge headers prepared by outer middleware and keep response headers mutable.
     return c.newResponse(response.body, response)

@@ -64,7 +64,7 @@ export function objectClient<T extends DurableObject<unknown>>(
       )
   }
 
-  addInsideRequest(methods, object, call)
+  addInsideRequest(methods, object, name ?? sharedName, call)
 
   // The class supplies the callable keys and signatures. RPC carries the result.
   return methods as unknown as ObjectStub<T>

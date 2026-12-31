@@ -55,8 +55,7 @@ export async function runQueuedJob(
 ): Promise<void> {
   const message = jobMessageSchema.parse(body)
   const job = findJob(classes, message.job)
-  const args = await parseArgs(job, message.args)
-  const run = jobRun(message, job, args)
+  const run = await jobRun(message, job)
 
   try {
     await run()
@@ -103,7 +102,7 @@ async function consume(
       )
     }
 
-    run = jobRun(body, job, await parseArgs(job, body.args))
+    run = await jobRun(body, job)
   } catch (error) {
     await fail(message, body, asError(error), failedQueue, random)
 
@@ -137,13 +136,19 @@ async function consume(
   message.ack()
 }
 
-/** Decides where a job runs before it starts, so an unknown class is no retry. */
-function jobRun(
+/**
+ * Decides where a job runs before it starts, so an unknown class is no retry.
+ * An object reads the arguments itself, because their schema may use its models.
+ */
+async function jobRun(
   { object, ...body }: JobMessage,
   job: JobClass,
-  args: unknown,
-): () => Promise<void> {
-  if (object === undefined) return () => performJob(job, args)
+): Promise<() => Promise<void>> {
+  if (object === undefined) {
+    const args = await parseArgs(job, body.args)
+
+    return () => performJob(job, args)
+  }
 
   const runInObject = objectRunner(object.class)
 

@@ -1,4 +1,4 @@
-import { reset } from 'cloudflare:test'
+import { reset, runInDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { Controller, routes } from '@pistonjs/core'
 import { routesOf } from '@pistonjs/core/routing'
@@ -19,6 +19,7 @@ import {
 import { resetRegistry } from './registry-storage.js'
 import { Product, Store } from './store.js'
 import { DurableObject } from '@pistonjs/objects'
+import { jobObjects } from '@pistonjs/objects/worker'
 
 function send(url: string, init?: RequestInit): Promise<Response> {
   return exports.default.fetch(url, { redirect: 'manual', ...init })
@@ -316,6 +317,65 @@ test('supports multipart uploads, _method in query string, and large bodies', as
       last: 99,
     })
   }
+})
+
+test('forwards a body that middleware or the selector already read', async () => {
+  const app = routes((r) => {
+    r.use('/read-by-middleware', async (c, next) => {
+      await c.req.json()
+      await next()
+    })
+
+    r.inside(
+      Store,
+      async (c) => {
+        const { store } = await c.req.json<{ store: string }>()
+
+        return Store.named(store)
+      },
+      (r) => {
+        r.post('/read-by-middleware', async (c) => c.json(await c.req.json()))
+        r.post('/read-by-selector', async (c) => c.json(await c.req.json()))
+      },
+    )
+  })
+
+  const body = { store: 'chosen', color: 'blue' }
+
+  for (const path of ['/read-by-middleware', '/read-by-selector']) {
+    const response = await app.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+
+    expect(await response.json()).toEqual(body)
+  }
+})
+
+test('gives jobs the name of an object that an ID opened first', async () => {
+  const namespace = exports.Store
+  const id = namespace.idFromString(String(namespace.idFromName('by-id')))
+
+  const name = await runInDurableObject(
+    namespace.get(id),
+    (_wrapper, { id }) => id.name,
+  )
+
+  expect(name).toBeUndefined()
+
+  const app = routes((r) => {
+    r.inside(
+      Store,
+      () => Store.named('by-id'),
+      (r) => {
+        r.get('/job-object', (c) => c.json(jobObjects(Store).current()))
+      },
+    )
+  })
+
+  const response = await app.request('/job-object')
+  expect(await response.json()).toEqual({ class: 'Store', name: 'by-id' })
 })
 
 test('streams request bodies into the object without buffering', async () => {

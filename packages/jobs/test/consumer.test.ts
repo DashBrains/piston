@@ -466,6 +466,43 @@ test('throws when a failed queue batch arrives without FailedJob loaded', async 
   ).rejects.toThrow('No FailedJob class is loaded.')
 })
 
+test('leaves the arguments of an object job to the object', async () => {
+  const dispatch =
+    vi.fn<(name: string, job: string, args: unknown) => Promise<void>>()
+
+  connectJobObjects({ current: () => undefined, runnerFor: () => dispatch })
+
+  class ReadsObjectJob extends Job.args({
+    id: z.number().transform((): string => {
+      throw new Error('This model is stored in an object.')
+    }),
+  }) {
+    override perform(): void {}
+  }
+
+  try {
+    const item = {
+      ...message('ReadsObjectJob', { id: 7 }),
+      body: {
+        job: 'ReadsObjectJob',
+        args: { id: 7 },
+        object: { class: 'Store', name: 'acme' },
+      },
+    }
+
+    const consumer = createJobConsumer({ ReadsObjectJob }, () => 0.5)
+    await consumer(batch(item), { FAILED_JOBS: failedQueue() })
+
+    expect(dispatch).toHaveBeenCalledWith('acme', 'ReadsObjectJob', { id: 7 })
+    expect(item.ack).toHaveBeenCalledOnce()
+  } finally {
+    connectJobObjects({
+      current: () => undefined,
+      runnerFor: () => undefined,
+    })
+  }
+})
+
 test('dispatches object jobs, preserves object in failures, drops missing objects, and rejects unknown classes', async () => {
   const dispatch =
     vi.fn<(name: string, job: string, args: unknown) => Promise<void>>()
