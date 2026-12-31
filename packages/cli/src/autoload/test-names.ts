@@ -11,14 +11,26 @@ const jobHelperNames = [
   'runSchedule',
 ]
 
+const objectHelperNames = ['runInObject']
+
 const testingEntry = '@pistonjs/cli/testing'
+
+export interface TestNameFeatures {
+  readonly jobs: boolean
+  readonly objects: boolean
+}
 
 export function namesForTests(
   factories: AppClasses,
   resolve: (file: string) => string,
-  jobs: boolean,
+  { jobs, objects }: TestNameFeatures,
 ): Map<string, string> {
-  const helpers = jobs ? [...helperNames, ...jobHelperNames] : helperNames
+  const helpers = [
+    ...helperNames,
+    ...(jobs ? jobHelperNames : []),
+    ...(objects ? objectHelperNames : []),
+  ]
+
   const names = new Map(helpers.map((name) => [name, testingEntry]))
 
   for (const [name, file] of factories) names.set(name, resolve(file))
@@ -29,14 +41,14 @@ export function namesForTests(
 export function writeTestNames(
   root: string,
   factories: AppClasses,
-  jobs: boolean,
+  features: TestNameFeatures,
 ): void {
   const folder = `${root}/test/.piston`
 
   const names = namesForTests(
     factories,
     (file) => `../../${file.replace(/\.ts$/, '.js')}`,
-    jobs,
+    features,
   )
 
   mkdirSync(folder, { recursive: true })

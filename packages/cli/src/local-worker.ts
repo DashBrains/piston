@@ -9,9 +9,13 @@ import {
   normalizePath,
 } from 'vite'
 import { autoload } from './autoload/index.js'
-import { classesFile } from './autoload/generated-files.js'
+import { applicationPackages, objectsPackage } from './application-packages.js'
+import { findAppClasses } from './autoload/app-classes.js'
+import { classesFile, objectsFile } from './autoload/generated-files.js'
+import { findObjectClasses } from './autoload/objects.js'
 import { withDatabase } from './database/binding.js'
 import { loadViteOptions } from './run-in-node.js'
+import { withObjects } from './vite/object-exports.js'
 import { workerSettings } from './worker-settings.js'
 
 export const recordedJobsModule = 'virtual:piston-recorded-jobs'
@@ -52,6 +56,20 @@ async function openLocalWorker(
 ): Promise<LocalWorker & { readonly preparedPackages: boolean }> {
   const resolvedRoot = normalizePath(realpathSync(root))
   const viteOptions = await loadViteOptions(root)
+  const packages = applicationPackages(resolvedRoot)
+
+  const objects = findObjectClasses(
+    resolvedRoot,
+    findAppClasses(resolvedRoot),
+    packages,
+  )
+
+  // Seeds and jobs call the application's Durable Objects, so this Worker
+  // exports them too.
+  const render = (): string =>
+    packages.has(objectsPackage)
+      ? `export * from ${JSON.stringify(`/${objectsFile}`)}\n${options.render()}`
+      : options.render()
 
   // A cache of its own keeps CLI runs from replacing the dev server's packages.
   const cacheDir = path.join(
@@ -71,7 +89,7 @@ async function openLocalWorker(
     server: { host: '127.0.0.1', port: 0, watch: null, ws: false },
     plugins: [
       autoload({ routes: false }),
-      localWorkerPlugin(resolvedRoot, options.entry, options.render),
+      localWorkerPlugin(resolvedRoot, options.entry, render),
       cloudflare({
         types: { generate: false },
         // Avoid port 9229 conflicts with a running dev server or parallel tests.
@@ -89,6 +107,9 @@ async function openLocalWorker(
               ...worker,
               entrypoint: options.entry,
               env: withDatabase(worker.env),
+              ...(objects.size > 0 && {
+                exports: withObjects(worker.exports, objects),
+              }),
             },
           }
         },

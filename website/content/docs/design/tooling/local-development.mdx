@@ -28,7 +28,7 @@ Local cron runs on demand. Send a request to `/cdn-cgi/local/scheduled` with the
 curl --get --data-urlencode 'cron=0 6 * * *' http://localhost:5173/cdn-cgi/local/scheduled
 ```
 
-The Worker's scheduled handler enqueues the matching jobs and the local queue consumer runs them. The endpoint also works in `vite preview` after a build. The dev server restarts when `config/schedule.ts` or a file that it imports changes, and when you add or remove `FailedJob`. A restart empties the local queue, so jobs that wait for a delay or a retry are lost.
+The Worker's scheduled handler enqueues the matching jobs and the local queue consumer runs them. The endpoint also works in `vite preview` after a build. The dev server restarts when `config/schedule.ts` or a file that it imports changes, when you add or remove `FailedJob`, and when you add, remove or toggle `abstract` on a Durable Object class in `app/objects/`. A restart empties the local queue, so jobs that wait for a delay or a retry are lost.
 
 ## To settle
 

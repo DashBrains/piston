@@ -4,6 +4,7 @@ import path from 'node:path'
 import * as core from '@pistonjs/core'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { findAppClasses } from '../src/autoload/app-classes.js'
+import { findObjectClasses } from '../src/autoload/objects.js'
 import { namesByPackage } from '../src/autoload/piston-names.js'
 
 let root = ''
@@ -62,6 +63,7 @@ test.each([
   ['app/models/record.ts', 'Record', 'TypeScript'],
   ['app/controllers/controller.ts', 'Controller', 'Piston'],
   ['app/models/model.ts', 'Model', 'Piston'],
+  ['app/objects/durable_object.ts', 'DurableObject', 'Piston'],
 ])('%s is rejected because the name is taken', (file, name, owner) => {
   addFile(file)
 
@@ -80,5 +82,52 @@ test('a name that is no value in a Worker is allowed', () => {
 test('every value that core exports is autoloaded', () => {
   expect([...(namesByPackage['@pistonjs/core'] ?? [])].sort()).toEqual(
     Object.keys(core).sort(),
+  )
+})
+
+test('findObjectClasses finds concrete classes in app/objects/ and its subfolders', () => {
+  const write = (file: string, content: string): void => {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+    writeFileSync(path.join(root, file), content)
+  }
+
+  write(
+    'app/objects/application_object.ts',
+    'export class ApplicationObject extends DurableObject {}\n',
+  )
+
+  write(
+    'app/objects/base_room.ts',
+    'export abstract class BaseRoom extends ApplicationObject {}\n',
+  )
+
+  write(
+    'app/objects/shared_base.ts',
+    'abstract class SharedBase extends ApplicationObject {}\nexport { SharedBase }\n',
+  )
+
+  write(
+    'app/objects/live_scores.ts',
+    'export class LiveScores extends ApplicationObject {}\n',
+  )
+
+  write(
+    'app/objects/rooms/chat_room.ts',
+    'abstract class Helper {}\nexport class ChatRoom extends BaseRoom {}\n',
+  )
+
+  write('app/models/post.ts', 'export class Post extends ApplicationModel {}\n')
+
+  const classes = findAppClasses(root)
+
+  expect([
+    ...findObjectClasses(root, classes, new Set(['@pistonjs/objects'])),
+  ]).toEqual([
+    ['LiveScores', 'app/objects/live_scores.ts'],
+    ['ChatRoom', 'app/objects/rooms/chat_room.ts'],
+  ])
+
+  expect(() => findObjectClasses(root, classes, new Set())).toThrow(
+    'does not depend on @pistonjs/objects',
   )
 })

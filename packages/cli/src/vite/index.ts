@@ -6,8 +6,13 @@ import {
   databasePackage,
   jobsPackage,
 } from '../application-packages.js'
-import { findAppClasses } from '../autoload/app-classes.js'
+import { type AppClasses, findAppClasses } from '../autoload/app-classes.js'
 import { autoload, workerEntry } from '../autoload/index.js'
+import {
+  findObjectClasses,
+  objectsChanged,
+  objectsDirectory,
+} from '../autoload/objects.js'
 import { withDatabase } from '../database/binding.js'
 import {
   type ScheduleConfig,
@@ -15,6 +20,7 @@ import {
   scheduleFile,
 } from '../schedules/read.js'
 import { cloudflareConfigFile, workerSettings } from '../worker-settings.js'
+import { withObjects } from './object-exports.js'
 import { restartOnChange } from './restart.js'
 
 const maxQueueName = 63
@@ -24,6 +30,7 @@ export function piston(): PluginOption[] {
   let database = false
   let jobs = false
   let failedJobs = false
+  let objects: AppClasses = new Map()
   let schedule: ScheduleConfig | undefined
 
   const packages: Plugin = {
@@ -31,9 +38,11 @@ export function piston(): PluginOption[] {
     async config(config, { command, isPreview, mode }) {
       const root = normalizePath(realpathSync(config.root ?? process.cwd()))
       const dependencies = applicationPackages(root)
+      const classes = findAppClasses(root)
       database = dependencies.has(databasePackage)
       jobs = dependencies.has(jobsPackage)
-      failedJobs = jobs && findAppClasses(root).has('FailedJob')
+      failedJobs = jobs && classes.has('FailedJob')
+      objects = findObjectClasses(root, classes, dependencies)
 
       schedule = isPreview ? undefined : await readSchedule(root, mode, config)
 
@@ -47,10 +56,11 @@ export function piston(): PluginOption[] {
       }
     },
     configureServer(server) {
-      const app = `${server.config.root}/app/`
+      const { root } = server.config
+      const app = `${root}/app/`
 
       const files = new Set([
-        `${server.config.root}/${scheduleFile}`,
+        `${root}/${scheduleFile}`,
         ...(schedule?.files ?? []),
       ])
 
@@ -59,12 +69,13 @@ export function piston(): PluginOption[] {
         (event, file) =>
           files.has(file) ||
           // Cloudflare's plugin watches this file once it exists.
-          (event === 'add' &&
-            file === `${server.config.root}/${cloudflareConfigFile}`) ||
+          (event === 'add' && file === `${root}/${cloudflareConfigFile}`) ||
           (jobs &&
             event !== 'change' &&
             file.startsWith(app) &&
-            file.endsWith('/failed_job.ts')),
+            file.endsWith('/failed_job.ts')) ||
+          (file.startsWith(`${root}/${objectsDirectory}`) &&
+            objectsMayHaveChanged(root, objects)),
       )
     },
   }
@@ -159,8 +170,21 @@ export function piston(): PluginOption[] {
           ]
         }
 
+        if (objects.size > 0) {
+          worker.exports = withObjects(worker.exports, objects)
+        }
+
         return { ...config, worker }
       },
     }),
   ]
+}
+
+function objectsMayHaveChanged(root: string, before: AppClasses): boolean {
+  try {
+    return objectsChanged(root, before)
+  } catch {
+    // The restart fails with the same error, logs it and keeps this server.
+    return true
+  }
 }

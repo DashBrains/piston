@@ -8,12 +8,20 @@ import {
   applicationPackages,
   databasePackage,
   jobsPackage,
+  objectsPackage,
 } from '../application-packages.js'
+import { type AppClasses, findAppClasses } from '../autoload/app-classes.js'
 import { autoload, workerEntry } from '../autoload/index.js'
+import {
+  findObjectClasses,
+  objectsChanged,
+  objectsDirectory,
+} from '../autoload/objects.js'
 import { databaseBinding } from '../database/binding.js'
 import { migrationsDirectory } from '../migrations/directory.js'
-import { workerSettings } from '../worker-settings.js'
 import { scheduleFile } from '../schedules/read.js'
+import { restartOnChange } from '../vite/restart.js'
+import { workerSettings } from '../worker-settings.js'
 import { readTestBindings } from './bindings.js'
 import { storageSetup, writeStorageSetup } from './storage-setup.js'
 
@@ -22,6 +30,8 @@ export function pistonTest(): PluginOption[] {
   let root = process.cwd()
   let database = false
   let jobs = false
+  let objects = false
+  let objectClasses: AppClasses = new Map()
   let bindings: Awaited<ReturnType<typeof readTestBindings>>
 
   return [
@@ -32,6 +42,13 @@ export function pistonTest(): PluginOption[] {
         const dependencies = applicationPackages(root)
         database = dependencies.has(databasePackage)
         jobs = dependencies.has(jobsPackage)
+        objects = dependencies.has(objectsPackage)
+
+        objectClasses = findObjectClasses(
+          root,
+          findAppClasses(root),
+          dependencies,
+        )
 
         const reserved = new Set([
           ...(database ? [databaseBinding] : []),
@@ -39,7 +56,7 @@ export function pistonTest(): PluginOption[] {
         ])
 
         bindings = await readTestBindings(root, mode, reserved)
-        await writeStorageSetup(root, { database, jobs })
+        await writeStorageSetup(root, { database, jobs, objects })
 
         return {
           test: {
@@ -70,6 +87,18 @@ export function pistonTest(): PluginOption[] {
         const migrations = path.posix.join(root, migrationsDirectory)
         let pending = Promise.resolve()
 
+        // workerd learns the names of the Durable Objects when it starts.
+        restartOnChange(server, (_event, file) => {
+          if (!file.startsWith(`${root}/${objectsDirectory}`)) return false
+
+          try {
+            return objectsChanged(root, objectClasses)
+          } catch {
+            // Autoloading reports the mistake. The next edit compares again.
+            return false
+          }
+        })
+
         // Vitest reruns the project's tests when a setup file changes.
         server.watcher.on('all', (event, file) => {
           if (event !== 'add' && event !== 'change' && event !== 'unlink')
@@ -90,7 +119,7 @@ export function pistonTest(): PluginOption[] {
           if (!isMigration && !isSchedule) return
 
           pending = pending
-            .then(() => writeStorageSetup(root, { database, jobs }))
+            .then(() => writeStorageSetup(root, { database, jobs, objects }))
             .catch((error: unknown) => {
               server.config.logger.error(String(error))
             })
@@ -98,7 +127,7 @@ export function pistonTest(): PluginOption[] {
       },
     },
     autoload({ tests: true }),
-    // A function, because `database` is known only after the config hook.
+    // A function, because bindings and classes are known only after config.
     cloudflareTest(() => ({
       main: workerEntry,
       miniflare: {
@@ -106,6 +135,11 @@ export function pistonTest(): PluginOption[] {
         ...(bindings !== undefined && { bindings }),
         ...(database && {
           d1Databases: { [databaseBinding]: databaseBinding },
+        }),
+        ...(objectClasses.size > 0 && {
+          additionalUnboundDurableObjects: [...objectClasses.keys()].map(
+            (className) => ({ className, useSQLite: true }),
+          ),
         }),
       },
     })),

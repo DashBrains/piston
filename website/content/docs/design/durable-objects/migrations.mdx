@@ -1,16 +1,19 @@
 ---
 title: Object migrations
-description: Planned way to change the tables inside every object.
+description: Change tables inside objects, and rename or delete Durable Object classes safely.
 features:
   Migrating an object when it wakes: designed
-  Renaming or removing a class: designed
+  Renaming or removing a class: built
 ---
 
-<Callout title="Draft">
-  This is a first proposal. Nothing on this page is agreed or built.
+<Callout title="Status">
+  `static models` with migrations on wake is agreed and not built yet. Renaming
+  or deleting a class through `exports` in `cloudflare.config.ts` is built.
 </Callout>
 
-Each store has its own database, so no single command can migrate them all at once. `piston generate migration` writes the migrations for `Store` to `db/objects/store/`, and the build bundles them into the Worker. An object applies its pending migrations when it next wakes, before it handles a call.
+## Tables inside an object
+
+Each store has its own database, so no single command can migrate them all at once. In the agreed design, `piston generate migration` writes the migrations for `Store` to `db/objects/store/`, and the build bundles them into the Worker. An object applies its pending migrations when it next wakes, before it handles a call.
 
 Each migration commits together with its version number. If one fails, the object keeps its last good version and its calls throw `MigrationFailed` until a deploy fixes it. Cloudflare resets an object that [blocks for 30 seconds](https://developers.cloudflare.com/durable-objects/api/state/#blockconcurrencywhile), so split a long data change into several migrations.
 
@@ -18,6 +21,53 @@ Each migration commits together with its version number. If one fails, the objec
 
 ## Renaming or removing a class
 
-Cloudflare needs to know whether a missing class was renamed or deleted, and [deleting one erases the data](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) of all its objects. Piston cannot tell from the source files. It keeps the known classes in `db/objects.json`, which you commit.
+Piston adds `{ type: 'durable-object', storage: 'sqlite' }` to `worker.exports` for every live class in `app/objects/` (excluding `application_object.ts` and `abstract` classes). Cloudflare needs an explicit entry when a deployed class is renamed or deleted, so declare those transitions in `cloudflare.config.ts` under `exports`. Piston keeps every entry you write there alongside the live classes it generates.
 
-The build adds new classes to that file and fails when a listed class is missing. Run `piston objects rename Store Shop` or `piston objects delete Store` to record which one you meant.
+<Callout type="warn" title="Deleting a class erases its data">
+  Marking a Durable Object class as deleted permanently deletes every instance
+  and all stored data for that class on deploy. Read [Cloudflare's Durable
+  Objects
+  migrations](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/)
+  guide before removing a class in production.
+</Callout>
+
+To rename `Store` to `Shop` while keeping its existing instances and data, rename the file and class to `app/objects/shop.ts` (`Shop`), and add a `renamed` entry for the old name in `cloudflare.config.ts`.
+
+```ts title="cloudflare.config.ts"
+import { defineWorker } from '@pistonjs/cli/config'
+
+export default {
+  worker: defineWorker({
+    name: 'my-app',
+    exports: {
+      Store: {
+        type: 'durable-object',
+        state: 'renamed',
+        renamedTo: 'Shop',
+      },
+    },
+  }),
+}
+```
+
+While the deploy rolls out, calls to the class can fail for a few seconds. Cloudflare avoids that with [three deploys that export the class under both names](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#avoid-downtime-during-a-rename). Piston exports a class only under its own name, so it does not support that sequence yet.
+
+To delete `OldStore` and permanently erase all of its data, remove `app/objects/old_store.ts` and add a `deleted` entry in `cloudflare.config.ts`.
+
+```ts title="cloudflare.config.ts"
+import { defineWorker } from '@pistonjs/cli/config'
+
+export default {
+  worker: defineWorker({
+    name: 'my-app',
+    exports: {
+      OldStore: {
+        type: 'durable-object',
+        state: 'deleted',
+      },
+    },
+  }),
+}
+```
+
+If `cloudflare.config.ts` marks a class as `deleted`, `renamed` or `transferred` while its file still exists in `app/objects/`, the build stops with an error naming both the class and the file.

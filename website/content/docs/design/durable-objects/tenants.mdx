@@ -3,12 +3,12 @@ title: Tenants
 description: Planned routes that run a whole request inside one customer's object.
 features:
   Requests that run inside an object: designed
-  Methods called from outside: designed
+  Methods called from outside: built
 ---
 
-<Callout title="Draft">
-  Running a request inside an object, and calling its methods from outside, are
-  agreed. The rest is a proposal. Nothing on this page is built.
+<Callout title="Agreed, not built">
+  Running a request inside an object with `r.inside` is agreed and not built
+  yet. Calling an object's methods from outside is built.
 </Callout>
 
 A tenant is one customer with its own data, such as a shop. Each tenant is a [Durable Object with its own database](/docs/design/durable-objects/registry).

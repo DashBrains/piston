@@ -10,6 +10,7 @@ export const storageSetup = '.piston/test-storage.js'
 interface SetupOptions {
   readonly database: boolean
   readonly jobs: boolean
+  readonly objects: boolean
 }
 
 export async function writeStorageSetup(
@@ -25,24 +26,42 @@ export async function writeStorageSetup(
 
 async function renderStorageSetup(
   root: string,
-  { database, jobs }: SetupOptions,
+  { database, jobs, objects }: SetupOptions,
 ): Promise<string> {
   const schedule = jobs && existsSync(path.join(root, scheduleFile))
 
   try {
     const migrations = database ? await readMigrations(root) : []
 
+    const cloudflareTestImports = [
+      ...(database ? ['applyD1Migrations', 'env'] : []),
+      'reset',
+      ...(objects ? ['runInDurableObject'] : []),
+    ]
+
+    const testingImports = [
+      ...(jobs ? ['withRecordedJobs'] : []),
+      ...(objects ? ['setObjectRunner'] : []),
+    ]
+
     return [
       generatedNotice,
-      database
-        ? `import { applyD1Migrations, env, reset } from 'cloudflare:test'`
-        : `import { reset } from 'cloudflare:test'`,
+      `import { ${cloudflareTestImports.join(', ')} } from 'cloudflare:test'`,
       `import { aroundEach } from 'vitest'`,
+      ...(testingImports.length > 0
+        ? [
+            `import { ${testingImports.join(', ')} } from '@pistonjs/cli/testing'`,
+          ]
+        : []),
       ...(jobs
         ? [
-            `import { withRecordedJobs } from '@pistonjs/cli/testing'`,
             `import { runQueuedJob } from '@pistonjs/jobs/worker'`,
             `import * as classes from './loaded-classes.js'`,
+          ]
+        : []),
+      ...(objects
+        ? [
+            `import { durableObjectStub, objectInstance } from '@pistonjs/objects/worker'`,
           ]
         : []),
       ...(schedule
@@ -55,6 +74,12 @@ async function renderStorageSetup(
       // The plugin has no public function for this. Its version is pinned.
       `import { waitForGlobalWaitUntil } from 'cloudflare:test-internal'`,
       '',
+      ...(objects
+        ? [
+            'setObjectRunner({ runInDurableObject, durableObjectStub, objectInstance })',
+            '',
+          ]
+        : []),
       ...(schedule
         ? [
             'const testSchedule = {',

@@ -9,9 +9,9 @@ features:
   Hibernation: designed
 ---
 
-<Callout title="Draft">
-  A separate class for channels is agreed. The rest is a proposal. Nothing on
-  this page is built.
+<Callout title="Agreed, not built">
+  Rooms with `static models`, broadcasts and channels with
+  `ApplicationChannel.message(...)` are agreed and not built yet.
 </Callout>
 
 A room is an ordinary Durable Object with its own data and methods. A channel is how browsers connect to it. The room works without a channel, so a job or another object can use it when nobody is online.
@@ -50,18 +50,22 @@ Piston stops there. Showing who is online and sending missed messages are up to 
 ## The channel
 
 ```ts title="app/channels/room_channel.ts"
-export class RoomChannel extends ApplicationChannel {
+import * as z from 'zod'
+
+export class RoomChannel extends ApplicationChannel.message({
+  body: z.string(),
+}) {
   authorize() {
     return this.user.canJoin(this.room.id)
   }
 
-  received(message: { body: string }) {
-    return this.room.post(this.user.id, message.body)
+  received() {
+    return this.room.post(this.user.id, this.message.body)
   }
 }
 ```
 
-`RoomChannel` connects to `Room` because of its name. A browser message and a server call both end in `post`, so they follow the same rules.
+`ApplicationChannel.message(...)` names the data that a browser sends, and Zod checks it before `received` runs. `this.message` holds the result, as `this.args` does in a job. `RoomChannel` connects to `Room` because of its name. A browser message and a server call both end in `post`, so they follow the same rules.
 
 Piston uses the [WebSocket hibernation API](https://developers.cloudflare.com/durable-objects/best-practices/websockets/), so an idle room leaves memory while its browsers stay connected. One object accepts [at most 32,768 connections](https://developers.cloudflare.com/durable-objects/api/state/), and heavy traffic lowers that number.
 
@@ -73,7 +77,6 @@ Two objects cannot commit together. When a community deletes a room, it must be 
 
 ## Open questions
 
-- Does a channel name its messages the way a job names its arguments, so that Zod checks what a browser sends?
 - How does a room with more connections than one object accepts split its audience?
 - How does an object keep links to the objects that it owns?
 

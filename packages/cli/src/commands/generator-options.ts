@@ -13,7 +13,7 @@ interface GeneratorArgs {
 
 export function generatorArgs(
   args: string[],
-  kind: 'model' | 'error' | 'form' | 'controller' | 'job',
+  kind: 'model' | 'error' | 'form' | 'controller' | 'job' | 'object',
 ): GeneratorArgs | undefined {
   try {
     const { positionals, values } = parseArgs({

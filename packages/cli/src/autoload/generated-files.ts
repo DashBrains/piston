@@ -1,8 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { databasePackage, jobsPackage } from '../application-packages.js'
+import {
+  databasePackage,
+  jobsPackage,
+  objectsPackage,
+} from '../application-packages.js'
 import { scheduleFile } from '../schedules/read.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
 import { type AppClasses } from './app-classes.js'
+import { findObjectClasses } from './objects.js'
 import { typeDeclarationsFor } from './piston-names.js'
 import { renderRuntimeTypes } from './runtime-types.js'
 
@@ -12,6 +17,9 @@ export const generatedNotice =
 
 /** The Worker's entry, relative to the application's root. */
 export const workerEntry = `${folder}/worker.ts`
+
+/** Exports the Durable Objects for every Worker that runs the application. */
+export const objectsFile = `${folder}/objects.ts`
 
 /** Loads every class. */
 export const classesFile = `${folder}/classes.js`
@@ -27,12 +35,22 @@ export function writeGeneratedFiles(
   pistonNames: ReadonlyMap<string, string>,
 ): void {
   const jobs = packages.has(jobsPackage)
+  const objects = packages.has(objectsPackage)
+  const objectClasses = findObjectClasses(root, classes, packages)
 
   const files = {
-    [workerEntry]: renderWorker(
+    [workerEntry]: renderWorker({
       jobs,
-      jobs && existsSync(`${root}/${scheduleFile}`),
-    ),
+      scheduled: jobs && existsSync(`${root}/${scheduleFile}`),
+      objects,
+    }),
+    // An old file would import a class that is gone.
+    ...((objects || existsSync(`${root}/${objectsFile}`)) && {
+      [objectsFile]: renderObjects(
+        objectClasses,
+        packages.has(databasePackage),
+      ),
+    }),
     [classesFile]: renderClasses(classes),
     [loadedClassesFile]: renderLoadedClasses(classes),
     // Not a .d.ts file, because skipLibCheck hides errors in those.
@@ -42,9 +60,11 @@ export function writeGeneratedFiles(
       pistonNames,
       existsSync(`${root}/${cloudflareConfigFile}`),
     ),
-    [`${folder}/runtime.d.ts`]: renderRuntimeTypes(new Set(classes.keys())),
-    // The queue consumer passes the classes on without looking at their types.
-    ...(packages.has(jobsPackage) && {
+    [`${folder}/runtime.d.ts`]: renderRuntimeTypes(
+      new Set([...classes.keys(), ...pistonNames.keys()]),
+    ),
+    // The Worker's entry passes the classes on without looking at their types.
+    ...((jobs || objects) && {
       [`${folder}/loaded-classes.d.ts`]: `${generatedNotice}\nexport {}\n`,
     }),
   }
@@ -56,24 +76,64 @@ export function writeGeneratedFiles(
   }
 }
 
-function renderWorker(jobs: boolean, scheduled: boolean): string {
-  const handler = jobs
-    ? [
-        `import { createJobConsumer } from '@pistonjs/jobs/worker'`,
-        `import * as classes from './loaded-classes.js'`,
-        `import app from '../config/routes.js'`,
-        ...(scheduled
-          ? [
-              `import { createScheduleHandler } from '@pistonjs/jobs/worker'`,
-              `import schedule from '../config/schedule.js'`,
-            ]
-          : []),
-        '',
-        `export default { fetch: app.fetch, queue: createJobConsumer(classes)${scheduled ? ', scheduled: createScheduleHandler(schedule)' : ''} }`,
-      ]
-    : [`export { default } from '../config/routes.js'`]
+interface WorkerParts {
+  readonly jobs: boolean
+  readonly scheduled: boolean
+  readonly objects: boolean
+}
 
-  return [generatedNotice, `import './classes.js'`, ...handler, ''].join('\n')
+function renderWorker({ jobs, scheduled, objects }: WorkerParts): string {
+  return [
+    generatedNotice,
+    `import './classes.js'`,
+    ...(jobs ? [`import * as classes from './loaded-classes.js'`] : []),
+    ...(objects ? [`export * from './objects.js'`] : []),
+    ...(jobs
+      ? renderJobs(scheduled)
+      : [`export { default } from '../config/routes.js'`]),
+    '',
+  ].join('\n')
+}
+
+function renderJobs(scheduled: boolean): string[] {
+  return [
+    `import { createJobConsumer } from '@pistonjs/jobs/worker'`,
+    `import app from '../config/routes.js'`,
+    ...(scheduled
+      ? [
+          `import { createScheduleHandler } from '@pistonjs/jobs/worker'`,
+          `import schedule from '../config/schedule.js'`,
+        ]
+      : []),
+    '',
+    `export default { fetch: app.fetch, queue: createJobConsumer(classes)${scheduled ? ', scheduled: createScheduleHandler(schedule)' : ''} }`,
+  ]
+}
+
+function renderObjects(objects: AppClasses, database: boolean): string {
+  if (objects.size === 0) return `${generatedNotice}\nexport {}\n`
+
+  const entries = [...objects]
+
+  return [
+    generatedNotice,
+    `import './classes.js'`,
+    `import * as classes from './loaded-classes.js'`,
+    `import { exportDurableObject, registerObjectErrors } from '@pistonjs/objects/worker'`,
+    `import * as core from '@pistonjs/core'`,
+    ...(database ? [`import * as database from '@pistonjs/database'`] : []),
+    ...entries.map(
+      ([name, file], index) =>
+        `import { ${name} as object${index} } from '${importPath(file)}'`,
+    ),
+    '',
+    `registerObjectErrors(core, ${database ? 'database, ' : ''}classes)`,
+    ...entries.map(
+      ([name], index) =>
+        `export const ${name} = exportDurableObject(object${index})`,
+    ),
+    '',
+  ].join('\n')
 }
 
 export function renderClasses(classes: AppClasses): string {
@@ -160,6 +220,11 @@ function renderNames(
       : []),
     '    interface GlobalProps {',
     `      mainModule: typeof import('./worker.js')`,
+    ...(packages.has(objectsPackage)
+      ? [
+          `      durableNamespaces: Exclude<keyof typeof import('./worker.js'), 'default'>`,
+        ]
+      : []),
     '    }',
     '  }',
     '}',

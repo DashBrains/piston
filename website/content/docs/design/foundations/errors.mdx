@@ -6,7 +6,7 @@ features:
   One rescue method for every error: built
   JSON error answers: built
   Error pages: built
-  Errors that cross a Durable Object call: designed
+  Errors that cross a Durable Object call: built
 ---
 
 <Callout title="Draft">
@@ -14,8 +14,8 @@ features:
   errorPage`, JSON and HTML error responses (including development details) and
   the default 404, 409, 422, 500 and `HTTPException` responses are agreed and
   built in `@pistonjs/core`. `RecordNotFound`, `RecordInvalid` and
-  `RecordHasChildren` are built in `@pistonjs/database`. Rebuilding errors that
-  cross a Durable Object call remains planned.
+  `RecordHasChildren` are built in `@pistonjs/database`. Restoring registered
+  errors that cross a Durable Object call is built in `@pistonjs/objects`.
 </Callout>
 
 An action does not catch routine errors to build a response. It throws, and `rescue` turns the error into a JSON response or an HTML error page based on the request's `Accept` header.
@@ -165,7 +165,7 @@ While `vite dev` runs, a 500 error for a browser shows the built-in page with th
 
 ## Errors from a Durable Object
 
-Cloudflare [does not keep the class](https://developers.cloudflare.com/workers/runtime-apis/rpc/error-handling/) of an error that leaves a Durable Object, so `instanceof` would fail. Rebuilding an `ApplicationError` on the caller's side with its message and fields is planned.
+Cloudflare [does not keep the class](https://developers.cloudflare.com/workers/runtime-apis/rpc/error-handling/) of an error that leaves a Durable Object, so `instanceof` would fail. `@pistonjs/objects` gives Piston's errors and every error class in `app/` their class back on the caller's side, so `rescue` answers with the same status as without an object. Any other error arrives as a plain `Error` and answers 500 without details.
 
 ## Limits
 

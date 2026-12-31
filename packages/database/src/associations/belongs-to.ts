@@ -18,7 +18,7 @@ export class BelongsTo<Parent, B extends SQLiteColumnBuilderBase> {
   constructor(
     readonly model: () => Source,
     /** The field that holds the parent's ID. */
-    readonly key: Field<B>,
+    readonly key: Field<B, false>,
   ) {}
 
   /** Rejects a record without a parent. */
@@ -55,7 +55,7 @@ export function belongsTo<Parent>(model: () => any): BelongsTo<Parent, Key>
 
 export function belongsTo(model: () => Source): BelongsTo<object, Key> {
   // The arrow function runs after every class has loaded.
-  const key = new Field<Key>(
+  const key = new Field<Key, false>(
     (column) => integer(column).references(() => model().table.id),
     { type: int(requiredMessage) },
   )

@@ -8,6 +8,7 @@ const devServerTests = [
   'test/jobs-application.test.ts',
   'test/local-database.test.ts',
   'test/model-application.test.ts',
+  'test/objects-application.test.ts',
   'test/views-application.test.ts',
 ]
 
@@ -68,6 +69,7 @@ export default {
         test: { name: 'forms' },
       },
       './test/fixtures/jobs/vitest.config.ts',
+      './test/fixtures/objects/vitest.config.ts',
       './test/fixtures/testing/vitest.config.ts',
     ],
   },

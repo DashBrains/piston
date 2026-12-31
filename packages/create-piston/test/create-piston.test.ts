@@ -180,9 +180,17 @@ describe('create-piston CLI', () => {
       existsSync(path.join(appDir, '.piston-local/pistonjs-jobs-0.0.0.tgz')),
     ).toBe(true)
 
+    expect(
+      existsSync(path.join(appDir, '.piston-local/pistonjs-objects-0.0.0.tgz')),
+    ).toBe(true)
+
     expect(existsSync(path.join(appDir, 'app/jobs/application_job.ts'))).toBe(
       true,
     )
+
+    expect(
+      existsSync(path.join(appDir, 'app/objects/application_object.ts')),
+    ).toBe(true)
 
     expect(existsSync(path.join(appDir, 'eslint.config.mjs'))).toBe(row.eslint)
 

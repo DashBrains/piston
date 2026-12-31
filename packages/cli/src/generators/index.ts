@@ -4,6 +4,7 @@ export { generateFailedJobFiles } from './failed-jobs.js'
 export { generateFormFiles } from './form.js'
 export { generateJobFiles } from './job.js'
 export { generateModelFiles } from './model.js'
+export { generateObjectFiles } from './object.js'
 export {
   generateResourceFiles,
   generateScaffoldFiles,

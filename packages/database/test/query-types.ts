@@ -56,6 +56,8 @@ export async function includes(): Promise<void> {
   void post.author?.name
 
   const comment = await Comment.include('post', 'author').find(1)
+  expectType<string>()(comment.toJSON().post.title)
+  expectType<string>()(comment.toJSON().body)
   expectType<string>()(comment.post.title)
   expectType<string | undefined>()(comment.author?.name)
 

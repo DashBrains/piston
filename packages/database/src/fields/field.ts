@@ -46,7 +46,10 @@ type RequiredArguments<B extends SQLiteColumnBuilderBase> =
   Data<B> extends string ? [options?: RequiredOptions] : []
 
 /** One field of a model. Each method returns a new field with one more rule. */
-export class Field<B extends SQLiteColumnBuilderBase> {
+export class Field<
+  B extends SQLiteColumnBuilderBase,
+  Hidden extends boolean = boolean,
+> {
   /** Exists only for TypeScript and is undefined when the code runs. */
   declare readonly _: B
 
@@ -62,8 +65,11 @@ export class Field<B extends SQLiteColumnBuilderBase> {
    * Rejects null and a record that leaves this field out. A text must also have
    * more than spaces, unless `allowEmpty` is true.
    */
-  required(...options: RequiredArguments<B>): Field<NotNull<B>>
-  required({ allowEmpty = false }: RequiredOptions = {}): Field<NotNull<B>> {
+  required(...options: RequiredArguments<B>): Field<NotNull<B>, Hidden>
+  required({ allowEmpty = false }: RequiredOptions = {}): Field<
+    NotNull<B>,
+    Hidden
+  > {
     const isText = this.#rules.type instanceof ZodString
 
     return new Field((column) => this.#build(column).notNull(), {
@@ -73,17 +79,17 @@ export class Field<B extends SQLiteColumnBuilderBase> {
   }
 
   /** Rejects a value that another record already has. */
-  unique(): Field<B> {
+  unique(): Field<B, Hidden> {
     return this.#withColumn((builder) => builder.unique())
   }
 
   /** Sets the lowest number, or the lowest number of characters in a text. */
-  min(limit: Limit<B>): Field<B> {
+  min(limit: Limit<B>): Field<B, Hidden> {
     return this.#withLimit((type) => type.min(limit))
   }
 
   /** Sets the highest number, or the highest number of characters in a text. */
-  max(limit: Limit<B>): Field<B> {
+  max(limit: Limit<B>): Field<B, Hidden> {
     return this.#withLimit((type) => type.max(limit))
   }
 
@@ -96,7 +102,7 @@ export class Field<B extends SQLiteColumnBuilderBase> {
    * whole record. Only a field that changed gets the output, and `min()` and
    * `max()` apply to it.
    */
-  check<T extends Data<B>>(type: ZodType<T>): Field<$Type<B, T>> {
+  check<T extends Data<B>>(type: ZodType<T>): Field<$Type<B, T>, Hidden> {
     const { checks = [] } = this.#rules
 
     return new Field(this.#build, { ...this.#rules, checks: [...checks, type] })
@@ -106,7 +112,9 @@ export class Field<B extends SQLiteColumnBuilderBase> {
    * Sets the value of a new record that leaves this field out. The field is
    * then never null. A function runs once for each record.
    */
-  default(value: Data<B> | (() => Data<B>)): Field<NotNull<HasDefault<B>>> {
+  default(
+    value: Data<B> | (() => Data<B>),
+  ): Field<NotNull<HasDefault<B>>, Hidden> {
     if (value instanceof Date && Number.isNaN(value.getTime())) {
       throw new TypeError('A default must be a valid date.')
     }
@@ -129,12 +137,12 @@ export class Field<B extends SQLiteColumnBuilderBase> {
   }
 
   /** Leaves this field out when a record becomes JSON. */
-  hidden(): Field<B> {
+  hidden(): Field<B, true> {
     return new Field(this.#build, { ...this.#rules, hidden: true })
   }
 
-  get isHidden(): boolean {
-    return this.#rules.hidden === true
+  get isHidden(): Hidden {
+    return (this.#rules.hidden === true) as Hidden
   }
 
   /** Whether an empty text is a value, and not a field that was left out. */
@@ -172,7 +180,7 @@ export class Field<B extends SQLiteColumnBuilderBase> {
 
   #withLimit(
     add: (type: ZodNumber | ZodString) => ZodNumber | ZodString,
-  ): Field<B> {
+  ): Field<B, Hidden> {
     const { type, limited = type } = this.#rules
 
     return new Field(this.#build, {
@@ -183,7 +191,7 @@ export class Field<B extends SQLiteColumnBuilderBase> {
 
   #withColumn<C extends SQLiteColumnBuilderBase>(
     change: (builder: AnyBuilder) => AnyBuilder,
-  ): Field<C> {
+  ): Field<C, Hidden> {
     return new Field((column) => change(this.#build(column)), this.#rules)
   }
 }
