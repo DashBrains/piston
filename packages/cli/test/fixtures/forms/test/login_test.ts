@@ -61,12 +61,19 @@ test('an object refinement gives a base error and a successful call returns the 
   expect(await valid.json()).toEqual({ domain: 'example.test', remember: true })
 })
 
-test('a field cannot override an inherited method', () => {
-  class Collision extends ApplicationForm.fields({ toString: z.string() }) {}
-
-  expect(() => new Collision({ toString: 'value' })).toThrow(
+test('a field cannot take the name of a method', () => {
+  expect(() => ApplicationForm.fields({ toString: z.string() })).toThrow(
     'already uses that name',
   )
+
+  class Collision extends ApplicationForm.fields({ total: z.number() }) {
+    // @ts-expect-error The field is a number.
+    total(): number {
+      return 1
+    }
+  }
+
+  expect(() => new Collision({ total: 1 })).toThrow('already uses that name')
 })
 
 test('an action gives its own error to a form, and other errors stay errors', async () => {

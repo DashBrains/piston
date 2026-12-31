@@ -3,6 +3,7 @@ CREATE TABLE `posts` (
   `title` text NOT NULL UNIQUE,
   `body` text,
   `token` text,
+  `email` text,
   `featured` integer DEFAULT true NOT NULL,
   `views` integer DEFAULT 0 NOT NULL,
   `score` real,

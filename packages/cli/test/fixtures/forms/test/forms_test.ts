@@ -39,6 +39,7 @@ test('a new model shows defaults and accessible field attributes', async () => {
   )
 
   expect(page).toMatch(/name="views" type="number" value="0"/)
+  expect(page).toMatch(/name="email" type="email"/)
   expect(page).toMatch(/name="score" type="number" step="any"/)
   expect(page).toMatch(/name="publishedAt" type="datetime-local" step="any"/)
 })
