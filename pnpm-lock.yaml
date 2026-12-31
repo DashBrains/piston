@@ -328,6 +328,24 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  packages/objects:
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 1.13.2
+        version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
+      '@cloudflare/workers-types':
+        specifier: 5.20261217.1
+        version: 5.20261217.1
+      '@pistonjs/core':
+        specifier: workspace:*
+        version: link:../core
+      '@pistonjs/database':
+        specifier: workspace:*
+        version: link:../database
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   website:
     dependencies:
       '@fontsource-variable/archivo':
