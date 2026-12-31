@@ -16,20 +16,11 @@ export function inputType(name: string, schema: core.$ZodType): string {
     case 'file':
       return 'file'
     case 'string':
-      if ('format' in def && (def.format === 'email' || def.format === 'url')) {
-        return def.format
-      }
-
-      for (const check of def.checks ?? []) {
-        const rule = check._zod.def
-
-        if (
-          'format' in rule &&
-          (rule.format === 'email' || rule.format === 'url')
-        ) {
-          return rule.format
-        }
-      }
+      return (
+        formatsOf(schema).find(
+          (format) => format === 'email' || format === 'url',
+        ) ?? 'text'
+      )
   }
 
   return 'text'
@@ -41,13 +32,27 @@ export function inputStep(schema: core.$ZodType): 'any' | undefined {
   if (def.type === 'date') return 'any'
   if (def.type !== 'number') return undefined
 
-  if ('format' in def && isInteger(def.format)) return undefined
+  return formatsOf(schema).some(isInteger) ? undefined : 'any'
+}
 
-  const integer = def.checks?.some(
-    ({ _zod: { def: check } }) => 'format' in check && isInteger(check.format),
+/** Formats such as `email`, which `string().check(z.email())` puts in a pipe. */
+function formatsOf(schema: core.$ZodType): readonly unknown[] {
+  const def = defOf(schema)
+
+  if (def.type === 'pipe') return [def.in, def.out].flatMap(formatsOf)
+
+  const inner = innerType(schema)
+
+  if (inner !== undefined) return formatsOf(inner)
+
+  return [def, ...(def.checks ?? []).map(({ _zod }) => _zod.def)].map((rule) =>
+    'format' in rule ? rule.format : undefined,
   )
+}
 
-  return integer ? undefined : 'any'
+/** Whether a browser sends nothing for it when no option is selected. */
+export function isList(schema: core.$ZodType): boolean {
+  return ['array', 'set', 'tuple'].includes(defOf(unwrap(schema)).type)
 }
 
 function isInteger(format: unknown): boolean {

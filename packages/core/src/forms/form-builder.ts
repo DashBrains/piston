@@ -1,11 +1,12 @@
 import { type core } from 'zod'
-import { acceptsList } from '../params/index.js'
+import { acceptsList, emptyValue } from '../params/index.js'
 import {
   fieldText,
   initialValue,
   inputStep,
   inputType,
   isChecked,
+  isList,
   isPassword,
   readableName,
 } from './field.js'
@@ -81,11 +82,12 @@ export class FormBuilder<Subject> implements Form<Subject> {
   input(name: FieldName<Subject>): Input {
     const schema = this.#schema(name)
     const type = inputType(name, schema)
-    const control = this.#control(name, schema, type)
+    const control = this.#control(name, schema)
 
     if (type === 'checkbox') {
       return {
         ...control,
+        required: false,
         type,
         ...(!this.#private(name) && { value: 'true' }),
         checked: isChecked(this.#value(name, schema)),
@@ -120,9 +122,7 @@ export class FormBuilder<Subject> implements Form<Subject> {
   }
 
   select(name: FieldName<Subject>): Control {
-    const schema = this.#schema(name)
-
-    return this.#control(name, schema, inputType(name, schema))
+    return this.#control(name, this.#schema(name))
   }
 
   option(
@@ -135,9 +135,7 @@ export class FormBuilder<Subject> implements Form<Subject> {
 
     return {
       value: text,
-      selected: choices.some(
-        (choice) => choice !== undefined && fieldText(choice) === text,
-      ),
+      selected: choices.some((choice) => fieldText(choice) === text),
     }
   }
 
@@ -180,17 +178,13 @@ export class FormBuilder<Subject> implements Form<Subject> {
     }
   }
 
-  #control(
-    name: FieldName<Subject>,
-    schema: core.$ZodType,
-    type: string,
-  ): Control {
+  #control(name: FieldName<Subject>, schema: core.$ZodType): Control {
     const hasErrors = this.errors(name).length > 0
 
     return {
       id: this.#id(name),
       name,
-      required: type !== 'checkbox' && schema._zod.optin === undefined,
+      required: schema._zod.optin === undefined && emptyValue(schema) === '',
       ...(hasErrors && {
         'aria-invalid': 'true' as const,
         'aria-describedby': this.#errorId(name),
@@ -225,8 +219,9 @@ export class FormBuilder<Subject> implements Form<Subject> {
         : sent.value
     }
 
-    // A browser sends nothing for a checkbox that is not ticked.
+    // A browser sends nothing for an unticked checkbox or an empty selection.
     if (submission && inputType(name, schema) === 'checkbox') return false
+    if (submission && isList(schema)) return []
 
     const { values } = this.#fields
 
