@@ -21,7 +21,7 @@ export function writeGeneratedFiles(root: string, classes: AppClasses): void {
     [workerEntry]: renderWorker(),
     [classesFile]: renderClasses(classes),
     [loadedClassesFile]: renderLoadedClasses(classes),
-    // Not a .d.ts file, because tsc skips errors in those by default.
+    // Not a .d.ts file, because skipLibCheck hides errors in those.
     [`${folder}/names.ts`]: renderNames(classes),
     [`${folder}/runtime.d.ts`]: renderRuntimeTypes(new Set(classes.keys())),
   }

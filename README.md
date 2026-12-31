@@ -50,7 +50,7 @@ pnpm --filter blog dev
 | `pnpm build:packages` | Builds only the packages                         |
 | `pnpm test`           | Runs the tests, after `pnpm build:packages`      |
 | `pnpm typecheck`      | Checks types, after `pnpm build`                 |
-| `pnpm lint`           | Runs ESLint                                      |
+| `pnpm lint`           | Runs ESLint, after `pnpm build:packages`         |
 | `pnpm format`         | Formats the repository                           |
 | `pnpm format:check`   | Reports files to format                          |
 

@@ -34,7 +34,7 @@ Routes take the controller class, and autoloading finds it without an import. Ty
 
 The builder wraps a Hono app, so any Hono middleware works with `r.use()`.
 
-An action that returns nothing answers with status 204, unless it sets another status.
+An action that returns nothing answers with status 204, unless it sets a status other than 200.
 
 ## Open questions
 

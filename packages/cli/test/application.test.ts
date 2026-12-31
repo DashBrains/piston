@@ -170,6 +170,19 @@ test('development fails while two files hold one class, then recovers', async ()
   await eventually(async () => expect(await read()).toEqual(answer))
 })
 
+test('development recovers after the routes file is removed', async () => {
+  await startDevelopment()
+
+  const file = path.join(root, 'config/routes.ts')
+  const original = readFileSync(file, 'utf8')
+
+  rmSync(file)
+  await eventually(() => expect(read()).rejects.toThrow('500'))
+
+  writeFileSync(file, original)
+  await eventually(async () => expect(await read()).toEqual(answer))
+})
+
 test('every global of a running Worker is a taken name', async () => {
   writeFileSync(
     path.join(root, 'config/routes.ts'),
