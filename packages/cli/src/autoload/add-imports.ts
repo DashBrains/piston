@@ -43,16 +43,19 @@ export function addImports(
 }
 
 /**
- * Picks the file that a class is imported from. Routes and tests need every
- * class to have loaded. A class loads what it needs at once, such as its base
- * class, and waits for the rest, so a base class can use its own subclass.
+ * Picks the file that a class is imported from. Routes and tests run last, so
+ * they load every class first. Any other file loads what it needs at once, such
+ * as a base class, and waits for the rest. A base class can then use its own
+ * subclass.
  */
 function classSource(
   path: string,
   classFile: string,
   whileLoading: boolean,
 ): string {
-  if (!path.startsWith('app/')) return classesFile
+  if (path === 'config/routes.ts' || path.startsWith('test/')) {
+    return classesFile
+  }
 
   return whileLoading ? classFile : loadedClassesFile
 }

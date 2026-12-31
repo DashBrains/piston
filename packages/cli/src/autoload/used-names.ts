@@ -12,8 +12,8 @@ export interface UsedNames {
 
 /**
  * Finds which of the given names a file uses without declaring or importing
- * them. A parameter or local variable with such a name counts as a use. That is
- * harmless, because it still hides the import that the name gets.
+ * them. A parameter or local variable with such a name counts as a use inside a
+ * function. That is harmless, because it still hides the import.
  */
 export function findUsedNames(
   program: ESTree.Program,
@@ -43,8 +43,8 @@ export function findUsedNames(
       if (node.type !== 'Identifier' || !available.has(node.name)) return
       if (!isReferenceIdentifier(node, parent)) return
 
-      const used = depth > 0 ? insideFunctions : whileLoading
-      used.add(node.name)
+      if (depth > 0) insideFunctions.add(node.name)
+      else if (!scopes.isDeclared(node.name)) whileLoading.add(node.name)
     },
     leave(node, parent) {
       if (runsLater(node, parent)) depth -= 1

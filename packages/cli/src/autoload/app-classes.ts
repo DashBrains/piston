@@ -2,6 +2,7 @@ import { globSync } from 'node:fs'
 import path from 'node:path'
 import { pistonNames } from './piston-names.js'
 import { isRuntimeGlobal } from './runtime-types.js'
+import { typescriptNames } from './typescript-names.js'
 
 /** Paths inside the application by the name of the class that each file holds. */
 export type AppClasses = ReadonlyMap<string, string>
@@ -57,4 +58,5 @@ export function classNameOf(file: string): string {
 function ownerOf(name: string): string | undefined {
   if (pistonNames.has(name)) return 'Piston'
   if (isRuntimeGlobal(name)) return 'the Workers runtime'
+  if (typescriptNames.has(name)) return 'TypeScript'
 }

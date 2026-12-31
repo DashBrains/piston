@@ -17,6 +17,7 @@ import {
   preview,
 } from 'vite'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { isRuntimeGlobal } from '../src/autoload/runtime-types.js'
 import { piston } from '../src/vite/index.js'
 
 const fixture = path.join(import.meta.dirname, 'fixtures/app')
@@ -167,6 +168,30 @@ test('development fails while two files hold one class, then recovers', async ()
 
   rmSync(duplicate)
   await eventually(async () => expect(await read()).toEqual(answer))
+})
+
+test('every global of a running Worker is a taken name', async () => {
+  writeFileSync(
+    path.join(root, 'config/routes.ts'),
+    `class GlobalsController extends Controller {
+      index() {
+        const names = []
+        for (let scope = globalThis; scope; scope = Object.getPrototypeOf(scope)) {
+          names.push(...Object.getOwnPropertyNames(scope))
+        }
+        return names
+      }
+    }
+    export default routes((r) => r.root(GlobalsController, 'index'))`,
+  )
+
+  await startDevelopment()
+
+  const names = (await read()) as string[]
+  const possible = names.filter((name) => /^[A-Z][A-Za-z0-9]*$/.test(name))
+
+  expect(possible).toContain('WebSocketPair')
+  expect(possible.filter((name) => !isRuntimeGlobal(name))).toEqual([])
 })
 
 test('an application without routes says which file to create', async () => {

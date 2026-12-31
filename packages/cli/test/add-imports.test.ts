@@ -51,6 +51,10 @@ test.each([
   ['a re-export', "export { User } from './mine.js'"],
   ['a renamed re-export', "export { Text as User } from './mine.js'"],
   ['a type', 'let user: User'],
+  [
+    'a local variable in a static block',
+    'class A { static { const { User } = { User: 1 }; User } }',
+  ],
 ])('%s gets no import', (_, code) => {
   expect(imports(code)).toBe('')
 })
@@ -61,6 +65,12 @@ test.each([
 ])('%s loads every class first', (path, code) => {
   expect(imports(code, path)).toBe(
     'import { User } from "/blog/.piston/classes.js";',
+  )
+})
+
+test('a settings file loads only the class it needs', () => {
+  expect(imports('export const code = User.code', 'config/settings.ts')).toBe(
+    fromItsFile,
   )
 })
 

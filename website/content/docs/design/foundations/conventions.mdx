@@ -78,10 +78,10 @@ Explicit imports still work. The build fails in these cases:
 
 - Two files have the same name in different folders. A folder inside `app/models/` only groups files and is not part of the class name.
 - A file name is not in snake case.
-- A class has a name that the Workers runtime or Piston already uses, such as `Event`, `Response` or `Controller`.
+- A class has a name that the Workers runtime or Piston already uses, such as `Event` or `Controller`, or a TypeScript type such as `Record`.
 - A file does not export the class that its name promises.
 
-One case needs an explicit import. A function that runs while its file loads, such as a callback in a static field, can run before the class it uses exists.
+One case needs an explicit import. A function that runs while its file loads, such as a callback in a static field, can run before the class it uses exists. Import the class in the file that uses it.
 
 ```ts
 import { Plan } from '../models/plan'
@@ -90,6 +90,8 @@ export class Pricing {
   static plans = ['basic', 'pro'].map((name) => new Plan(name))
 }
 ```
+
+The same applies to `Plan` in this example. Its constructor and fields run while `Pricing` loads, so `plan.ts` imports the classes that they use.
 
 ## Defaults
 

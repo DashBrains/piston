@@ -21,13 +21,21 @@ test('an explicit import works where a name alone would load too late', () => {
   expect(Account.owners).toEqual(['guest', 'admin'])
 })
 
+test('settings load the class they need before a class reads them', () => {
+  expect(Account.currency).toBe('CAD')
+})
+
+test('a local variable keeps its own value', () => {
+  expect(ApplicationModel.label).toBe('nobody')
+})
+
 class OptionalController extends ApplicationController {
   cache?: string
 
   index(): void {}
 }
 
-export function types(post: Post): void {
+export function types(post: Post, sql: SqlStorage): void {
   const id: number = post.id
   const owner: string = post.author().id
   // @ts-expect-error A post has no email.
@@ -40,7 +48,10 @@ export function types(post: Post): void {
   routes((r) => r.root(HomeController, 'greeting'))
   // @ts-expect-error An optional field does not make the action optional.
   routes((r) => r.root(OptionalController, undefined))
+  // Cloudflare's property keeps its name beside the application's Cursor.
+  void sql.Cursor
   // The application's class, not Cloudflare's type with that name.
   const body: string = new Comment(1).body
-  void [id, owner, body]
+  const position: number = new Cursor().position
+  void [id, owner, body, position]
 }

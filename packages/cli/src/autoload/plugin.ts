@@ -105,15 +105,24 @@ function requireClassExport(program: ESTree.Program, file: string): void {
   )
 }
 
+/** Any exported value counts, because a class can also come from a mixin. */
 function exportedNames(program: ESTree.Program): string[] {
   return program.body.flatMap((node) => {
     if (node.type !== 'ExportNamedDeclaration') return []
 
-    if (node.declaration?.type === 'ClassDeclaration') {
-      return node.declaration.id ? [node.declaration.id.name] : []
+    const { declaration, specifiers } = node
+
+    if (declaration?.type === 'ClassDeclaration') {
+      return declaration.id ? [declaration.id.name] : []
     }
 
-    return node.specifiers.flatMap(({ exported }) =>
+    if (declaration?.type === 'VariableDeclaration') {
+      return declaration.declarations.flatMap(({ id }) =>
+        id.type === 'Identifier' ? [id.name] : [],
+      )
+    }
+
+    return specifiers.flatMap(({ exported }) =>
       exported.type === 'Identifier' ? [exported.name] : [],
     )
   })

@@ -59,6 +59,7 @@ test.each([
   ['app/models/event.ts', 'Event', 'the Workers runtime'],
   ['app/models/cache.ts', 'Cache', 'the Workers runtime'],
   ['app/models/web_socket_pair.ts', 'WebSocketPair', 'the Workers runtime'],
+  ['app/models/record.ts', 'Record', 'TypeScript'],
   ['app/controllers/controller.ts', 'Controller', 'Piston'],
 ])('%s is rejected because the name is taken', (file, name, owner) => {
   addFile(file)
@@ -68,10 +69,11 @@ test.each([
   )
 })
 
-test('a name that is only a Cloudflare type is allowed', () => {
+test('a name that is no value in a Worker is allowed', () => {
   addFile('app/models/message.ts')
+  addFile('app/models/storage.ts')
 
-  expect([...findAppClasses(root).keys()]).toEqual(['Message'])
+  expect([...findAppClasses(root).keys()]).toEqual(['Message', 'Storage'])
 })
 
 test('every value that core exports is autoloaded', () => {
