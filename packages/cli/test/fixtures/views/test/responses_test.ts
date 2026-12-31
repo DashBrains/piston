@@ -253,21 +253,28 @@ test('an exception keeps the headers set on the context', async () => {
   expect(response.headers.get('set-cookie')).toBe('a=1')
 })
 
-test('an error answer drops the cache header of the page that failed', async () => {
-  const app = routes((r) => {
-    r.get('/', async (c) => {
-      c.header('cache-control', 'public, max-age=3600')
-      await Member.find(999)
+test.each(['/', '/unknown'])(
+  'the error answer of %s drops the cache header',
+  async (path) => {
+    const app = routes((r) => {
+      r.use(async (c, next) => {
+        c.header('cache-control', 'public, max-age=3600')
+        await next()
+      })
 
-      return c.text('found')
+      r.get('/', async (c) => {
+        await Member.find(999)
+
+        return c.text('found')
+      })
     })
-  })
 
-  const response = await app.request('/')
+    const response = await app.request(path)
 
-  expect(response.status).toBe(404)
-  expect(response.headers.get('cache-control')).toBeNull()
-})
+    expect(response.status).toBe(404)
+    expect(response.headers.get('cache-control')).toBeNull()
+  },
+)
 
 test.each(['https://other.test/', '//other.test', '/\\other.test'])(
   'redirect() refuses to lead to %s',

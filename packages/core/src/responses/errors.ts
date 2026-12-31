@@ -2,6 +2,8 @@ import { type Context } from 'hono'
 import { type HTTPException } from 'hono/http-exception'
 
 export function routeNotFound(c: Context): Response {
+  dropCacheHeader(c)
+
   return c.json(
     { error: { code: 'route_not_found', message: 'Not found.' } },
     404,
@@ -16,8 +18,7 @@ export function answerError(error: Error, c: Context): Response {
     return c.newResponse(response.body, response)
   }
 
-  // The page that failed may have been public, and a cache must not keep this.
-  c.header('cache-control', undefined)
+  dropCacheHeader(c)
 
   if (error.name === 'RecordNotFound') {
     return c.json(
@@ -56,4 +57,9 @@ export function answerError(error: Error, c: Context): Response {
 
 function isHttpException(error: Error): error is HTTPException {
   return 'getResponse' in error
+}
+
+/** A public page may have failed, and a cache must not keep the error. */
+function dropCacheHeader(c: Context): void {
+  c.header('cache-control', undefined)
 }
