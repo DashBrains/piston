@@ -8,6 +8,7 @@
 @import './home.css';
 @import './home-features.css';
 @import './blog.css';
+@import './features.css';
 
 html > body[data-scroll-locked] {
   margin-right: 0 !important;

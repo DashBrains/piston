@@ -1,9 +1,17 @@
 import { llms, loader } from 'fumadocs-core/source'
 import { defineDocs } from 'fumadocs-mdx/macro'
+import { pageSchema } from 'fumadocs-core/source/schema'
+import { z } from 'zod'
+import { featureStatuses } from './feature-status'
 import { docsRoute } from './shared'
 
 const docs = defineDocs({
   dir: 'content/docs',
+  docs: {
+    schema: pageSchema.extend({
+      features: z.record(z.string(), z.enum(featureStatuses)).optional(),
+    }),
+  },
 })
 
 export const docsClient = docs.client()
