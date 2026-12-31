@@ -1,10 +1,25 @@
 import { type Source, foreignKeyOf } from '../records/index.js'
 
-/** Finds the child's field that holds the ID of this parent. */
-export function foreignKeyTo(parent: Source, child: Source): string {
+/**
+ * Finds the child's field that holds the ID of this parent. `by` chooses one
+ * when the child belongs to the parent under several names.
+ */
+export function foreignKeyTo(
+  parent: Source,
+  child: Source,
+  by: string | undefined,
+): string {
   const names = Object.entries(child.definedParents ?? {})
     .filter(([, { model }]) => model() === parent)
     .map(([name]) => name)
+
+  if (by !== undefined) {
+    if (names.includes(by)) return foreignKeyOf(by)
+
+    throw new Error(
+      `${parent.name} has many ${child.name} records by ${by}, but ${child.name} does not belong to it under that name. Add ${by}: belongsTo(() => ${parent.name}) to the fields of ${child.name}.`,
+    )
+  }
 
   const [name] = names
 
@@ -16,7 +31,7 @@ export function foreignKeyTo(parent: Source, child: Source): string {
 
   if (names.length > 1) {
     throw new Error(
-      `${child.name} belongs to ${parent.name} as ${names.join(' and ')}, so hasMany() cannot choose. Query ${child.name} by one of those fields.`,
+      `${child.name} belongs to ${parent.name} as ${names.join(' and ')}, so hasMany() cannot choose. Add { by: '${name}' } or one of the others to it.`,
     )
   }
 
