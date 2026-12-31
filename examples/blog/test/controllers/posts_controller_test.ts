@@ -44,8 +44,8 @@ test('the new page shows a form for creating a post', async () => {
   expect(response.status).toBe(200)
   expect(page).toContain('<title>New post</title>')
   expect(page).toContain('<form action="/posts" method="post">')
-  expect(page).toContain('<label for="title">Title</label>')
-  expect(page).toContain('<label for="body">Body</label>')
+  expect(page).toContain('<label for="post_title">Title</label>')
+  expect(page).toContain('<label for="post_body">Body</label>')
   expect(page).toContain('name="publishedAt"')
   expect(page).not.toContain('name="_method"')
 })
@@ -92,7 +92,7 @@ test('the post page shows the post and its comments as escaped text', async () =
   expect(page).toContain(`action="/posts/${post.id}" method="post"`)
   expect(page).toContain('name="_method" value="DELETE"')
   expect(page).toContain(`action="/posts/${post.id}/comments" method="post"`)
-  expect(page).toContain('<label for="comment-body">Comment</label>')
+  expect(page).toContain('<label for="comment_body">Comment</label>')
 })
 
 test('the edit page fills the form with the saved post', async () => {
@@ -112,7 +112,7 @@ test('the edit page fills the form with the saved post', async () => {
   expect(page).toContain('<title>Edit First post</title>')
   expect(page).toContain(`<form action="/posts/${post.id}" method="post">`)
   expect(page).toContain('name="_method" value="PATCH"')
-  expect(page).toContain('name="title" value="First post"')
+  expect(page).toContain('type="text" value="First post"')
   expect(page).toContain('>Post text</textarea>')
   expect(page).toContain('value="2026-12-30T12:34:56.000"')
 })
@@ -189,6 +189,64 @@ test('an invalid post form returns 422 JSON and creates no post', async () => {
   })
 
   expect(await Post.where({ title }).count()).toBe(0)
+})
+
+test('an invalid post form comes back with what was typed', async () => {
+  const before = await Post.count()
+
+  const response = await exports.default.fetch(`${origin}/posts`, {
+    method: 'POST',
+    headers: { origin, accept: 'text/html' },
+    body: new URLSearchParams({ title: 'a'.repeat(121), body: 'Typed text' }),
+  })
+
+  const page = await response.text()
+
+  expect(response.status).toBe(422)
+  expect(page).toContain('<title>New post</title>')
+  expect(page).toContain(`value="${'a'.repeat(121)}"`)
+  expect(page).toContain('Typed text</textarea>')
+
+  expect(page).toContain(
+    '<p id="post_title_error">Must have at most 120 characters</p>',
+  )
+
+  expect(await Post.count()).toBe(before)
+})
+
+test('an invalid edit form comes back and keeps the saved post', async () => {
+  const post = await Post.create({ title: 'First post' })
+
+  const response = await exports.default.fetch(`${origin}/posts/${post.id}`, {
+    method: 'POST',
+    headers: { origin, accept: 'text/html' },
+    body: new URLSearchParams({ _method: 'PATCH', title: 'a'.repeat(121) }),
+  })
+
+  const page = await response.text()
+
+  expect(response.status).toBe(422)
+  expect(page).toContain('<title>Edit First post</title>')
+
+  expect(page).toContain(
+    '<p id="post_title_error">Must have at most 120 characters</p>',
+  )
+
+  expect((await Post.find(post.id)).title).toBe('First post')
+})
+
+test('a browser sees the error page for a missing post and address', async () => {
+  for (const path of ['/posts/999', '/nowhere']) {
+    const response = await exports.default.fetch(`${origin}${path}`, {
+      headers: { accept: 'text/html' },
+    })
+
+    expect(response.status).toBe(404)
+
+    const page = await response.text()
+    expect(page).toContain('<h1>Not found.</h1>')
+    expect(page).toContain('<a href="/">All posts</a>')
+  }
 })
 
 test('a post form from another site returns 403 and creates no post', async () => {

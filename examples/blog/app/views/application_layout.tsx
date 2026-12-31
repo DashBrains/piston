@@ -11,6 +11,9 @@ export function ApplicationLayout({ children }: { children: Child }) {
           label, input, textarea { display: block; }
           input, textarea, button { font: inherit; max-width: 100%; box-sizing: border-box; }
           section { margin-block: 2rem; }
+          form > div { margin-block: 1rem; }
+          form p { margin: 0.25rem 0; color: #b00020; }
+          [aria-invalid] { outline: 2px solid #b00020; }
           article p, #comments li { white-space: pre-wrap; overflow-wrap: anywhere; }
         `}</style>
       </head>

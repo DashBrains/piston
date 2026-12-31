@@ -39,3 +39,23 @@ test('a comment on a missing post returns 404', async () => {
     await Comment.where({ body: 'Comment on a missing post' }).count(),
   ).toBe(0)
 })
+
+test('an empty comment shows the post again with the error', async () => {
+  const post = await Post.create({ title: 'First post' })
+
+  const response = await exports.default.fetch(
+    `https://blog.test/posts/${post.id}/comments`,
+    {
+      method: 'POST',
+      headers: { origin: 'https://blog.test', accept: 'text/html' },
+      body: new URLSearchParams({ body: '' }),
+    },
+  )
+
+  const page = await response.text()
+
+  expect(response.status).toBe(422)
+  expect(page).toContain('<h1>First post</h1>')
+  expect(page).toContain('<p id="comment_body_error">Required</p>')
+  expect(await post.comments).toEqual([])
+})

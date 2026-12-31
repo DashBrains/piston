@@ -6,7 +6,7 @@ export class PostsController extends ApplicationController {
   }
 
   new() {
-    return this.render(PostsNew)
+    return this.render(PostsNew, { form: this.form(Post) })
   }
 
   async create() {
@@ -19,13 +19,17 @@ export class PostsController extends ApplicationController {
   async show() {
     const post = await Post.include('comments').find(this.params.id)
 
-    return this.render(PostsShow, { post, comments: post.comments })
+    return this.render(PostsShow, {
+      post,
+      comments: post.comments,
+      form: this.form(Comment),
+    })
   }
 
   async edit() {
     const post = await Post.find(this.params.id)
 
-    return this.render(PostsEdit, { post })
+    return this.render(PostsEdit, { post, form: this.form(post) })
   }
 
   async update() {
