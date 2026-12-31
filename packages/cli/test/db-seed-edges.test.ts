@@ -102,63 +102,59 @@ test('the seed worker answers only POST on its endpoint and runs once per start'
   }
 })
 
-test(
-  'errors keep file and line numbers with exports and late imports',
-  { timeout: 60_000 },
-  async () => {
-    await generateAndMigrate()
+test('errors keep file and line numbers with exports and late imports', async () => {
+  await generateAndMigrate()
 
-    const cases = [
-      {
-        code: [
-          'export {}',
-          "await Post.create({ title: 'Export empty' })",
-          "throw new Error('After export empty')",
-        ].join('\n'),
-        location: 'db/seeds.ts:3',
-        message: 'After export empty',
-      },
-      {
-        code: [
-          'export type SeedPost = { readonly title: string }',
-          "const item: SeedPost = { title: 'Export type' }",
-          'await Post.create(item)',
-          "throw new Error('After export type')",
-        ].join('\n'),
-        location: 'db/seeds.ts:4',
-        message: 'After export type',
-      },
-      {
-        code: [
-          "const title = 'Late import'",
-          "import { Post } from '../app/models/post.js'",
-          'await Post.create({ title })',
-          'await Post.find(999)',
-        ].join('\n'),
-        location: 'db/seeds.ts:4',
-        message: 'Post',
-      },
-    ]
+  const cases = [
+    {
+      code: [
+        'export {}',
+        "await Post.create({ title: 'Export empty' })",
+        "throw new Error('After export empty')",
+      ].join('\n'),
+      location: 'db/seeds.ts:3',
+      message: 'After export empty',
+    },
+    {
+      code: [
+        'export type SeedPost = { readonly title: string }',
+        "const item: SeedPost = { title: 'Export type' }",
+        'await Post.create(item)',
+        "throw new Error('After export type')",
+      ].join('\n'),
+      location: 'db/seeds.ts:4',
+      message: 'After export type',
+    },
+    {
+      code: [
+        "const title = 'Late import'",
+        "import { Post } from '../app/models/post.js'",
+        'await Post.create({ title })',
+        'await Post.find(999)',
+      ].join('\n'),
+      location: 'db/seeds.ts:4',
+      message: 'Post',
+    },
+  ]
 
-    for (const { code, location, message } of cases) {
-      write('db/seeds.ts', `${code}\n`)
+  for (const { code, location, message } of cases) {
+    write('db/seeds.ts', `${code}\n`)
 
-      const failed = await run('db', 'seed')
-      expect(failed.status, failed.stderr).toBe(1)
-      expect(failed.stdout).toBe('')
-      expect(failed.stderr).toContain(location)
-      expect(failed.stderr).toContain(message)
-    }
+    const failed = await run('db', 'seed')
+    expect(failed.status, failed.stderr).toBe(1)
+    expect(failed.stdout).toBe('')
+    expect(failed.stderr).toContain(location)
+    expect(failed.stderr).toContain(message)
+  }
 
-    expect(
-      await queryAll<{ title: string }>('SELECT title FROM posts ORDER BY id'),
-    ).toEqual([
-      { title: 'Export empty' },
-      { title: 'Export type' },
-      { title: 'Late import' },
-    ])
-  },
-)
+  expect(
+    await queryAll<{ title: string }>('SELECT title FROM posts ORDER BY id'),
+  ).toEqual([
+    { title: 'Export empty' },
+    { title: 'Export type' },
+    { title: 'Late import' },
+  ])
+})
 
 test('a package that only the seeds import does not restart them on a cold cache', async () => {
   await generateAndMigrate()

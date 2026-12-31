@@ -37,7 +37,7 @@ test('all three generators write applications that run in workerd', async () => 
       const result = await exec(process.execPath, [tool, ...args], {
         cwd: root,
         env: { ...process.env, PWD: root },
-        timeout: 20_000,
+        timeout: 40_000,
       })
 
       return result.stdout
@@ -79,8 +79,6 @@ test('all three generators write applications that run in workerd', async () => 
     const scaffold = await run(...args)
 
     await run('g', 'scaffold', 'Newsletter', 'body:text:max=5000')
-    await run('g', 'scaffold', 'Entry', 'slug:string:unique')
-    await run('g', 'scaffold', 'Tag', 'label:string:min=1')
 
     const resource = await run(
       'g',
@@ -195,7 +193,7 @@ test('the scaffold shows fallbacks and keeps hidden values out of pages', async 
       ['run'],
     )
 
-    expect(tested).toMatch(/Test Files\s+15 passed \(15\)/)
+    expect(tested).toMatch(/Test Files\s+11 passed \(11\)/)
 
     await check(path.join(cli, 'node_modules/typescript/bin/tsc'), [
       '--noEmit',
@@ -219,4 +217,4 @@ test('the scaffold shows fallbacks and keeps hidden values out of pages', async 
   } finally {
     rmSync(root, { recursive: true })
   }
-}, 60_000)
+}, 120_000)

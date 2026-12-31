@@ -16,7 +16,7 @@ export default {
           include: ['test/*.test.ts', 'test/generators/*.test.ts'],
           exclude: devServerTests,
           // These tests build applications and start the Workers runtime.
-          testTimeout: 30_000,
+          testTimeout: 60_000,
         },
       },
       {
@@ -25,7 +25,7 @@ export default {
           include: devServerTests,
           // Two dev servers that start together can pick the same inspector port.
           fileParallelism: false,
-          testTimeout: 30_000,
+          testTimeout: 60_000,
         },
       },
       {

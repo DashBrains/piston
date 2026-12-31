@@ -249,51 +249,46 @@ test('db reset empties tables, views and triggers, resets IDs, keeps other stora
   expect(remote.status).toBe(2)
 })
 
-test(
-  'db seed and db reset work while vite dev runs on the same local state',
-  { timeout: 60_000 },
-  async () => {
-    await generateAndMigrate()
-    write('db/seeds.ts', "await Post.create({ title: 'Seeded live' })\n")
+test('db seed and db reset work while vite dev runs on the same local state', async () => {
+  await generateAndMigrate()
+  write('db/seeds.ts', "await Post.create({ title: 'Seeded live' })\n")
 
-    await develop()
-    expect(await request('/')).toEqual({ hasTable: true })
+  await develop()
+  expect(await request('/')).toEqual({ hasTable: true })
 
-    const seeded = await run('db', 'seed')
+  const seeded = await run('db', 'seed')
 
-    expect(seeded).toEqual({
-      status: 0,
-      stdout: 'Seeded database from db/seeds.ts.',
-      stderr: '',
-    })
+  expect(seeded).toEqual({
+    status: 0,
+    stdout: 'Seeded database from db/seeds.ts.',
+    stderr: '',
+  })
 
-    expect(await request('/?id=1')).toMatchObject({
-      id: 1,
-      title: 'Seeded live',
-    })
+  expect(await request('/?id=1')).toMatchObject({
+    id: 1,
+    title: 'Seeded live',
+  })
 
-    expect(await request('/?title=FromDev')).toMatchObject({
-      id: 2,
-      title: 'FromDev',
-    })
+  expect(await request('/?title=FromDev')).toMatchObject({
+    id: 2,
+    title: 'FromDev',
+  })
 
-    const resetResult = await run('db', 'reset')
+  const resetResult = await run('db', 'reset')
 
-    expect(resetResult).toEqual({
-      status: 0,
-      stdout:
-        'Reset database, applied 1 migration and seeded from db/seeds.ts.',
-      stderr: '',
-    })
+  expect(resetResult).toEqual({
+    status: 0,
+    stdout: 'Reset database, applied 1 migration and seeded from db/seeds.ts.',
+    stderr: '',
+  })
 
-    expect(await request('/?id=1')).toMatchObject({
-      id: 1,
-      title: 'Seeded live',
-    })
+  expect(await request('/?id=1')).toMatchObject({
+    id: 1,
+    title: 'Seeded live',
+  })
 
-    const url = server?.resolvedUrls?.local[0]
-    expect(url).toBeDefined()
-    const deleted = await fetch(new URL('/?id=2', url))
-    expect(deleted.status).toBe(404)
-  },
-)
+  const url = server?.resolvedUrls?.local[0]
+  expect(url).toBeDefined()
+  const deleted = await fetch(new URL('/?id=2', url))
+  expect(deleted.status).toBe(404)
+})
