@@ -31,6 +31,11 @@ export default {
         plugins: [pistonTest()],
         test: { name: 'routing' },
       },
+      {
+        root: './test/fixtures/params',
+        plugins: [pistonTest()],
+        test: { name: 'params' },
+      },
     ],
   },
 }

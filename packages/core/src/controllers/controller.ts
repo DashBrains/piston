@@ -3,6 +3,7 @@ import {
   type ContentfulStatusCode,
   type RedirectStatusCode,
 } from 'hono/utils/http-status'
+import { type Params, paramsOf } from '../params/index.js'
 import {
   type Layout,
   type RenderOptions,
@@ -25,6 +26,11 @@ export abstract class Controller {
 
   constructor(c: ControllerContext) {
     this.c = c
+  }
+
+  /** The input of the request. Its types come from what checks it. */
+  get params(): Params {
+    return paramsOf(this.c)
   }
 
   render<P extends object = Record<string, never>>(

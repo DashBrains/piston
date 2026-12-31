@@ -5,7 +5,7 @@ import {
   integer,
 } from 'drizzle-orm/sqlite-core'
 import { int } from 'zod'
-import { Field } from '../fields/index.js'
+import { Field, requiredMessage } from '../fields/index.js'
 import { type Source } from '../records/index.js'
 
 type Key = SQLiteIntegerBuilderInitial<''>
@@ -57,7 +57,7 @@ export function belongsTo(model: () => Source): BelongsTo<object, Key> {
   // The arrow function runs after every class has loaded.
   const key = new Field<Key>(
     (column) => integer(column).references(() => model().table.id),
-    { type: int() },
+    { type: int(requiredMessage) },
   )
 
   return new BelongsTo(model, key)
