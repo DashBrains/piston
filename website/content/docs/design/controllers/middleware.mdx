@@ -1,23 +1,83 @@
 ---
 title: Middleware and filters
-description: Code that runs before, after or around an action.
+description: Hono middleware, controller before hooks and default form protection.
 features:
-  Order of middleware and before actions: not designed
+  Order of middleware and before actions: built
   Loading a record before an action: not designed
-  Middleware that is on by default: not designed
+  Middleware that is on by default: in progress
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Hono middleware via `r.use()`, controller `static before` and `static
+  skipBefore` hooks, and default `csrf()` and `_method` middleware on `routes()`
+  are built in `@pistonjs/core`. Before hooks only stop requests and do not pass
+  loaded records to actions. Other default middleware (such as security headers)
+  is not designed yet.
 </Callout>
 
-A filter handles one concern for many actions, such as loading a record or checking access.
+A filter handles one concern across many actions, such as checking access or setting headers.
+
+## Before hooks
+
+Declare before hooks on a controller with `static before`. Each entry holds a hook function and an optional `{ only }` or `{ except }` list of action names.
+
+```ts title="app/controllers/application_controller.ts"
+export class ApplicationController extends Controller {
+  static before: Before = [[requireUser]]
+}
+```
+
+```ts title="app/controllers/posts_controller.ts"
+export class PostsController extends ApplicationController {
+  static before: Before<PostsController> = [
+    [requireAuthor, { only: ['edit', 'update', 'destroy'] }],
+  ]
+
+  static skipBefore: Before<PostsController> = [
+    [requireUser, { only: ['index', 'show'] }],
+  ]
+
+  index() {
+    return Post.order('createdAt', 'desc')
+  }
+
+  show() {
+    return Post.find(this.params.id)
+  }
+
+  edit() {
+    return Post.find(this.params.id)
+  }
+
+  async update() {
+    const post = await Post.find(this.params.id)
+    await post.update(await this.params.permit(post, 'title', 'body'))
+    return post
+  }
+
+  async destroy() {
+    const post = await Post.find(this.params.id)
+    await post.destroy()
+  }
+}
+```
+
+- Middleware registered with `r.use()` runs first, then `static before` hooks run from the base class down to the subclass in declaration order, and then the action runs.
+- Each hook receives the controller instance and can be synchronous or `async`.
+- Returning a `Response` or throwing an error (such as Hono's `HTTPException`) stops the remaining hooks and skips the action.
+- `only` and `except` are mutually exclusive, and TypeScript checks every action name against the controller's actions. A base class uses `Before` without a class parameter so subclasses can add their own lists. TypeScript cannot check action names there, and a misspelled name in `only` would leave the hook out. List hooks without `only` or `except` in a base class, and use `skipBefore` in the subclass that differs.
+- `static skipBefore` removes hooks by function identity, optionally limited with `only` or `except`. A skip covers its own class and its base classes, and a subclass below it can add the hook again in its own `static before`.
+- A before hook only stops requests or mutates response headers on `controller.c`. It does not pass a loaded record to the action, so each action loads its own record.
+
+## Blocked form posts
+
+`routes()` mounts Hono's `csrf()` middleware first on every application, before `_method` form rewriting and application routes. Cross-site form `POST` requests, including posts carrying `_method` (`PATCH`, `PUT` or `DELETE`), are blocked with status 403. A form on another subdomain of your domain counts as another site.
+
+Every browser since 2020 sends an `Origin` or a `Sec-Fetch-Site` header with a post. A request with neither comes from a program, such as a webhook or an API client, so it passes. Go's standard library uses the same rule. JSON requests are not checked, because a browser asks for permission before it sends JSON to another site.
 
 ## To settle
 
-- What order application middleware, controller filters and the action run in
-- How a `static before` function passes a loaded record to the action with its type
-- Which middleware is on by default
+- Which other middleware should be on by default
 
 ## References
 
@@ -25,3 +85,4 @@ A filter handles one concern for many actions, such as loading a record or check
 - [Cruz: Middleware](https://www.cruzjs.dev/basics/middleware/)
 - [Stratal: Guards](https://stratal.dev/guides/guards/)
 - [Hono: middleware](https://hono.dev/docs/guides/middleware)
+- [Go: CrossOriginProtection](https://pkg.go.dev/net/http#CrossOriginProtection)

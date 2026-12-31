@@ -1,26 +1,27 @@
 ---
 title: Errors
-description: Planned error classes and one place that turns them into responses.
+description: Default JSON error answers and planned error classes with one rescue method.
 features:
   Error classes with a status: designed
   One rescue method for every error: designed
-  JSON error answers: designed
+  JSON error answers: built
   Error pages: designed
   Errors that cross a Durable Object call: designed
 ---
 
 <Callout title="Draft">
   One global place that catches errors is agreed. `RecordNotFound`,
-  `RecordInvalid` and `RecordHasChildren` are built in `@pistonjs/database`.
-  `ApplicationError`, `rescue` and mapping `RecordNotFound` to 404 or
-  `RecordInvalid` to 422 in controllers are planned proposals.
+  `RecordInvalid` and `RecordHasChildren` are built in `@pistonjs/database`, and
+  `InvalidInput` plus the default 404, 422, 500 and `HTTPException` responses
+  are built in `@pistonjs/core`. `ApplicationError`, `rescue`, HTML error pages
+  and Durable Object error reconstruction remain planned.
 </Callout>
 
-An action does not catch errors to build a response. It throws, and `rescue` in `ApplicationController` answers.
+An action does not catch routine errors to build a response. It throws, and Piston's error handler turns known errors into JSON responses. Overriding that handling with `rescue` in `ApplicationController` is planned.
 
 ## Error classes
 
-An application gives its own errors a status code.
+Custom error classes extending `ApplicationError` are planned and not built yet. In the planned design, an application gives its own errors a status code.
 
 ```ts title="app/errors/plan_limit_reached.ts"
 export class PlanLimitReached extends ApplicationError {
@@ -32,11 +33,11 @@ export class PlanLimitReached extends ApplicationError {
 }
 ```
 
-Throwing it from a controller, a model or a service ends the request with a 402. Its message is public, so write it for the visitor.
+Throwing it from a controller, a model or a service will end the request with a 402. Its message is public, so write it for the visitor.
 
 ## One place for every error
 
-Override `rescue` to answer some errors in another way.
+Overriding `rescue` on `ApplicationController` is planned and not built yet.
 
 ```ts title="app/controllers/application_controller.ts"
 export class ApplicationController extends Controller {
@@ -50,22 +51,37 @@ export class ApplicationController extends Controller {
 }
 ```
 
-Every controller inherits it, and one controller can add its own `rescue`. TypeScript knows the fields of each error after `instanceof`. A `rescue` that forgets `super.rescue(error)` does not compile. Piston also calls it when no route matches the request.
+Every controller will inherit it, and one controller can add its own `rescue`. TypeScript knows the fields of each error after `instanceof`. A `rescue` that forgets `super.rescue(error)` will not compile. Piston will also call it when no route matches the request.
 
-Rails uses a `rescue_from` list for this. Piston uses a method because TypeScript can check it.
+Rails uses a `rescue_from` list for this. Piston plans to use a method because TypeScript can check it.
 
 ## Default answers
 
-| Error                                   | Status             | Reported |
-| --------------------------------------- | ------------------ | -------- |
-| `RouteNotFound`, `RecordNotFound`       | 404                | No       |
-| `InvalidInput`, `RecordInvalid`         | 422                | No       |
-| An `ApplicationError` with a 4xx status | The error's status | No       |
-| Anything else                           | 500                | Yes      |
+`routes()` registers default handlers on the Hono app for unmatched routes and thrown errors.
 
-A request for a page gets `app/views/errors/404.tsx`, or the file for its status. A new application includes pages for 404, 422 and 500.
+| Failure              | Status                 | Code               | Logged |
+| -------------------- | ---------------------- | ------------------ | ------ |
+| Unmatched route      | 404                    | `route_not_found`  | No     |
+| `RecordNotFound`     | 404                    | `record_not_found` | No     |
+| `InvalidInput`       | 422                    | `invalid_input`    | No     |
+| `RecordInvalid`      | 422                    | `record_invalid`   | No     |
+| Hono `HTTPException` | The exception's status | Custom response    | No     |
+| Anything else        | 500                    | `internal_error`   | Yes    |
 
-Any other request gets JSON.
+These JSON answers drop a `cache-control` header that was set on `this.c`, so a cache does not keep an error in place of a public page.
+
+Unmatched routes and `RecordNotFound` answer with 404 JSON and omit the model name and ID.
+
+```json
+{
+  "error": {
+    "code": "record_not_found",
+    "message": "Not found."
+  }
+}
+```
+
+`InvalidInput` and `RecordInvalid` answer with 422 JSON and include the `fields` map.
 
 ```json
 {
@@ -77,15 +93,28 @@ Any other request gets JSON.
 }
 ```
 
-The `code` comes from the class name. A 500 never includes the message of the original error. In development it shows the message and the stack.
+A Hono `HTTPException` keeps its own status, headers and body.
+
+Any other error is written to the Worker log with `console.error` and answers with 500 JSON without the original error message.
+
+```json
+{
+  "error": {
+    "code": "internal_error",
+    "message": "Internal server error."
+  }
+}
+```
+
+Today even requests with `Accept: text/html` receive these JSON responses. HTML error pages (such as `app/views/errors/404.tsx` for 404, 422 and 500, and detailed error pages in development) and custom `ApplicationError` statuses remain planned.
 
 ## Errors from a Durable Object
 
-Cloudflare [does not keep the class](https://developers.cloudflare.com/workers/runtime-apis/rpc/error-handling/) of an error that leaves a Durable Object, so `instanceof` would fail. Piston rebuilds an `ApplicationError` on the caller's side with its message and fields.
+Cloudflare [does not keep the class](https://developers.cloudflare.com/workers/runtime-apis/rpc/error-handling/) of an error that leaves a Durable Object, so `instanceof` would fail. Rebuilding an `ApplicationError` on the caller's side with its message and fields is planned.
 
 ## Limits
 
-An error after a streamed response has started cannot change its status. Piston reports it and ends the stream.
+An error after a streamed response has started cannot change its status. Piston will report it and end the stream.
 
 ## Open questions
 

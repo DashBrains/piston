@@ -1,24 +1,58 @@
 ---
 title: Parameters and validation
-description: Planned input that Zod checks and TypeScript knows.
+description: Request input that Zod checks and TypeScript knows, with planned form classes.
 features:
   Forms: designed
-  permit for models: designed
-  Text converted to the field type: designed
+  permit for models: built
+  Text converted to the field type: built
   A form shown again with its errors: designed
 ---
 
 <Callout title="Draft">
-  Typed input through forms and `permit` is agreed, and so is showing a page
-  again after invalid input. The rest is a proposal. Nothing on this page is
-  built.
+  Path parameters (`this.params.id`), `this.params.parse` with a Zod object
+  schema, `this.params.permit` with a model class or record, `this.params.raw`,
+  text conversion and `InvalidInput` (mapped to 422 JSON) are agreed and built
+  in `@pistonjs/core`. Form classes (`ApplicationForm`) and rendering a form
+  again with its errors remain planned.
 </Callout>
 
-An action receives input that is already checked and typed. Raw input has no usable type, so using it without a check does not compile.
+An action reads request input through `this.params`. Path parameters are read directly by name, `parse` and `permit` check and type input with Zod, and `raw` returns unchecked data that TypeScript rejects in model queries and writes.
+
+## Path parameters and sources
+
+Read a path parameter directly on `this.params`, such as `this.params.id` for `/posts/:id` or `this.params.postId` for `/posts/:postId/comments`. The value is a decoded `string`. Reading a name that the matched route does not define throws an error that names the route and the parameter, even when a query string sends that name.
+
+`parse`, `permit` and `raw` combine three sources. The path wins over the body, and the body wins over the query string.
+
+- `application/json` bodies must parse to a JSON object. An empty body contributes no fields, and broken JSON or a non-object value (such as an array, `null` or a string) throws `InvalidInput` under the key `base`.
+- `application/x-www-form-urlencoded` bodies contribute text values.
+- `multipart/form-data` bodies contribute text values and `File` instances. A malformed multipart body throws `InvalidInput` under `base`.
+
+Any other content type contributes no body values. Piston strips `__proto__` from every source. A request body can be read more than once in the same action, including after `this.c.req.raw.clone().formData()`.
+
+## Parsing with a Zod schema
+
+Pass a Zod object schema to `this.params.parse()`. It reads the path, body and query, drops any names that the schema does not declare (even for `z.strictObject` and `z.looseObject`), converts text values to the schema's field types, applies defaults and returns the typed output.
+
+```ts
+import * as z from 'zod'
+
+const searchSchema = z.object({
+  limit: z.int().min(1).max(50).default(20),
+  published: z.boolean().default(true),
+})
+
+export class PostsController extends ApplicationController {
+  async index() {
+    const { limit, published } = await this.params.parse(searchSchema)
+    return Post.where({ published }).order('createdAt', 'desc').limit(limit)
+  }
+}
+```
 
 ## Forms
 
-A form describes one kind of input with Zod. It can use Zod's own formats and types that the application writes.
+Form classes (`ApplicationForm`) are planned and not built yet. In the planned design, a form class describes one kind of input with Zod and adds methods on the parsed instance.
 
 ```ts title="app/forms/login_form.ts"
 export class LoginForm extends ApplicationForm.fields({
@@ -36,60 +70,88 @@ export class LoginForm extends ApplicationForm.fields({
 ```ts
 async create() {
   const input = await this.params.parse(LoginForm)
-  // input is a LoginForm, with typed fields and its own methods
+  // Planned: input is a LoginForm, with typed fields and its own methods
 }
 ```
-
-`parse` reads the path, query and body, drops fields that the form does not name, and applies defaults. A plain Zod schema works in place of a form.
 
 ## Text from HTML forms
 
-An HTML form, a query string and a path send every value as text. `parse` converts that text to the type of the field before Zod checks it.
+An HTML form, a query string and a path send every value as text. `parse` and `permit` convert that text to the field's Zod type before Zod checks it.
 
-| Field type | Text                     | Value                                |
-| ---------- | ------------------------ | ------------------------------------ |
-| Boolean    | `on`, `true`, `1`        | `true`                               |
-| Boolean    | `off`, `false`, `0`      | `false`                              |
-| Number     | `42`                     | `42`                                 |
-| Date       | `2026-12-30`             | A `Date`                             |
-| Array      | The same name sent twice | One item for each value              |
-| Nullable   | Empty                    | `null`, so an edit can clear a value |
-| Optional   | Empty                    | Left out                             |
+| Field type                         | Text                             | Value                                             |
+| ---------------------------------- | -------------------------------- | ------------------------------------------------- |
+| Boolean                            | `on`, `true`, `1`                | `true`                                            |
+| Boolean                            | `off`, `false`, `0`              | `false`                                           |
+| Number or integer                  | `42`, `-1.5`, `.5`, `1e3`        | A finite `number`                                 |
+| Date                               | `2026-12-30`, `2026-12-30T10:30` | A `Date` (read as UTC when no time zone is given) |
+| Enum or literal                    | Text matching a member           | That string, number or boolean member             |
+| Array                              | One value or a repeated name     | A list with each item converted                   |
+| Nullable                           | Empty (`''`)                     | `null`, so an edit form can clear a value         |
+| Optional, `default` or `prefault`  | Empty (`''`)                     | Left out (`undefined`), so defaults apply         |
+| Required string or `exactOptional` | Empty (`''`)                     | `''`                                              |
 
-Text that does not fit the type stays as it is, so Zod reports the error. A browser sends nothing for an unticked checkbox, so give that field a default of `false`. JSON bodies already carry types and are not converted.
+Text that does not fit the type stays as text, so Zod reports the error. For example, `'yes'` fails `z.boolean()`, `'0x10'` and `'12px'` fail `z.number()`, and impossible calendar dates such as `'2026-02-30'` fail `z.date()`. Dates without an offset or `Z` are read as UTC, the time zone of every Worker.
+
+When a query string or form repeats a name, list types (`z.array`, `z.tuple`, `z.any`, `z.custom`, `z.transform`, `z.unknown` or a union containing one) receive the list of values. Single-value types take the last value, which matches the HTML pattern of placing a hidden `0` input before a checkbox that sends `1`. A browser sends nothing for an unticked checkbox without a hidden input, so give that field a default of `false`.
+
+Wrapped types (such as `optional`, `nullable`, `default`, `catch`, `readonly`, `refine`, `pipe` and `transform`) convert according to the inner or input type. Unions pick the first member that accepts the converted value, and discriminated unions narrow by their discriminator field.
+
+JSON bodies keep their JSON types and do not convert strings to numbers or booleans, or empty strings to `null`. The one exception is `z.date()`, which converts ISO date strings to `Date` inside JSON objects and arrays at any depth. Inside a union of objects, Piston converts dates only when the union is a `z.discriminatedUnion`. It does not convert text or dates inside a `z.record`, `z.tuple` or `z.intersection`.
 
 ## From a model
 
-`permit` takes the rules from a model, so a form that saves one record needs no second schema.
-
-```ts
-const input = await this.params.permit(Post, 'title', 'body')
-const post = await Post.create(input)
-```
-
-A field name that the model does not have fails to compile. A field that you do not list is dropped.
-
-## Invalid input
-
-A failed check throws `InvalidInput`, and Piston answers with a 422 that names each invalid field. The [errors page](/docs/design/foundations/errors) shows its JSON. To show the page again, pass `invalid`.
+`this.params.permit()` takes field rules directly from a model class or a model record, so an action that creates or updates one record needs no second schema.
 
 ```ts
 async create() {
-  const input = await this.params.parse(LoginForm, {
-    invalid: (form) => this.render(LoginPage, { form }),
-  })
-  // runs only when the input is valid
+  const input = await this.params.permit(Post, 'title', 'body', 'authorId')
+  return Post.create(input)
+}
+
+async update() {
+  const post = await Post.find(this.params.id)
+  const input = await this.params.permit(post, 'title', 'body')
+  await post.update(input)
+  return post
 }
 ```
 
-`form` holds the errors and the values that the visitor typed. Piston sends the page with status 422 and stops the action. A request that asks for JSON gets the JSON errors in either case. Nothing is stored in a session.
+Passing a model class checks the rules of a new record for `create()`. Required fields without defaults must be present, fields with defaults are optional, and nullable fields accept empty text as `null`.
+
+Passing a model record checks the rules of a change for `update()`. Any listed field that the request omits is absent from the returned object, so untouched columns stay unchanged. Sending empty text clears a nullable field to `null`, while sending empty text or `null` for a required non-text field fails validation.
+
+Foreign keys use their column name, such as `'authorId'` rather than `'author'`. System fields (`'id'`, `'createdAt'`, `'updatedAt'`), unknown field names and calling `permit` with no field names fail to compile. Unlisted fields are dropped, and every field rule (`min`, `max`, `check`) runs. Because the path wins over the body, permitting `'authorId'` on `/authors/:authorId/posts` takes the ID from the URL even if the body sends another one.
+
+## Raw input
+
+`this.params.raw()` returns the merged path, body and query values as the request sent them, without checking or converting them. Repeated names in a query string or form appear as arrays.
+
+The returned `UncheckedInput` is assignable to `Record<string, unknown>`, but carries a type marker that stops TypeScript from accepting it in `Post.where()`, `Post.create()` or `post.update()`. Do not give the result the type `Record<string, unknown>` yourself, because that removes the marker.
+
+## Invalid input
+
+A failed `parse`, `permit` or malformed JSON or multipart body throws `InvalidInput` (autoloaded from `@pistonjs/core`), and Piston answers with a 422 JSON response that names each invalid field. The [errors page](/docs/design/foundations/errors) shows the response shape.
+
+`error.errors` maps each failing field name to a list of messages. Nested object fields use dotted keys such as `'address.city'`, array items use indexed keys such as `'tags.0'`, and errors on the whole input or body use `'base'`.
+
+Showing an HTML form again with its errors via an `invalid` option is planned and not built yet.
+
+```ts
+async create() {
+  // Planned
+  const input = await this.params.parse(LoginForm, {
+    invalid: (form) => this.render(LoginPage, { form }),
+  })
+}
+```
+
+In that planned design, `form` holds the errors and the values that the visitor typed, Piston sends the page with status 422 and stops the action, a request that asks for JSON gets JSON errors in either case, and nothing is stored in a session.
 
 ## Open questions
 
 - How does a view read one field's error and typed value from `form`?
 - Does `permit` take `invalid` too?
 - How does a form take fields from a model and add its own?
-- Which value wins when the path and the body use the same name?
 
 ## References
 

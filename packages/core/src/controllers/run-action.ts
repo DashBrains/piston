@@ -1,4 +1,5 @@
-import { type Context, type Handler } from 'hono'
+import { type Handler } from 'hono'
+import { toResponse } from '../responses/index.js'
 import { beforeHooks } from './before.js'
 import { type Controller, type ControllerClass } from './controller.js'
 
@@ -38,26 +39,4 @@ async function invoke(
   }
 
   return method.call(controller)
-}
-
-/** Data becomes JSON. Headers and a status set on the context are kept. */
-function toResponse(
-  c: Context,
-  result: unknown,
-  dataStatus: 200 | 201,
-): Response {
-  if (result instanceof Response) return result
-
-  const empty = c.body(null)
-  // Hono answers 200 when nothing set a status.
-  const unset = empty.status === 200
-
-  if (result === undefined) return unset ? c.body(null, 204) : empty
-
-  // Hono's c.json() replaces a content type that the action chose.
-  const type = c.res.headers.get('content-type') ?? 'application/json'
-
-  return c.json(result as object, unset ? dataStatus : undefined, {
-    'content-type': type,
-  })
 }

@@ -1,23 +1,68 @@
 ---
 title: Responses and serialization
-description: Turning records into JSON, with pagination and status codes.
+description: Turning records into JSON, rendering views, redirects, status codes and hidden fields.
 features:
-  Hidden fields: not designed
+  Hidden fields: built
   Associations and computed fields: not designed
   Paginated lists: not designed
   Files and other content types: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Returning data as JSON, `201` for resource `create`, `204` for empty actions,
+  `this.render()`, `this.redirect()`, `this.json()`, `hidden()` fields on models
+  and default 404, 422 and 500 JSON error responses are agreed and built.
+  Showing a hidden field on purpose in one action, computed fields, paginated
+  list shapes and file helpers are not designed yet.
 </Callout>
 
-A returned record becomes JSON. A field marked `hidden()` in the model is left out.
+## Return values and status codes
+
+An action can return plain data, a record, a list, a `Response` or nothing.
+
+- Returning a `Response` sends it as it is.
+- Returning nothing (`undefined`) sends an empty body with status 204, unless the action set a status on `this.c` (such as `this.c.status(202)`).
+- Returning any other value (including `null`, plain objects, arrays or model records) sends JSON with status 200, or status 201 for a resource `create` action drawn with `r.resources()`, unless the action set a status on `this.c`.
+
+Headers, cookies (`set-cookie`) and a custom `content-type` set on `this.c` by middleware or the action are kept on `render`, `redirect`, `json` and plain return values. A `Response` that you build yourself holds only its own headers.
+
+## Response helpers
+
+Controllers provide three response helpers on `this`.
+
+- `this.render(view, props?, options?)` renders a Hono JSX view with checked props, optional `{ status }` and the controller's `static layout` (see [Views](/docs/design/controllers/views)).
+- `this.redirect(location, status?)` redirects with status 303 for `POST`, `PATCH`, `PUT` and `DELETE` requests, and status 302 for other methods such as `GET` and `HEAD`. Pass a second argument such as `308` to choose another redirect status. It throws for a location on another site, because a location can come from the request. Use `this.c.redirect()` with an address that you trust to lead to another site.
+- `this.json(data, status?)` sends JSON with an optional status, keeping headers and any `content-type` already set on `this.c`.
+
+## Hidden fields and model serialization
+
+Every model implements `toJSON()`, which returns `id`, its non-hidden fields, `createdAt`, `updatedAt` and any associations loaded with `include()`.
+
+Mark a field with `hidden()` to leave it out of JSON.
+
+```ts title="app/models/member.ts"
+export class Member extends ApplicationModel.fields({
+  name: string().required(),
+  passwordHash: string().hidden().required(),
+}) {}
+```
+
+`hidden()` omits `passwordHash` from `toJSON()` on the record itself and when the record is serialized through an included association. The field still saves, updates, queries and keeps its TypeScript type, and a server-rendered view can still read and print `member.passwordHash`. A copy such as `{ ...member }` leaves it out too. A row that you read through Drizzle directly is not a record, so it holds every column.
+
+## Error answers
+
+When no route matches or an action throws, Piston answers with JSON by default (see [Errors](/docs/design/foundations/errors) for the payload shapes).
+
+- Unmatched routes return 404 with code `route_not_found`.
+- `RecordNotFound` returns 404 with code `record_not_found` and omits the model name and ID.
+- `InvalidInput` and `RecordInvalid` return 422 with codes `invalid_input` and `record_invalid` and a `fields` map.
+- A Hono `HTTPException` keeps its own status, headers and body, and the headers set on `this.c`.
+- Any other error is logged with `console.error` and returns 500 with code `internal_error`.
 
 ## To settle
 
 - How one action shows a hidden field on purpose
-- How a response includes associations or computed fields
+- How a response includes computed fields or custom shapes beyond `include()`
 - What shape a paginated list response uses by default
 - How Piston encodes dates and large integers in JSON
 - How an action returns a file or another content type

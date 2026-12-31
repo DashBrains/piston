@@ -19,6 +19,7 @@ interface Rules {
   readonly checks?: readonly ZodType[]
   /** What `default()` sets. */
   readonly initial?: unknown
+  readonly hidden?: boolean
 }
 
 /** The type of a value, which `check()` can make narrower than the column's. */
@@ -104,6 +105,15 @@ export class Field<B extends SQLiteColumnBuilderBase> {
       },
       { ...this.#rules, initial: value },
     )
+  }
+
+  /** Leaves this field out when a record becomes JSON. */
+  hidden(): Field<B> {
+    return new Field(this.#build, { ...this.#rules, hidden: true })
+  }
+
+  get isHidden(): boolean {
+    return this.#rules.hidden === true
   }
 
   /** Returns the value of a new record that leaves this field out. */

@@ -6,6 +6,7 @@ import {
   type ControllerClass,
   runAction,
 } from '../controllers/index.js'
+import { answerError, routeNotFound } from '../responses/index.js'
 import { formMethod } from './form-method.js'
 import { type ActionRoute, rememberPaths } from './path-to.js'
 import { parentId, resourceName } from './resource-name.js'
@@ -69,6 +70,8 @@ const blockOtherSites: MiddlewareHandler = (c, next) =>
 /** Draws the application's routes and returns the Hono app that serves them. */
 export function routes(draw: (r: RouteBuilder) => void): Hono {
   const app = new Hono()
+  app.onError(answerError)
+  app.notFound(routeNotFound)
   const actionRoutes: ActionRoute[] = []
 
   app.use(blockOtherSites)
@@ -77,7 +80,9 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
   function builder(prefix: string): RouteBuilder {
     // Hono accepts paths with or without a leading slash.
     const fullPath = (path: string): string =>
-      path === '/' ? prefix || '/' : `${prefix}/${path.replace(/^\//, '')}`
+      path === '/' || path === ''
+        ? prefix || '/'
+        : `${prefix}/${path.replace(/^\//, '')}`
 
     function addAction(
       method: Method,
@@ -126,7 +131,9 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
         )
 
         if (actions.length === 0) {
-          throw new Error(`${controller.name} defines no resource actions.`)
+          throw new Error(
+            `${controller.name} defines no resource actions. Add one of ${resourceRoutes.map(([action]) => action).join(', ')}.`,
+          )
         }
 
         for (const [action, suffix, ...methods] of actions) {

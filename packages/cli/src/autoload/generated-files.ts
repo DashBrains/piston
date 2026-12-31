@@ -124,9 +124,9 @@ function renderNames(
   ].join('\n')
 }
 
-/** TypeScript and Vite both read `.js` as the `.ts` file beside it. */
+/** TypeScript and Vite resolve the output extension to the source file. */
 function importPath(file: string): string {
-  return `../${file.replace(/\.ts$/, '.js')}`
+  return `../${file.replace(/\.tsx?$/, '.js')}`
 }
 
 function writeIfChanged(file: string, content: string): void {

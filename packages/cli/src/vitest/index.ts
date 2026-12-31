@@ -29,7 +29,7 @@ export function pistonTest(): PluginOption[] {
 
         return {
           test: {
-            include: ['test/**/*_test.ts'],
+            include: ['test/**/*_test.{ts,tsx}'],
             // Loads the application's classes, which tests use by name.
             setupFiles: database ? [workerEntry, setup] : [workerEntry],
             // With this cache, Cloudflare's plugin reports errors on the wrong

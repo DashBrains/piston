@@ -1,24 +1,26 @@
 ---
 title: Controllers
-description: Planned controller classes that answer HTTP requests.
+description: Controller classes that answer HTTP requests with JSON, views and before actions.
 features:
   Plain data as JSON: built
-  render, redirect and json: designed
-  Before actions: designed
-  Skipping a before action: designed
+  render, redirect and json: built
+  Before actions: built
+  Skipping a before action: built
 ---
 
 <Callout title="Draft">
-  Returning plain data as JSON, typed input and the `static before` list are
-  agreed. The rest is a proposal. Nothing on this page is built.
+  Returning plain data as JSON, `render`, `redirect`, `json`, `this.params`,
+  `static before`, `static skipBefore` and `hidden()` fields are agreed and
+  built in `@pistonjs/core` and `@pistonjs/database`. Form classes
+  (`ApplicationForm`) remain planned.
 </Callout>
 
-In this planned API, a controller groups the actions for one resource. An action that returns a record or a list sends it as JSON.
+A controller groups the actions for one resource. Every public method that takes no arguments is an action. An action that returns a record, a list or plain data sends it as JSON.
 
 ```ts title="app/controllers/feeds_controller.ts"
 export class FeedsController extends ApplicationController {
   index() {
-    return Feed.all()
+    return Feed.order('createdAt', 'desc')
   }
 
   show() {
@@ -32,29 +34,43 @@ export class FeedsController extends ApplicationController {
 }
 ```
 
-`permit` checks the input against the model and returns it with types. For input that is not a model, use a [form](/docs/design/controllers/parameters#forms).
+`this.params.permit` checks the input against the model and returns it with types. For input that is not a model, pass a Zod object schema to `this.params.parse` (see [Parameters and validation](/docs/design/controllers/parameters)).
 
 ## Other responses
 
-Use `this.render()` for a page and `this.redirect()` to send the visitor elsewhere. `this.json(data, 201)` sends JSON with another status.
+Use `this.render()` for a Hono JSX page, `this.redirect()` to send the visitor to another page of the site and `this.json(data, 201)` to send JSON with another status. `this.c` exposes the Hono `Context` directly, and returning a `Response` sends it as it is. Returning nothing sends status 204 unless the action sets a different status on `this.c`.
 
-A field marked `string().hidden()` never appears in JSON, so an action cannot return a password hash by accident.
+A field marked `hidden()` (such as `string().hidden()`) is left out when a record becomes JSON, so an action does not return a password hash by accident. A server-rendered view can still print it.
 
 ## Before actions
 
-`static before` lists what runs before the actions, and which actions skip it.
+`static before` lists functions that run before the actions, optionally limited with `only` or `except`.
 
 ```ts
 export class PostsController extends ApplicationController {
   static before: Before<PostsController> = [
     [authenticate, { except: ['index', 'show'] }],
   ]
+
+  index() {
+    return Post.order('createdAt', 'desc')
+  }
+
+  show() {
+    return Post.find(this.params.id)
+  }
+
+  async create() {
+    return Post.create(await this.params.permit(Post, 'title', 'body'))
+  }
 }
 ```
 
-Returning a `Response` or throwing an error in one of these functions stops the request. An action name that does not exist fails to compile.
+Hooks run from the base class down to the subclass, in declaration order within each class. Returning a `Response` or throwing an error in a hook stops the request and skips later hooks and the action. TypeScript rejects an unknown action name and rejects passing both `only` and `except`.
 
-A list in `ApplicationController` runs first, in every controller. Use `skipBefore` to leave one of its functions out.
+A before hook only stops requests or sets response headers. It does not pass a loaded record to the action, so each action loads its own record.
+
+A list in `ApplicationController` runs first in every subclass. Use `static skipBefore` to leave one of its functions out by function identity.
 
 ```ts
 export class ApplicationController extends Controller {
@@ -65,7 +81,17 @@ export class PostsController extends ApplicationController {
   static skipBefore: Before<PostsController> = [
     [requireUser, { only: ['index', 'show'] }],
   ]
+
+  index() {
+    return Post.order('createdAt', 'desc')
+  }
+
+  show() {
+    return Post.find(this.params.id)
+  }
 }
 ```
 
-A controller that others extend uses `Before` without a class name. TypeScript would otherwise reject the lists of the controllers below it.
+A skip covers its own class and its base classes. A subclass below it can add the hook again in its own `static before`.
+
+A controller that others extend uses `Before` without a class name. TypeScript would otherwise restrict subclass lists to the base class's own actions.

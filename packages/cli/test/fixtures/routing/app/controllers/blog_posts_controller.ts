@@ -6,7 +6,7 @@ export class BlogPostsController extends Controller {
     ],
   ]
 
-  index(): { path: string } {
+  index() {
     return { path: pathTo(BlogPostsController, 'index') }
   }
 }
