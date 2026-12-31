@@ -85,7 +85,7 @@ await post.destroy()
 - `Post.find` loads a record by its whole-number ID or the text form of that ID (such as from a URL) and throws `RecordNotFound` for a missing ID or any non-numeric text. See [Errors](/docs/design/foundations/errors) for planned HTTP status mapping.
 - `post.save` validates the whole record, then inserts a new record or updates only the fields that changed since the last save, skipping the query when nothing changed. On one record, `save`, `update`, `reload` and `destroy` each wait for the one before.
 - `post.update` assigns the given fields and calls `save`.
-- `post.reload` reads the record and any included associations from the database again and drops unsaved changes.
+- `post.reload` reads the record and any included associations from the database again and drops the unsaved changes made before the call.
 - `post.destroy` deletes the record by ID, with any `hasMany()` children that set `{ onDelete: 'delete' }`, or throws `RecordHasChildren`.
 
 Saving a change to a record that is no longer in the table, reloading it or deleting it throws `RecordNotFound`.

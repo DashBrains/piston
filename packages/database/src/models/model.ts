@@ -127,8 +127,6 @@ export abstract class Model extends Queryable {
    * types of each model's fields.
    */
   async update(values: Updates<this>): Promise<void> {
-    // A reload that is still running would discard the values.
-    while (this.#running !== undefined) await this.#running
     this.#assign(values as object)
     await this.save()
   }
@@ -142,11 +140,12 @@ export abstract class Model extends Queryable {
   }
 
   /**
-   * Reads the record and its included associations again, and discards unsaved
-   * changes.
+   * Reads the record and its included associations again, and discards the
+   * unsaved changes made before this call.
    */
   async reload(): Promise<this> {
-    await this.#inTurn(() => this.#reload())
+    const discarded = structuredClone(this.#values())
+    await this.#inTurn(() => this.#reload(discarded))
 
     return this
   }
@@ -214,7 +213,7 @@ export abstract class Model extends Queryable {
     this.#loadSaved(row, values)
   }
 
-  async #reload(): Promise<void> {
+  async #reload(discarded: AnyRow): Promise<void> {
     const model = this.constructor as AnyModel
     const id = this.#savedId(model)
     const { table } = model
@@ -226,7 +225,9 @@ export abstract class Model extends Queryable {
 
     if (row === undefined) throw new RecordNotFound(model.name, id)
 
+    const edits = this.#editsSince(discarded)
     this.#load(row as SavedRow)
+    Object.assign(this, edits)
     await loadAssociations(model, [this], names)
   }
 
@@ -279,6 +280,14 @@ export abstract class Model extends Queryable {
     const edits = changesBetween(sent, this.#values())
     this.#load(row)
     Object.assign(this, edits)
+  }
+
+  /** A save can change a value too, but only an edit differs from the row. */
+  #editsSince(earlier: AnyRow): AnyRow {
+    const saved = this.#state.kind === 'saved' ? this.#state.row : {}
+    const unsaved = changesBetween(saved, this.#values())
+
+    return changesBetween(earlier, { ...earlier, ...unsaved })
   }
 
   #savedId(model: AnyModel): number {

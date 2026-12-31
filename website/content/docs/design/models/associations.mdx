@@ -59,7 +59,7 @@ const comment = await Comment.include('post', 'parent').find(1)
 const title = comment.post.title // string
 ```
 
-Without `include()`, `await post.comments` or `await comment.post` runs a query each time you await it, unless the record has no parent or was never saved. Using `post.comments` as a list (for example `post.comments.map(...)`) or reading `comment.post.title` without `include()` fails to compile, because TypeScript keeps unloaded associations as a union with a thenable.
+Without `include()`, `await post.comments` or `await comment.post` runs a query each time you await it, unless the record has no parent, or has no children yet because it was never saved. Using `post.comments` as a list (for example `post.comments.map(...)`) or reading `comment.post.title` without `include()` fails to compile, because TypeScript keeps unloaded associations as a union with a thenable.
 
 `include('comments')` loads the association for every returned record with one more query. It skips that query when no records match or when every foreign key is `null`. Because `include()` passes parent IDs as one JSON parameter, it works past D1's limit of 100 SQL parameters. You can pass several names or chain `.include()`, and combine it with `find`, `first`, `where`, `order` and `limit`.
 

@@ -181,6 +181,36 @@ test('an answer that arrives late does not undo a later call', async () => {
   await expect(account.reload()).rejects.toThrow(RecordNotFound)
 })
 
+test('a later edit survives an update that waits', async () => {
+  const account = await Account.create({ name: 'Ada' })
+  const saving = account.save()
+  const updating = account.update({ name: 'Eve' })
+  account.name = 'Kim'
+
+  await Promise.all([saving, updating, account.save()])
+  expect(account.name).toBe('Kim')
+  expect((await Account.find(account.id)).name).toBe('Kim')
+})
+
+test('a reload discards only the edits made before it', async () => {
+  const account = await Account.create({ name: 'Ada', password: 'x' })
+  account.name = 'Eve'
+  account.password = 'y'
+
+  const saving = account.save()
+  account.password = 'dropped'
+  const reloading = account.reload()
+  account.name = 'Kim'
+
+  await Promise.all([saving, reloading, account.save()])
+  expect(account).toMatchObject({ name: 'Kim', password: 'hash(y)' })
+
+  expect(await Account.find(account.id)).toMatchObject({
+    name: 'Kim',
+    password: 'hash(y)',
+  })
+})
+
 test('a check that changes a date in place counts as its output', async () => {
   class Event extends Model.fields({
     name: string(),
