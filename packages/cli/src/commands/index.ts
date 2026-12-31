@@ -5,7 +5,10 @@ import {
 import { type Command } from './command.js'
 import { dbMigrate } from './db-migrate.js'
 import { dev } from './dev.js'
+import { generateError } from './generate-error.js'
+import { generateForm } from './generate-form.js'
 import { generateMigration } from './generate-migration.js'
+import { generateModel } from './generate-model.js'
 import { routes } from './routes.js'
 import { test } from './test.js'
 
@@ -13,6 +16,9 @@ const commands: readonly Command[] = [
   dev,
   test,
   routes,
+  generateModel,
+  generateForm,
+  generateError,
   generateMigration,
   dbMigrate,
 ]
@@ -53,7 +59,11 @@ export async function run(args: readonly string[]): Promise<number> {
 }
 
 function startsWith(args: readonly string[], name: string): boolean {
-  return wordsOf(name).every((word, index) => args[index] === word)
+  return wordsOf(name).every(
+    (word, index) =>
+      args[index] === word ||
+      (index === 0 && word === 'generate' && args[index] === 'g'),
+  )
 }
 
 function wordsOf(name: string): string[] {

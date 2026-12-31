@@ -53,28 +53,38 @@ const singulars = new Map(
   }),
 )
 
+const singularWords = new Set(singulars.values())
+
 export function resourceName(className: string): string {
-  return className
-    .replace(/Controller$/, '')
+  return snakeCase(className.replace(/Controller$/, ''))
+}
+
+export function snakeCase(name: string): string {
+  return name
     .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .toLowerCase()
 }
 
-export function parentId(name: string): string {
+export function singularName(name: string): string {
   const words = name.split('_')
   const last = words.pop() ?? ''
-  const parts = [...words, singular(last)]
 
-  const camel = parts.map((word, i) =>
-    i === 0 ? word : word.charAt(0).toUpperCase() + word.slice(1),
-  )
+  return [...words, singular(last)].join('_')
+}
+
+export function parentId(name: string): string {
+  const camel = singularName(name)
+    .split('_')
+    .map((word, i) =>
+      i === 0 ? word : word.charAt(0).toUpperCase() + word.slice(1),
+    )
 
   return `${camel.join('')}Id`
 }
 
 function singular(word: string): string {
-  if (unchanged.has(word)) return word
+  if (unchanged.has(word) || singularWords.has(word)) return word
 
   const irregular = singulars.get(word)
 

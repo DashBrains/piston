@@ -1,4 +1,5 @@
 import { existsSync, realpathSync } from 'node:fs'
+import path from 'node:path'
 import {
   type ESTree,
   type Plugin,
@@ -17,14 +18,34 @@ import {
   isFactoryFile,
   isViewFile,
 } from './app-classes.js'
-import { writeGeneratedFiles } from './generated-files.js'
+import {
+  classesFile,
+  loadedClassesFile,
+  renderClasses,
+  renderLoadedClasses,
+  writeGeneratedFiles,
+} from './generated-files.js'
 import { namesForTests, writeTestNames } from './test-names.js'
+
+/** A class that a generator checks before it writes the file. */
+export interface StagedClass {
+  readonly path: string
+  readonly content: string
+}
+
+interface AutoloadOptions {
+  readonly routes?: boolean
+  readonly tests?: boolean
+  /** Nothing is written to `.piston/` with a class that has no file yet. */
+  readonly staged?: StagedClass | undefined
+}
 
 /** Lets application code use its classes and Piston's without importing them. */
 export function autoload({
   routes = true,
   tests = false,
-}: { routes?: boolean; tests?: boolean } = {}): Plugin {
+  staged,
+}: AutoloadOptions = {}): Plugin {
   let root = ''
   let classes: AppClasses = new Map()
   let pistonNames: ReadonlyMap<string, string> = new Map()
@@ -37,6 +58,13 @@ export function autoload({
     const packages = applicationPackages(root)
     pistonNames = namesFor(packages)
     classes = findAppClasses(root)
+
+    if (staged !== undefined) {
+      classes = new Map([...classes, [appNameOf(staged.path), staged.path]])
+
+      return
+    }
+
     writeGeneratedFiles(root, classes, packages, pistonNames)
 
     if (tests) {
@@ -89,6 +117,40 @@ export function autoload({
       server.watcher.on('unlink', rescan)
     },
 
+    resolveId(id, importer) {
+      if (staged === undefined) return
+
+      let file = id
+
+      if (id.startsWith('.') && importer !== undefined) {
+        file = normalizePath(path.resolve(path.dirname(importer), id))
+      } else if (id === `/${classesFile}` || id === `/${loadedClassesFile}`) {
+        file = root + id
+      }
+
+      const candidate = `${root}/${staged.path}`
+
+      if (file === candidate || file.replace(/\.js$/, '.ts') === candidate) {
+        return candidate
+      }
+
+      if (
+        file === `${root}/${classesFile}` ||
+        file === `${root}/${loadedClassesFile}`
+      ) {
+        return file
+      }
+    },
+
+    load(id) {
+      if (staged === undefined) return
+
+      if (id === `${root}/${staged.path}`) return staged.content
+      if (id === `${root}/${classesFile}`) return renderClasses(classes)
+      if (id === `${root}/${loadedClassesFile}`)
+        return renderLoadedClasses(classes)
+    },
+
     transform(code, id) {
       const file = id.split('?', 1)[0] ?? id
 
@@ -96,13 +158,16 @@ export function autoload({
       if (problem) throw problem
 
       const program = this.parse(code)
-      const path = file.slice(root.length + 1)
-      const inTests = tests && path.startsWith('test/')
-      requireAppExport(program, path, inTests && isFactoryFile(path))
+      const relative = file.slice(root.length + 1)
+      const inTests = tests && relative.startsWith('test/')
+      requireAppExport(program, relative, inTests && isFactoryFile(relative))
 
-      const names = inTests ? testNames : pistonNames
-
-      return addImports({ path, code, program }, root, classes, names)
+      return addImports(
+        { path: relative, code, program },
+        root,
+        classes,
+        inTests ? testNames : pistonNames,
+      )
     },
   }
 }

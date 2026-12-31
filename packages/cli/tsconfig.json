@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.package.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["src", "test/*.ts"]
+  "include": ["src", "test/*.ts", "test/generators/*.ts"]
 }

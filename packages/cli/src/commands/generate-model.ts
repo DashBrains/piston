@@ -1,0 +1,27 @@
+import { type Command } from './command.js'
+import { generatorArgs } from './generator-options.js'
+
+export const generateModel: Command = {
+  name: 'generate model',
+  usage: [
+    [
+      '<name> [field ...] [--no-migration]',
+      'Write a model, test, factory and migration',
+    ],
+    [
+      '<name> [--force | --skip] [--dry-run]',
+      'Choose how to handle existing files',
+    ],
+  ],
+  needsDatabase: true,
+  read(args) {
+    const options = generatorArgs(args, 'model')
+
+    if (options === undefined) return undefined
+
+    return async (root) => {
+      const { generateModelFiles } = await import('../generators/index.js')
+      await generateModelFiles(root, options.name, options.rest, options.values)
+    }
+  },
+}

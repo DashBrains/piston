@@ -1,19 +1,16 @@
 ---
 title: Generators
-description: Creating an application and its files.
+description: Add models, forms and errors to a Piston application.
 features:
   New application: built
-  Models, controllers and jobs: not designed
+  Model generator: built
+  Form and error generators: built
+  Controllers and jobs: not designed
   Scaffolds: not designed
-  Protecting changed files: not designed
+  Protecting changed files: built
 ---
 
-<Callout type="warn" title="Partial draft">
-  Creating a new application with `create-piston` is agreed and built. The other
-  generators on this page are still to settle.
-</Callout>
-
-`npm create piston@latest` starts an application, and [`piston generate`](/docs/design/tooling/command-line) adds a model, controller, job or object. Fields follow the name, as in `piston generate scaffold Post title:string body:text`.
+`create-piston` starts an application, and `piston generate` adds files to it. The files are yours to change.
 
 ## New application
 
@@ -43,13 +40,52 @@ A new application contains:
 
 Before `@pistonjs/*` packages are published to npm, running `create-piston` from a local checkout packs `@pistonjs/core`, `@pistonjs/database` and `@pistonjs/cli` into `.piston-local/` inside the new application so it installs outside the monorepo.
 
-## To settle
+## Models, forms and errors
 
-- What files and tests a resource generator creates
-- How a generator avoids overwriting changed files
+Run these commands from the application's root. `piston g` is short for `piston generate`.
+
+```sh
+piston generate model Post title:string:required:max=120 body:text
+piston generate form Login email:string:required password:string:required:min=8
+piston generate error PlanLimitReached --status 402
+```
+
+The model command creates `app/models/post.ts`, `test/models/post_test.ts`, and a test factory at `test/factories/post_factory.ts`. It generates SQL in `db/migrate/` and updates `db/schema.json`. Use `--no-migration` to create the source files alone. Run `piston db migrate` to apply the SQL.
+
+The form command creates `app/forms/login_form.ts` and a test. The error command creates `app/errors/plan_limit_reached.ts` and a test. Omit `--status` to inherit status 422.
+
+Use a class name such as `BlogPost` or a file name such as `blog_post`. The generator accepts `blog_posts` for the same model. It rejects names that conflict with Piston, TypeScript or the Workers runtime.
+
+## Fields
+
+Each field is a separate argument of the form `name:type:modifier`. A bare name means `string`. Write `published_at` or `publishedAt` to generate the field `publishedAt`.
+
+| Type                         | Model                     | Form          |
+| ---------------------------- | ------------------------- | ------------- |
+| `string`                     | `string()`                | `z.string()`  |
+| `text`                       | `text()`                  | `z.string()`  |
+| `integer`                    | `integer()`               | `z.int()`     |
+| `float`                      | `float()`                 | `z.number()`  |
+| `boolean`                    | `boolean()`               | `z.boolean()` |
+| `datetime`                   | `datetime()`              | `z.date()`    |
+| `references` or `belongs_to` | `belongsTo(() => Parent)` |               |
+
+Use `author:references=User` to refer to the existing `User` model through `author` and its `authorId` field. `post:references` takes the parent name from the field.
+
+Use `required` for a field that cannot be left out. `min=<number>` and `max=<number>` constrain numbers and text lengths. `default=<value>` sets a default and can stand on its own. Put a text default with spaces in quotes, as in `'title:string:default=Draft post'`. Models also accept `unique` and `hidden`. References accept `required` and `unique`.
+
+## Existing files
+
+Generators list each file and the action they took. They leave identical files alone. When a file differs, the terminal prompt lets you overwrite it, skip it, overwrite all conflicts, quit, or show a diff. Quitting leaves the files untouched.
+
+| Option      | What it does                                        |
+| ----------- | --------------------------------------------------- |
+| `--force`   | Replaces conflicting files.                         |
+| `--skip`    | Keeps conflicting files and writes the other files. |
+| `--dry-run` | Prints the plan without writing files.              |
+
+Without a terminal, a conflict stops the command before it writes any files unless you pass `--force` or `--skip`. A model skipped during a conflict produces no migration. Templates ship inside `@pistonjs/cli`.
 
 ## References
 
-- [Rails: Generators](https://guides.rubyonrails.org/generators.html)
-- [Cruz: Scaffolding](https://www.cruzjs.dev/cli/scaffolding/)
-- [Void: Code generation](https://void.cloud/reference/cli/generate)
+- [Rails generators](https://guides.rubyonrails.org/generators.html)

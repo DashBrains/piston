@@ -1,3 +1,4 @@
+import { type StagedClass } from '../autoload/index.js'
 import { classesFile, loadedClassesFile } from '../autoload/generated-files.js'
 import { explainLoadError, runInNode } from '../run-in-node.js'
 
@@ -7,8 +8,11 @@ type Classes = Readonly<Record<string, unknown>>
  * Runs the application's class files in Node.js and returns their tables.
  * The `cloudflare:*` modules exist only in a Worker, so stubs take their place.
  */
-export function loadTables(root: string): Promise<Record<string, unknown>> {
-  return runInNode(root, { routes: false }, async (server) => {
+export function loadTables(
+  root: string,
+  staged?: StagedClass,
+): Promise<Record<string, unknown>> {
+  return runInNode(root, { routes: false, staged }, async (server) => {
     try {
       await server.ssrLoadModule(`/${classesFile}`, { fixStacktrace: true })
     } catch (cause) {

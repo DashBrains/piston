@@ -6,7 +6,7 @@ export default {
       {
         test: {
           name: 'tools',
-          include: ['test/*.test.ts'],
+          include: ['test/*.test.ts', 'test/generators/*.test.ts'],
           // These tests build applications and start the Workers runtime.
           testTimeout: 30_000,
         },

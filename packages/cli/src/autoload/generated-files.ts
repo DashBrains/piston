@@ -49,7 +49,7 @@ function renderWorker(): string {
   ].join('\n')
 }
 
-function renderClasses(classes: AppClasses): string {
+export function renderClasses(classes: AppClasses): string {
   return [
     generatedNotice,
     `import { setClasses } from './loaded-classes.js'`,
@@ -67,7 +67,7 @@ function renderClasses(classes: AppClasses): string {
  * each other in a circle. Vite can stop on such a circle when two reloads
  * overlap.
  */
-function renderLoadedClasses(classes: AppClasses): string {
+export function renderLoadedClasses(classes: AppClasses): string {
   const names = [...classes.keys()]
 
   return [

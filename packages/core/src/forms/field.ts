@@ -93,10 +93,3 @@ export function readableName(name: string): string {
 
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
-
-export function snakeCase(name: string): string {
-  return name
-    .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .toLowerCase()
-}

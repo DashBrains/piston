@@ -1,6 +1,7 @@
 import { type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { type ContentfulStatusCode } from 'hono/utils/http-status'
+import { snakeCase } from '../names/index.js'
 import { wantsHtml } from '../responses/index.js'
 import { ApplicationError } from './application-error.js'
 import { type ErrorAppearance, renderErrorPage } from './error-page.js'
@@ -85,14 +86,9 @@ function describeError(error: unknown): ErrorAnswer {
 
     if (status >= 500) logError(error)
 
-    const code = error.name
-      .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
-      .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-      .toLowerCase()
-
     return {
       status: status as ContentfulStatusCode,
-      code,
+      code: snakeCase(error.name),
       message: error.message,
     }
   }

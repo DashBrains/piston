@@ -7,13 +7,13 @@ import {
   runAction,
 } from '../controllers/index.js'
 import { RouteNotFound, runRescue } from '../errors/index.js'
+import { parentId, resourceName } from '../names/index.js'
 import { formMethod } from './form-method.js'
 import {
   type DrawnRoute,
   type RouteMethodName,
   rememberPaths,
 } from './path-to.js'
-import { parentId, resourceName } from './resource-name.js'
 
 interface RouteMethod {
   <P extends string>(

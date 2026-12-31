@@ -1,0 +1,74 @@
+import { expect, test } from 'vitest'
+import { parseFields } from '../../src/generators/fields.js'
+
+test('normalizes names, references, falsy defaults and ISO times', () => {
+  expect(
+    parseFields(
+      [
+        'published_at:datetime:default=2026-01-01T12:30:00Z:hidden',
+        'author:belongs_to=Users:required',
+        'views:integer:default=0',
+        'live:boolean:default=false',
+        'body:text:default=',
+        'title',
+      ],
+      'model',
+    ),
+  ).toMatchObject([
+    {
+      name: 'publishedAt',
+      defaultValue: new Date('2026-01-01T12:30:00Z'),
+      hidden: true,
+    },
+    { name: 'author', inputName: 'authorId', parent: 'User', required: true },
+    { name: 'views', defaultValue: 0 },
+    { name: 'live', defaultValue: false },
+    { name: 'body', defaultValue: '' },
+    { name: 'title', type: 'string' },
+  ])
+})
+
+test.each([
+  ['title:json', 'Unknown field type'],
+  ['Title:string', 'camelCase or snake_case'],
+  ['title::required', 'Unknown field type'],
+  ['title:string:extra', 'Unknown modifier'],
+  ['title:string:required:required', 'appears twice'],
+  ['title:string:required=yes', 'Use required'],
+  ['title:string:min', 'min=<value>'],
+  ['title:string:min=2.5', 'safe base-10 integer'],
+  ['title:string:max=-1', 'zero or greater'],
+  ['rating:float:max=Infinity', 'finite decimal'],
+  ['count:integer:default=0x10', 'safe base-10 integer'],
+  ['count:integer:default=9007199254740992', 'safe base-10 integer'],
+  ['count:integer:min=5:max=4', 'minimum must be at most the maximum'],
+  ['count:integer:default=0:required', 'Omit required'],
+  ['title:string:max=1:default=Draft', 'default must satisfy'],
+  ['flag:boolean:default=yes', 'true or false'],
+  ['flag:boolean:min=0', 'do not accept min or max'],
+  ['at:datetime:default=yesterday', 'valid date'],
+  ['author:references:default=1', 'References do not accept'],
+  ['created_at:datetime', 'reserved'],
+  ['to_json:string', 'reserved'],
+])('identifies the invalid argument %s', (field, message) => {
+  expect(() => parseFields([field], 'model')).toThrow(JSON.stringify(field))
+  expect(() => parseFields([field], 'model')).toThrow(message)
+})
+
+test.each(['author:references', 'name:string:unique', 'status:string:hidden'])(
+  'rejects model-only fields on forms (%s)',
+  (field) => {
+    expect(() => parseFields([field], 'form')).toThrow(JSON.stringify(field))
+  },
+)
+
+test.each([
+  ['author:references', 'author_id:integer'],
+  ['author_id:integer', 'author:references'],
+  ['post_title', 'postTitle'],
+  ['profileURL', 'profile_url'],
+])('rejects a normalized collision between %s and %s', (first, second) => {
+  expect(() => parseFields([first, second], 'model')).toThrow(
+    JSON.stringify(second),
+  )
+})

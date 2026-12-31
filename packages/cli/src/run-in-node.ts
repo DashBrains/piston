@@ -1,10 +1,11 @@
 import { registerHooks } from 'node:module'
 import { type ViteDevServer, createServer } from 'vite'
 import { corePackage, databasePackage } from './application-packages.js'
-import { autoload } from './autoload/index.js'
+import { type StagedClass, autoload } from './autoload/index.js'
 
 export interface NodeRunOptions {
   readonly routes: boolean
+  readonly staged?: StagedClass | undefined
 }
 
 /**
@@ -13,7 +14,7 @@ export interface NodeRunOptions {
  */
 export async function runInNode<T>(
   root: string,
-  { routes }: NodeRunOptions,
+  { routes, staged }: NodeRunOptions,
   task: (server: ViteDevServer) => Promise<T>,
 ): Promise<T> {
   const hooks = registerHooks({
@@ -39,6 +40,7 @@ export async function runInNode<T>(
       root,
       configFile: false,
       logLevel: 'silent',
+      optimizeDeps: { noDiscovery: true },
       server: { middlewareMode: true, watch: null, ws: false },
       environments: {
         ssr: {
@@ -49,7 +51,7 @@ export async function runInNode<T>(
           },
         },
       },
-      plugins: [autoload({ routes })],
+      plugins: [autoload({ routes, staged })],
     })
 
     try {
