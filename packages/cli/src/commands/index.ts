@@ -36,7 +36,7 @@ export async function run(args: readonly string[]): Promise<number> {
     return 0
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    process.stderr.write(`${message.replace(/\s*\r?\n\s*/g, ' ')}\n`)
+    process.stderr.write(`${message.trimEnd()}\n`)
 
     return 1
   }

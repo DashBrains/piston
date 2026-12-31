@@ -63,7 +63,7 @@ Six field types are built for D1.
 
 Three column rules are built. `required()` adds `NOT NULL`, `unique()` adds a unique constraint, and `default(value)` or `default(() => value)` sets the value for a new record that leaves the field out. A field with `default()` is never empty, and a function runs once for each new record.
 
-Every record also gets `id` (an auto-incrementing integer primary key), `createdAt` and `updatedAt`. Piston rejects a field that reuses `id`, `createdAt`, `updatedAt` or a property on the base class.
+Every record also gets `id` (an auto-incrementing integer primary key), `createdAt` and `updatedAt`. Piston rejects a field that reuses `id`, `createdAt`, `updatedAt` or the name of a method that every model has.
 
 Validation rules such as `max` and `check` with Zod are planned and not built yet. Once validations are built, saving an invalid record will throw `RecordInvalid`.
 
@@ -91,7 +91,7 @@ await post.destroy()
 - `post.reload` reads the record from the database again and drops unsaved changes.
 - `post.destroy` deletes the record by ID.
 
-Saving, reloading or deleting a record that is no longer in the table throws `RecordNotFound`.
+Saving a change to a record that is no longer in the table, reloading it or deleting it throws `RecordNotFound`.
 
 A constructor that you write also runs each time `find` loads a record, so keep it free of side effects.
 

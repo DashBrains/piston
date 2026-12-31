@@ -100,5 +100,10 @@ function changeName(previous: Snapshot, snapshot: Snapshot): string {
       .replace(/^_|_$/g, ''),
   )
 
-  return `${isNew ? 'create' : 'change'}_${words.join('_and_')}`
+  const action = isNew ? 'create' : 'change'
+
+  // A file name has a limit, and a longer list is hard to read.
+  return words.length > 3
+    ? `${action}_${words.length}_tables`
+    : `${action}_${words.join('_and_')}`
 }

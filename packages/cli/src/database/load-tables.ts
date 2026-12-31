@@ -53,22 +53,7 @@ export async function loadTables(
       try {
         await server.ssrLoadModule(`/${classesFile}`, { fixStacktrace: true })
       } catch (cause) {
-        const stack = cause instanceof Error ? (cause.stack ?? '') : ''
-
-        const file = stack
-          .split('\n')
-          .map((line) => {
-            const start = line.indexOf(`${server.config.root}/app/`)
-
-            if (start === -1) return undefined
-
-            return line
-              .slice(start + server.config.root.length + 1)
-              .split(':', 1)[0]
-          })
-          .find((path) => path !== undefined)
-
-        throw new Error(`${file ?? classesFile}: ${String(cause)}`, { cause })
+        throw new Error(explain(cause, server.config.root), { cause })
       }
 
       const classes: Classes = await server.ssrLoadModule(
@@ -88,6 +73,22 @@ export async function loadTables(
   } finally {
     hooks.deregister()
   }
+}
+
+/** Names the class file that failed, which some messages already do. */
+function explain(cause: unknown, root: string): string {
+  if (!(cause instanceof Error)) return String(cause)
+
+  const { message, stack = '' } = cause
+
+  const file = stack
+    .split(`${root}/`)
+    .find((text) => text.startsWith('app/'))
+    ?.split(/[:?]/, 1)[0]
+
+  return file === undefined || message.includes(file)
+    ? message
+    : `${file}: ${message}`
 }
 
 const stubs: Readonly<Record<string, string>> = {

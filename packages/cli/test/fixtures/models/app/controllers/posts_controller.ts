@@ -1,5 +1,9 @@
 export class PostsController extends Controller {
   async index() {
+    const title = this.c.req.query('title')
+
+    if (title !== undefined) return Post.create({ title })
+
     const id = this.c.req.query('id')
 
     if (id !== undefined) return Post.find(id)

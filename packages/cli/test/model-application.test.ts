@@ -97,7 +97,14 @@ test.each([false, true])(
     )
 
     server = await preview({ ...settings(), preview: { port: 0 } })
-    expect(await request('/')).toEqual({ hasTable: true })
+
+    expect(await request('/?title=Hello')).toMatchObject({
+      id: 1,
+      title: 'Hello',
+      body: null,
+    })
+
+    expect(await request('/?id=1')).toMatchObject({ title: 'Hello' })
   },
 )
 

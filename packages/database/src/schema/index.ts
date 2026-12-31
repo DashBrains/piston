@@ -6,6 +6,7 @@ export function tablesOf(
   classes: Readonly<Record<string, unknown>>,
 ): Record<string, SQLiteTable> {
   const tables = new Map<string, SQLiteTable>()
+  const owners = new Map<string, string>()
 
   for (const value of Object.values(classes)) {
     if (!isModelWithFields(value)) continue
@@ -13,12 +14,15 @@ export function tablesOf(
     const { table } = value
     const { name } = getTableConfig(table)
 
-    if (tables.has(name)) {
+    const owner = owners.get(name)
+
+    if (owner !== undefined) {
       throw new Error(
-        `Two models use the table ${name}. Set "static tableName" on ${value.name}.`,
+        `${owner} and ${value.name} both use the table ${name}. Set "static tableName" on one of them.`,
       )
     }
 
+    owners.set(name, value.name)
     tables.set(name, table)
   }
 

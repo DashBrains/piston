@@ -181,6 +181,35 @@ test('a required column without a database default leaves schema and files intac
   expect(read('db/schema.json')).toBe(snapshot)
 })
 
+test('an error in a model names its file and keeps its message', () => {
+  write(modelPath, `${model}\nthrow new Error('Not ready')`)
+
+  expect(generate()).toMatchObject({
+    status: 1,
+    stderr: 'app/models/post.ts: Not ready',
+  })
+
+  write(modelPath, model.replace('class Post', 'class Article'))
+
+  expect(generate().stderr).toMatch(
+    /^app\/models\/post\.ts must export a class named Post/,
+  )
+
+  write(modelPath, model.replace('string()', 'string('))
+  expect(generate().stderr).toMatch(/PARSE_ERROR[^]*app\/models\/post\.ts:\d+/)
+})
+
+test('a migration for many new tables gets a short name', () => {
+  for (const name of ['Author', 'Book', 'Shelf']) {
+    write(
+      `app/models/${name.toLowerCase()}.ts`,
+      `export class ${name} extends ApplicationModel.fields({ name: string() }) {}`,
+    )
+  }
+
+  expectWrote(/_create_4_tables\.sql$/)
+})
+
 test('a possible rename needs a terminal', () => {
   expectWrote(/create_posts\.sql/)
   write(modelPath, model.replace('  body:', '  content:'))

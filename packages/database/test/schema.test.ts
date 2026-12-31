@@ -60,7 +60,7 @@ it('collects table names that also exist on Object.prototype', () => {
 
 it('rejects two definitions of the same table in one schema', () => {
   expect(() => tablesOf({ Post, LegacyPost })).toThrow(
-    'Two models use the table posts.',
+    'Post and LegacyPost both use the table posts.',
   )
 })
 
