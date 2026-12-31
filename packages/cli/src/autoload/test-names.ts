@@ -11,7 +11,7 @@ const jobHelperNames = [
   'runSchedule',
 ]
 
-const objectHelperNames = ['runInObject']
+const objectHelperNames = ['runInObject', 'runTimers']
 
 const testingEntry = '@pistonjs/cli/testing'
 

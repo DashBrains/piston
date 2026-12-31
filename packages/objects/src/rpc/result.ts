@@ -63,7 +63,7 @@ function convert(value: unknown, seen: WeakMap<object, unknown>): unknown {
   return data
 }
 
-function isRecord(value: object): value is RecordValue {
+export function isRecord(value: object): value is RecordValue {
   return (
     '~input' in value &&
     typeof value['~input'] === 'function' &&

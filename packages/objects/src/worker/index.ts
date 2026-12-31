@@ -10,6 +10,7 @@ import { runInCurrentObject } from '../rpc/current-object.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { isHandler, objectMethods } from '../rpc/names.js'
 import { objectResult } from '../rpc/result.js'
+import { addTimerAlarm, runAllTimers } from '../timers/index.js'
 import { type InsideHandlers, addInsideMethods } from './inside.js'
 
 export { durableObjectStub } from '../rpc/client.js'
@@ -18,6 +19,7 @@ export { type InsideHandlers, jobObjects } from './inside.js'
 
 const applicationObject = Symbol('applicationObject')
 const objectScope = Symbol('objectScope')
+const objectState = Symbol('objectState')
 const postponeAlarm = Symbol('postponeAlarm')
 
 interface ObjectTables {
@@ -116,6 +118,20 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
       )
     }
 
+    [objectState](): DurableObjectState {
+      return this.ctx
+    }
+
+    static installTimerAlarm(): void {
+      addTimerAlarm(this.prototype, {
+        object: ObjectClass,
+        state: (wrapper: ObjectExport) => wrapper.ctx,
+        postpone: (wrapper: ObjectExport) => wrapper[postponeAlarm](),
+        instance: (wrapper: ObjectExport) => wrapper[applicationObject](),
+        runInScope: (wrapper, callback) => wrapper[objectScope](callback),
+      })
+    }
+
     static installRegistryMethods(): void {
       addRegistryMethods(this.prototype, {
         object: ObjectClass,
@@ -143,10 +159,11 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
   if (registered) ObjectExport.installRegistryMethods()
 
-  for (const name of objectMethods(
-    ObjectClass.prototype,
-    DurableObject.prototype,
-  )) {
+  const methods = objectMethods(ObjectClass.prototype, DurableObject.prototype)
+
+  if (!methods.includes('alarm')) ObjectExport.installTimerAlarm()
+
+  for (const name of methods) {
     if (registered && ['lookup', 'rename', 'destroy'].includes(name)) {
       throw new TypeError(
         `${ObjectClass.name}.${name}() conflicts with a registered Durable Object handle. Rename the method.`,
@@ -230,4 +247,25 @@ export async function runWithObjectInstance<
 
   // A returned query runs when it is awaited, which must happen in the scope.
   return wrapper[objectScope](async () => await callback(instance))
+}
+
+/** Runs waiting Piston timers on an object without waiting for their delay. */
+export async function runObjectTimers<T extends DurableObject<unknown>>(
+  object: ObjectClass<T>,
+  entrypoint: object,
+): Promise<void> {
+  const instance = objectInstance(object, entrypoint)
+
+  // Only Piston's wrapper has these internal symbols.
+  const wrapper = entrypoint as {
+    [objectScope]<Value>(run: () => Value): Value
+    [objectState](): DurableObjectState
+  }
+
+  await runAllTimers({
+    className: object.name,
+    instance,
+    state: wrapper[objectState](),
+    runInScope: (callback) => wrapper[objectScope](callback),
+  })
 }

@@ -61,7 +61,7 @@ async function renderStorageSetup(
         : []),
       ...(objects
         ? [
-            `import { durableObjectStub, runWithObjectInstance } from '@pistonjs/objects/worker'`,
+            `import { durableObjectStub, runObjectTimers, runWithObjectInstance } from '@pistonjs/objects/worker'`,
           ]
         : []),
       ...(schedule
@@ -76,7 +76,7 @@ async function renderStorageSetup(
       '',
       ...(objects
         ? [
-            'setObjectRunner({ runInDurableObject, durableObjectStub, runWithObjectInstance })',
+            'setObjectRunner({ runInDurableObject, durableObjectStub, runWithObjectInstance, runObjectTimers })',
             '',
           ]
         : []),

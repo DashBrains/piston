@@ -28,4 +28,13 @@ export class Store extends ApplicationObject {
   async queueOutsideAudit(name: string): Promise<void> {
     await AuditItemJob.later({ name })
   }
+
+  scheduleRestock(productId: number, add: number): Promise<void> {
+    return this.laterIn('1 hour', 'restockLater', productId, add)
+  }
+
+  async restockLater(productId: number, add: number): Promise<void> {
+    const product = await Product.find(productId)
+    await product.update({ price: (product.price ?? 0) + add })
+  }
 }

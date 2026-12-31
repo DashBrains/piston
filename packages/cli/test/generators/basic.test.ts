@@ -617,6 +617,7 @@ test('the object generator requires @pistonjs/objects, writes methods and tests,
     'then',
     'constructor',
     'cached',
+    'laterIn',
     'ctx',
     'env',
   ]) {

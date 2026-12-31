@@ -162,3 +162,20 @@ test('object jobs preserve error classes and drop RecordNotFound', async () => {
 
   await expect(runJobs()).rejects.toBeInstanceOf(QuotaExceeded)
 })
+
+test('runTimers runs a scheduled timer that updates an object model', async () => {
+  const store = Store.named('timers')
+  const category = await store.addCategory('Camping')
+
+  const lantern = await store.addProduct({
+    name: 'Lantern',
+    price: 15,
+    categoryId: category.id,
+  })
+
+  await store.scheduleRestock(lantern.id, 10)
+  await runTimers(Store, 'timers')
+
+  const products = await store.products()
+  expect(products).toMatchObject([{ id: lantern.id, price: 25 }])
+})
