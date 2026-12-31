@@ -1,15 +1,10 @@
 import path from 'node:path'
 import { applyMigrations } from '../migrations/apply.js'
 import { readMigrations } from '../migrations/read.js'
-import { deferForeignKeys } from '../migrations/rebuild.js'
-import { type LocalDatabase, openDatabase } from './open-database.js'
+import { emptyDatabase } from './empty-database.js'
+import { openDatabase } from './open-database.js'
 import { hasSeedFile, runSeeds, seedFile } from './seed.js'
 import { databaseWorkerConfig } from './worker-config.js'
-
-interface SchemaObject {
-  readonly type: 'table' | 'view' | 'trigger'
-  readonly name: string
-}
 
 /**
  * Empties the local database, applies every migration and runs `db/seeds.ts`
@@ -25,11 +20,22 @@ export async function reset(root: string): Promise<void> {
     folder: path.join(root, '.cloudflare/state/v3'),
   })
 
+  let applied = 0
+
   try {
     await emptyDatabase(database)
 
     if (migrations.length > 0) {
-      await applyMigrations(database, migrations)
+      try {
+        await applyMigrations(database, migrations, () => {
+          applied += 1
+        })
+      } catch (cause) {
+        throw new Error(
+          `${formatFailure(cause)}\n${migrationFailureState(applied, migrations.length)}`,
+          { cause },
+        )
+      }
     }
   } finally {
     await close()
@@ -38,48 +44,39 @@ export async function reset(root: string): Promise<void> {
   const seeded = hasSeedFile(root)
 
   if (seeded) {
-    await runSeeds(root)
+    try {
+      await runSeeds(root)
+    } catch (cause) {
+      throw new Error(
+        `${formatFailure(cause)}\n${seedFailureState(migrations.length)}`,
+        { cause },
+      )
+    }
   }
 
   process.stdout.write(`${summary(migrations.length, seeded)}\n`)
 }
 
-async function emptyDatabase(database: LocalDatabase): Promise<void> {
-  const { results } = await database
-    .prepare(
-      `SELECT type, name FROM sqlite_master
-       WHERE type IN ('view', 'trigger', 'table')
-         AND name NOT LIKE 'sqlite_%'
-         AND name NOT LIKE '_cf_%'`,
-    )
-    .all<SchemaObject>()
+function formatFailure(cause: unknown): string {
+  const message = cause instanceof Error ? cause.message : String(cause)
 
-  const hasSequence =
-    (await database
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'",
-      )
-      .first()) !== null
-
-  if (results.length === 0 && !hasSequence) return
-
-  const views = results.filter(({ type }) => type === 'view')
-  const triggers = results.filter(({ type }) => type === 'trigger')
-  const tables = results.filter(({ type }) => type === 'table')
-
-  const statements = [
-    deferForeignKeys,
-    ...views.map(({ name }) => `DROP VIEW IF EXISTS ${quote(name)};`),
-    ...triggers.map(({ name }) => `DROP TRIGGER IF EXISTS ${quote(name)};`),
-    ...tables.map(({ name }) => `DROP TABLE IF EXISTS ${quote(name)};`),
-    ...(hasSequence ? ['DELETE FROM sqlite_sequence;'] : []),
-  ]
-
-  await database.batch(statements.map((sql) => database.prepare(sql)))
+  return message.trimEnd()
 }
 
-function quote(identifier: string): string {
-  return `"${identifier.replaceAll('"', '""')}"`
+function migrationFailureState(applied: number, total: number): string {
+  const noun = total === 1 ? 'migration' : 'migrations'
+
+  return `The database was emptied and ${applied} of ${total} ${noun} ran.`
+}
+
+function seedFailureState(migrations: number): string {
+  if (migrations === 0) {
+    return `The database was emptied, but ${seedFile} did not finish.`
+  }
+
+  const noun = migrations === 1 ? 'migration' : 'migrations'
+
+  return `The database was emptied and ${migrations} ${noun} ran, but ${seedFile} did not finish.`
 }
 
 function summary(migrations: number, seeded: boolean): string {

@@ -233,7 +233,12 @@ test('TypeScript checks db/seeds.ts with the generated names', async () => {
   expect(invalid.stdout).toContain('db/seeds.ts')
 })
 
-test('db seed carries over resolve settings from vite.config.ts without starting its plugins', async () => {
+test('db seed follows the aliases and envDir of vite.config.ts without starting its plugins', async () => {
+  write(
+    'cloudflare.config.ts',
+    `export default { worker: { name: 'seeded', compatibilityDate: '2026-12-16', env: { SUFFIX: { type: 'secret' } } } }\n`,
+  )
+
   await generateAndMigrate()
 
   write('db/data/titles.ts', "export const initialTitle = 'Aliased seed'\n")
@@ -242,6 +247,7 @@ test('db seed carries over resolve settings from vite.config.ts without starting
     'vite.config.ts',
     [
       'export default {',
+      "  envDir: 'settings',",
       '  resolve: {',
       `    alias: { '@seed-data': ${JSON.stringify(path.join(root, 'db/data'))} },`,
       '  },',
@@ -256,11 +262,14 @@ test('db seed carries over resolve settings from vite.config.ts without starting
     ].join('\n'),
   )
 
+  write('settings/.env', 'SUFFIX="from settings"\n')
+
   write(
     'db/seeds.ts',
     [
+      "import { env } from 'cloudflare:workers'",
       "import { initialTitle } from '@seed-data/titles'",
-      'await Post.create({ title: initialTitle })',
+      'await Post.create({ title: `${initialTitle} ${env.SUFFIX}` })',
     ].join('\n'),
   )
 
@@ -273,6 +282,6 @@ test('db seed carries over resolve settings from vite.config.ts without starting
   })
 
   expect(await queryAll<{ title: string }>('SELECT title FROM posts')).toEqual([
-    { title: 'Aliased seed' },
+    { title: 'Aliased seed from settings' },
   ])
 })

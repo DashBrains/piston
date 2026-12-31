@@ -13,10 +13,10 @@ export interface NodeRunOptions {
   readonly staged?: StagedClass | undefined
 }
 
-/** Reads `resolve` from the application's Vite config without starting plugins. */
-export async function loadViteResolve(
+/** Reads what loading code needs from `vite.config.ts`, without its plugins. */
+export async function loadViteOptions(
   root: string,
-): Promise<UserConfig['resolve']> {
+): Promise<Pick<UserConfig, 'resolve' | 'envDir'>> {
   const loaded = await loadConfigFromFile(
     { command: 'serve', mode: 'development' },
     undefined,
@@ -24,7 +24,12 @@ export async function loadViteResolve(
     'silent',
   )
 
-  return loaded?.config.resolve
+  const { resolve, envDir } = loaded?.config ?? {}
+
+  return {
+    ...(resolve !== undefined && { resolve }),
+    ...(envDir !== undefined && { envDir }),
+  }
 }
 
 /**
@@ -36,7 +41,7 @@ export async function runInNode<T>(
   { routes, staged }: NodeRunOptions,
   task: (server: ViteDevServer) => Promise<T>,
 ): Promise<T> {
-  const resolve = await loadViteResolve(root)
+  const { resolve } = await loadViteOptions(root)
 
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {

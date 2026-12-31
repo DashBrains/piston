@@ -1,19 +1,23 @@
 import { realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { cloudflare } from '@cloudflare/vite-plugin'
-import MagicString from 'magic-string'
-import { type Plugin, createServer, normalizePath, parseSync } from 'vite'
+import {
+  type Plugin,
+  type ViteDevServer,
+  createServer,
+  normalizePath,
+} from 'vite'
 import { autoload } from '../autoload/index.js'
 import { classesFile } from '../autoload/generated-files.js'
 import { pendingMigrations } from '../migrations/pending.js'
-import { loadViteResolve } from '../run-in-node.js'
+import { loadViteOptions } from '../run-in-node.js'
 import { workerSettings } from '../worker-settings.js'
 import { databaseBinding, defaultDatabase } from './binding.js'
 
 export const seedFile = 'db/seeds.ts'
+export const seedEndpoint = '/__piston_seed__'
 const seedEntry = '.piston/seed-worker.js'
 const virtualSeedEntry = `\0${seedEntry}`
-const seedRunnerExport = '__pistonSeed'
 
 type SeedResponse =
   | { readonly status: 'ok' }
@@ -53,16 +57,20 @@ export async function seed(root: string): Promise<void> {
   process.stdout.write(`Seeded database from ${seedFile}.\n`)
 }
 
-/** Executes `db/seeds.ts` in workerd without checking for migrations. */
-export async function runSeeds(root: string): Promise<void> {
+/** Starts the ephemeral workerd server that runs `db/seeds.ts` once. */
+export async function startSeedServer(root: string): Promise<{
+  readonly url: string
+  readonly resolvedRoot: string
+  readonly close: () => Promise<void>
+}> {
   const resolvedRoot = normalizePath(realpathSync(root))
-  const resolve = await loadViteResolve(root)
+  const options = await loadViteOptions(root)
 
   const server = await createServer({
     root,
     configFile: false,
     logLevel: 'silent',
-    ...(resolve !== undefined && { resolve }),
+    ...options,
     server: { host: '127.0.0.1', port: 0, watch: null, ws: false },
     plugins: [
       autoload({ routes: false }),
@@ -98,13 +106,42 @@ export async function runSeeds(root: string): Promise<void> {
 
   try {
     await server.listen()
+    await prepareWorker(server)
     const url = server.resolvedUrls?.local[0]
 
     if (url === undefined) {
       throw new Error('The seed worker did not start.')
     }
 
-    const response = await fetch(new URL('/__piston_seed__', url), {
+    return { url, resolvedRoot, close: () => server.close() }
+  } catch (error) {
+    await server.close()
+    throw error
+  }
+}
+
+/**
+ * Vite reloads the Worker when it finds a package that it has not prepared yet.
+ * Loading every file before the seeds run keeps a reload from interrupting them.
+ */
+async function prepareWorker(server: ViteDevServer): Promise<void> {
+  const workers = Object.values(server.environments).filter(
+    ({ name }) => name !== 'client',
+  )
+
+  for (const environment of workers) {
+    await environment.warmupRequest(`/${classesFile}`)
+    await environment.warmupRequest(`/${seedFile}`)
+    await environment.waitForRequestsIdle()
+  }
+}
+
+/** Executes `db/seeds.ts` in workerd without checking for migrations. */
+export async function runSeeds(root: string): Promise<void> {
+  const { url, resolvedRoot, close } = await startSeedServer(root)
+
+  try {
+    const response = await fetch(new URL(seedEndpoint, url), {
       method: 'POST',
     })
 
@@ -121,18 +158,18 @@ export async function runSeeds(root: string): Promise<void> {
       )
     }
   } finally {
-    await server.close()
+    await close()
   }
 }
 
 function seedWorkerPlugin(resolvedRoot: string): Plugin {
   const entryPath = `${resolvedRoot}/${seedEntry}`
-  const seedPath = `${resolvedRoot}/${seedFile}`
 
   return {
     name: 'piston:seed-worker',
-    // Runs before Oxc so the MagicString map chains cleanly with TS stripping.
-    enforce: 'pre',
+    configEnvironment(name) {
+      if (name !== 'client') return { dev: { preTransformRequests: true } }
+    },
     resolveId(id) {
       if (id === seedEntry || normalizePath(id) === entryPath) {
         return virtualSeedEntry
@@ -143,84 +180,67 @@ function seedWorkerPlugin(resolvedRoot: string): Plugin {
 
       return renderSeedWorker(`/${seedFile}`)
     },
-    transform(code, id) {
-      const file = normalizePath(id.split('?', 1)[0] ?? id)
-
-      if (file !== seedPath) return
-
-      return wrapSeedModule(file, code)
-    },
   }
 }
 
 /**
- * Wraps the statements of `db/seeds.ts` in an exported async function so they
- * execute inside `fetch()` rather than across the module runner's Durable
- * Object RPC boundary, which strips stack traces on thrown errors.
+ * Runs `db/seeds.ts` once on `POST /__piston_seed__` and captures source-mapped
+ * stacks via `Error.prepareStackTrace` before Vite's module runner throws across
+ * the Durable Object RPC boundary, which otherwise strips stack frames.
  */
-function wrapSeedModule(
-  file: string,
-  code: string,
-): { code: string; map: ReturnType<MagicString['generateMap']> } | undefined {
-  const parsed = parseSync(file, code)
-
-  if (parsed.errors.length > 0) return undefined
-
-  const { body } = parsed.program
-
-  const hasExport = body.some(
-    ({ type }) =>
-      type === 'ExportNamedDeclaration' ||
-      type === 'ExportDefaultDeclaration' ||
-      type === 'ExportAllDeclaration',
-  )
-
-  if (hasExport) return undefined
-
-  let firstStatementIndex = 0
-
-  while (
-    firstStatementIndex < body.length &&
-    body[firstStatementIndex]?.type === 'ImportDeclaration'
-  ) {
-    firstStatementIndex += 1
-  }
-
-  // Leave unusual files with imports after statements untouched.
-  for (let index = firstStatementIndex; index < body.length; index += 1) {
-    if (body[index]?.type === 'ImportDeclaration') return undefined
-  }
-
-  const start =
-    firstStatementIndex > 0 ? (body[firstStatementIndex - 1]?.end ?? 0) : 0
-
-  const prefix =
-    start > 0
-      ? `;export async function ${seedRunnerExport}() { `
-      : `export async function ${seedRunnerExport}() { `
-
-  const output = new MagicString(code)
-  output.prependRight(start, prefix)
-  output.append('\n}')
-
-  return { code: output.toString(), map: output.generateMap({ hires: true }) }
-}
-
 function renderSeedWorker(seedPath: string): string {
   return [
     `import ${JSON.stringify(`/${classesFile}`)}`,
+    'let ran = false',
     'export default {',
-    '  async fetch() {',
+    '  async fetch(request) {',
+    '    const { pathname } = new URL(request.url)',
+    `    if (pathname !== ${JSON.stringify(seedEndpoint)}) {`,
+    "      return new Response('Not found.', { status: 404 })",
+    '    }',
+    "    if (request.method !== 'POST') {",
+    "      return new Response('Method not allowed.', {",
+    '        status: 405,',
+    "        headers: { Allow: 'POST' },",
+    '      })',
+    '    }',
+    '    if (ran) {',
+    "      return new Response('Seeds already ran.', { status: 409 })",
+    '    }',
+    '    ran = true',
+    '    const captured = []',
+    '    const previous = Error.prepareStackTrace',
+    '    Error.prepareStackTrace = (error, sites) => {',
+    '      const formatted = previous ? previous(error, sites) : String(error)',
+    '      captured.push({',
+    '        error,',
+    '        name: error?.name,',
+    '        message: error?.message,',
+    '        stack: formatted,',
+    '      })',
+    '      return formatted',
+    '    }',
     '    try {',
-    `      const seedModule = await import(${JSON.stringify(seedPath)})`,
-    `      if (typeof seedModule.${seedRunnerExport} === 'function') {`,
-    `        await seedModule.${seedRunnerExport}()`,
-    '      }',
-    `      return Response.json({ status: 'ok' })`,
+    `      await import(${JSON.stringify(seedPath)})`,
+    "      return Response.json({ status: 'ok' })",
     '    } catch (error) {',
     '      const message = error instanceof Error ? error.message : String(error)',
-    '      const stack = error instanceof Error ? error.stack : undefined',
-    `      return Response.json({ status: 'error', message, stack })`,
+    '      const name = error instanceof Error ? error.name : undefined',
+    '      const match =',
+    '        captured.findLast(',
+    '          (entry) =>',
+    '            entry.error !== error &&',
+    '            entry.name === name &&',
+    '            entry.message === message,',
+    '        ) ??',
+    '        captured.findLast(',
+    '          (entry) => entry.error !== error && entry.message === message,',
+    '        )',
+    '      const stack =',
+    '        match?.stack ?? (error instanceof Error ? error.stack : undefined)',
+    "      return Response.json({ status: 'error', message, stack })",
+    '    } finally {',
+    '      Error.prepareStackTrace = previous',
     '    }',
     '  },',
     '}',

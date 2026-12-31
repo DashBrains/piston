@@ -39,7 +39,7 @@ piston db reset  # empties the local database, runs every migration and seeds it
 - If migrations are pending, `piston db seed` stops before running the seed file and tells you to run `piston db migrate` first.
 - If an error happens in `db/seeds.ts`, the command names the file and line, closes everything it opened and exits with code 1. Rows saved before the error stay in the database, as in Rails.
 
-`piston db reset` works only on your machine and never reaches a remote database. It drops the user tables, views and triggers in the local D1 database, applies every migration in `db/migrate/` and runs `db/seeds.ts` when the file exists. Because it empties D1 through SQL instead of deleting `.cloudflare/state/v3`, other local storage such as KV, R2 and Durable Objects stays intact.
+`piston db reset` works only on your machine and never reaches a remote database. It drops the user tables, views and triggers in the local D1 database, applies every migration in `db/migrate/` and runs `db/seeds.ts` when the file exists. Because it empties D1 through SQL instead of deleting `.cloudflare/state/v3`, other local storage such as KV, R2 and Durable Objects stays intact. If a migration or `db/seeds.ts` fails during a reset, the command prints the error and one sentence saying what the local database holds.
 
 Both commands work while `vite dev` or `piston dev` runs on the same local state.
 
