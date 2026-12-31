@@ -7,7 +7,7 @@
     "module": "Preserve",
     "isolatedModules": true,
     "skipLibCheck": true,
-    "types": ["@cloudflare/workers-types"]
+    "types": []
   },
-  "include": ["app", "config", "test", ".piston/names.d.ts"]
+  "include": ["app", "config", "test", ".piston/**/*"]
 }

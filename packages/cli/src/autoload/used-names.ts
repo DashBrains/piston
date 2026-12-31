@@ -3,35 +3,48 @@ import { type ESTree } from 'vite'
 
 type Node = ESTree.Node
 
-export interface FreeNames {
+export interface UsedNames {
   /** Names that the file needs while it loads, such as a base class. */
   readonly whileLoading: ReadonlySet<string>
   /** Names that only appear inside functions, which run later. */
   readonly insideFunctions: ReadonlySet<string>
 }
 
-/** Finds the names that a file uses but does not declare or import. */
-export function findFreeNames(program: ESTree.Program): FreeNames {
-  const scopes = new ScopeTracker({ preserveExitedScopes: true })
+/**
+ * Finds which of the given names a file uses without declaring or importing
+ * them. A parameter or local variable with such a name counts as a use. That is
+ * harmless, because it still hides the import that the name gets.
+ */
+export function findUsedNames(
+  program: ESTree.Program,
+  names: readonly string[],
+): UsedNames {
+  const available = new Set(names)
   const whileLoading = new Set<string>()
   const insideFunctions = new Set<string>()
+  const scopes = new ScopeTracker({ preserveExitedScopes: true })
   let depth = 0
 
-  // The first pass collects every declaration, so the second one knows about
-  // those that come after their use.
   walk(program, { scopeTracker: scopes })
   scopes.freeze()
 
   walk(program, {
     scopeTracker: scopes,
     enter(node, parent) {
-      if (runsLater(node, parent)) depth += 1
-      if (node.type !== 'Identifier') return
-      if (!isReferenceIdentifier(node, parent)) return
-      if (scopes.isDeclared(node.name)) return
+      if (node.type === 'Program') {
+        for (const name of names) {
+          if (scopes.isDeclared(name)) available.delete(name)
+        }
+      }
 
-      const names = depth > 0 ? insideFunctions : whileLoading
-      names.add(node.name)
+      // `export { User } from './file'` names what the other file holds.
+      if (node.type === 'ExportNamedDeclaration' && node.source) this.skip()
+      if (runsLater(node, parent)) depth += 1
+      if (node.type !== 'Identifier' || !available.has(node.name)) return
+      if (!isReferenceIdentifier(node, parent)) return
+
+      const used = depth > 0 ? insideFunctions : whileLoading
+      used.add(node.name)
     },
     leave(node, parent) {
       if (runsLater(node, parent)) depth -= 1

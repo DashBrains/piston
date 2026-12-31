@@ -25,6 +25,7 @@ test('a file name in snake case becomes the class name', () => {
   addFile('app/models/feed.ts')
   addFile('app/controllers/admin/feed_items_controller.ts')
   addFile('app/models/notes.md')
+  addFile('app/models/types.d.ts')
 
   expect([...findAppClasses(root).keys()].sort()).toEqual([
     'Feed',
@@ -41,13 +42,36 @@ test('two files for one class name are rejected with both paths', () => {
   )
 })
 
-test('a name that JavaScript or Piston uses is rejected', () => {
-  addFile('app/models/event.ts')
-  expect(() => findAppClasses(root)).toThrow('JavaScript already uses')
+test.each([
+  ['app/models/blog-post.ts'],
+  ['app/models/post.model.ts'],
+  ['app/models/BlogPost.ts'],
+  ['app/models/blog__post.ts'],
+])('%s is rejected because it is not in snake case', (file) => {
+  addFile(file)
 
-  rmSync(path.join(root, 'app/models/event.ts'))
-  addFile('app/controllers/controller.ts')
-  expect(() => findAppClasses(root)).toThrow('Piston already uses')
+  expect(() => findAppClasses(root)).toThrow(
+    `${file} needs a name in snake case`,
+  )
+})
+
+test.each([
+  ['app/models/event.ts', 'Event', 'the Workers runtime'],
+  ['app/models/cache.ts', 'Cache', 'the Workers runtime'],
+  ['app/models/web_socket_pair.ts', 'WebSocketPair', 'the Workers runtime'],
+  ['app/controllers/controller.ts', 'Controller', 'Piston'],
+])('%s is rejected because the name is taken', (file, name, owner) => {
+  addFile(file)
+
+  expect(() => findAppClasses(root)).toThrow(
+    `${file} would hold a class named ${name}, but ${owner} already uses that name.`,
+  )
+})
+
+test('a name that is only a Cloudflare type is allowed', () => {
+  addFile('app/models/message.ts')
+
+  expect([...findAppClasses(root).keys()]).toEqual(['Message'])
 })
 
 test('every value that core exports is autoloaded', () => {

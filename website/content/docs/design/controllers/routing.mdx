@@ -5,7 +5,7 @@ description: Planned single file that maps requests to controllers.
 
 <Callout title="Draft">
   One routes file and routes that take the controller class are agreed. The rest
-  is a proposal. Only `r.root` is built.
+  is a proposal. Only `r.root` and the responses of its action are built.
 </Callout>
 
 This proposal puts every route in one file that maps paths to controller actions or inline handlers.
@@ -34,7 +34,7 @@ Routes take the controller class, and autoloading finds it without an import. Ty
 
 The builder wraps a Hono app, so any Hono middleware works with `r.use()`.
 
-An action that returns nothing answers with status 204.
+An action that returns nothing answers with status 204, unless it sets another status.
 
 ## Open questions
 

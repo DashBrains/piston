@@ -1,15 +1,16 @@
 import { globSync } from 'node:fs'
 import path from 'node:path'
-import { normalizePath } from 'vite'
 import { pistonNames } from './piston-names.js'
+import { isRuntimeGlobal } from './runtime-types.js'
 
-/** Absolute file paths by the name of the class that each file holds. */
+/** Paths inside the application by the name of the class that each file holds. */
 export type AppClasses = ReadonlyMap<string, string>
 
 /** Finds the classes in `app/`. A file name is its class name in snake case. */
 export function findAppClasses(root: string): AppClasses {
   const files = globSync('app/**/*.ts', { cwd: root })
     .filter((file) => !file.endsWith('.d.ts'))
+    .map((file) => file.split(path.sep).join('/'))
     .sort()
 
   const classes = new Map<string, string>()
@@ -20,26 +21,40 @@ export function findAppClasses(root: string): AppClasses {
 
     if (other !== undefined) {
       throw new Error(
-        `${path.relative(root, other)} and ${file} would both hold a class named ${name}. Rename one of them.`,
+        `${other} and ${file} would both hold a class named ${name}. Rename one of them.`,
       )
     }
 
-    if (pistonNames.has(name) || name in globalThis) {
+    const owner = ownerOf(name)
+
+    if (owner !== undefined) {
       throw new Error(
-        `${file} would hold a class named ${name}, but ${pistonNames.has(name) ? 'Piston' : 'JavaScript'} already uses that name. Rename the file and its class.`,
+        `${file} would hold a class named ${name}, but ${owner} already uses that name. Rename the file and its class.`,
       )
     }
 
-    classes.set(name, normalizePath(path.join(root, file)))
+    classes.set(name, file)
   }
 
   return classes
 }
 
-function classNameOf(file: string): string {
-  return path
-    .basename(file, '.ts')
+export function classNameOf(file: string): string {
+  const name = path.posix.basename(file, '.ts')
+
+  if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(name)) {
+    throw new Error(
+      `${file} needs a name in snake case, such as mail_service.ts for a class named MailService.`,
+    )
+  }
+
+  return name
     .split('_')
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join('')
+}
+
+function ownerOf(name: string): string | undefined {
+  if (pistonNames.has(name)) return 'Piston'
+  if (isRuntimeGlobal(name)) return 'the Workers runtime'
 }

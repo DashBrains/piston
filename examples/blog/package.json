@@ -9,10 +9,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@pistonjs/core": "workspace:*"
+    "@pistonjs/core": "workspace:*",
+    "hono": "5.0.5"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261217.1",
     "@pistonjs/cli": "workspace:*",
     "vite": "8.4.5",
     "vitest": "5.1.2"

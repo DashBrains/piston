@@ -7,6 +7,8 @@ export default [
       '**/dist/**',
       '**/.piston/**',
       '**/.cloudflare/**',
+      '**/.claude/**',
+      'packages/cli/test/fixtures/copy-*/**',
       '**/.output/**',
       '**/.vercel/**',
       '**/.source/**',

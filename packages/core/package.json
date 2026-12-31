@@ -17,20 +17,17 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    },
-    "./autoload": {
-      "types": "./dist/autoload/index.d.ts",
-      "default": "./dist/autoload/index.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "hono": "5.0.5"
+  "peerDependencies": {
+    "hono": "^5.0.5"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261217.1"
+    "@cloudflare/workers-types": "5.20261217.1",
+    "hono": "5.0.5"
   }
 }

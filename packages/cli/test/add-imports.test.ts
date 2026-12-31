@@ -3,31 +3,32 @@ import { expect, test } from 'vitest'
 import { addImports } from '../src/autoload/add-imports.js'
 
 const classes = new Map([
-  ['Post', '/app/models/post.ts'],
-  ['User', '/app/models/user.ts'],
+  ['Post', 'app/models/post.ts'],
+  ['User', 'app/models/user.ts'],
 ])
 
-function imports(code: string, path = '/config/file.ts'): string {
-  const { program } = parseSync('file.js', code)
-  const output = addImports({ path, code, program }, classes).code
+function imports(code: string, path = 'app/models/file.ts'): string {
+  const { program } = parseSync('file.ts', code)
+  const output = addImports({ path, code, program }, '/blog', classes).code
 
   return output.slice(0, output.indexOf(code))
 }
 
-const direct = 'import { User } from "/app/models/user.ts";'
-const late = "let User; __whenLoaded('User', (value) => { User = value });"
+const fromItsFile = 'import { User } from "/blog/app/models/user.ts";'
+const onceLoaded = 'import { User } from "/blog/.piston/loaded-classes.js";'
 
 test.each([
   ['a base class', 'class A extends User {}'],
   ['a static field', 'class A { static owner = User }'],
   ['a static block', 'class A { static { User.setup() } }'],
   ['a computed method name', 'class A { [User.key]() {} }'],
+  ['a switch', 'switch (User.kind) {}'],
   [
     'both kinds of use',
     'class A extends User { make() { return new User() } }',
   ],
-])('%s is imported directly', (_, code) => {
-  expect(imports(code)).toBe(direct)
+])('%s loads the file of the class first', (_, code) => {
+  expect(imports(code)).toBe(fromItsFile)
 })
 
 test.each([
@@ -36,30 +37,59 @@ test.each([
   ['an arrow function', 'const find = () => User.first()'],
   ['a default argument', 'function find(model = User) {}'],
   ['a shorthand property', 'const all = () => ({ User })'],
-])('%s waits until the class has loaded', (_, code) => {
-  expect(imports(code)).toContain(late)
-  expect(imports(code)).not.toContain(direct)
+  ['a var in an inner function', 'function a() { User; () => { var User } }'],
+])('%s waits until every class has loaded', (_, code) => {
+  expect(imports(code)).toBe(onceLoaded)
 })
 
 test.each([
   ['an import', "import { User } from './mine.js'; User.first()"],
   ['a namespace import', "import * as User from './mine.js'; User.first()"],
-  ['a parameter', 'const name = (User) => User.name'],
   ['a later declaration', 'const make = () => new User(); class User {}'],
   ['a destructured name', 'const { User } = models; User.first()'],
   ['a property name', 'const a = { User: 1 }; a.User'],
-  ['a class expression name', 'const A = class User { a() { User.b } }'],
-])('%s keeps its own meaning', (_, code) => {
+  ['a re-export', "export { User } from './mine.js'"],
+  ['a renamed re-export', "export { Text as User } from './mine.js'"],
+  ['a type', 'let user: User'],
+])('%s gets no import', (_, code) => {
   expect(imports(code)).toBe('')
 })
 
-test('a class file registers its class and does not import itself', () => {
-  const code = 'export class User { static make() { return new User() } }'
-  const { program } = parseSync('user.js', code)
-  const path = '/app/models/user.ts'
-  const output = addImports({ path, code, program }, classes)
+test.each([
+  ['config/routes.ts', 'export default () => User'],
+  ['test/user_test.ts', 'class Admin extends User {}'],
+])('%s loads every class first', (path, code) => {
+  expect(imports(code, path)).toBe(
+    'import { User } from "/blog/.piston/classes.js";',
+  )
+})
 
-  expect(output.code).not.toContain(direct)
-  expect(output.code.trimEnd()).toMatch(/__define\('User', User\);$/)
+test('a class file does not import itself', () => {
+  expect(
+    imports('export class User { static make() { return new User() } }'),
+  ).toBe('')
+})
+
+test("Piston's names come from their package", () => {
+  expect(imports('export default routes(() => {})')).toBe(
+    'import { routes } from "@pistonjs/core";',
+  )
+
+  expect(imports('const base = () => Controller')).toBe(
+    'import { Controller } from "@pistonjs/core";',
+  )
+})
+
+test('the imports stay on the first line and come with a source map', () => {
+  const code = 'const a = 1\nexport const make = () => new User(a)'
+  const { program } = parseSync('file.ts', code)
+
+  const output = addImports(
+    { path: 'app/models/file.ts', code, program },
+    '/blog',
+    classes,
+  )
+
+  expect(output.code.split('\n')).toHaveLength(2)
   expect(output.map.mappings).not.toBe('')
 })

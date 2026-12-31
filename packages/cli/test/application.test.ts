@@ -2,6 +2,7 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -18,12 +19,13 @@ import {
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { piston } from '../src/vite/index.js'
 
-const fixture = path.join(import.meta.dirname, 'fixtures/circular')
+const fixture = path.join(import.meta.dirname, 'fixtures/app')
 
 const answer = {
   greeting: 'Hello guest, meet Post and User',
   home: 'HomeController',
-  invoice: 'Invoice',
+  invoice: 'invoice',
+  receipt: 'local',
 }
 
 let root = ''
@@ -33,7 +35,7 @@ beforeEach(() => {
   // Beside the fixture, so that it finds the installed packages.
   root = mkdtempSync(path.join(import.meta.dirname, 'fixtures/copy-'))
 
-  for (const entry of ['app', 'config', 'package.json']) {
+  for (const entry of ['app', 'config', 'package.json', 'tsconfig.json']) {
     cpSync(path.join(fixture, entry), path.join(root, entry), {
       recursive: true,
     })
@@ -53,6 +55,25 @@ function settings(folder = root) {
     logLevel: 'silent' as const,
     plugins: [piston()],
   }
+}
+
+function runTool(name: string, args: readonly string[]) {
+  const packages = path.join(import.meta.dirname, '..')
+
+  const bins = [packages, path.join(packages, '../..')].map((folder) =>
+    path.join(folder, 'node_modules/.bin'),
+  )
+
+  return spawnSync(name, args, {
+    cwd: root,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      NO_COLOR: '1',
+      PATH: [...bins, process.env.PATH].join(path.delimiter),
+    },
+    timeout: 25_000,
+  })
 }
 
 async function buildApp(folder = root): Promise<void> {
@@ -93,47 +114,80 @@ test('an app opened through a linked folder builds and runs', async () => {
   }
 })
 
-test('development picks up changed, new and removed classes', async () => {
+async function startDevelopment(): Promise<void> {
   const dev = await createServer({ ...settings(), server: { port: 0 } })
-  server = await dev.listen()
+  server = dev
+  await dev.listen()
+}
+
+async function eventually(check: () => Promise<void>): Promise<void> {
+  await vi.waitFor(check, { timeout: 10_000, interval: 100 })
+}
+
+test('development picks up changed, new and removed classes', async () => {
+  await startDevelopment()
   expect(await read()).toEqual(answer)
 
   const home = path.join(root, 'app/controllers/home_controller.ts')
+  const clock = path.join(root, 'app/services/clock.ts')
+  const original = readFileSync(home, 'utf8')
 
   writeFileSync(
     home,
     'export class HomeController extends ApplicationController { index() { return Clock.time() } }',
   )
 
-  const clock = path.join(root, 'app/services/clock.ts')
-
   writeFileSync(
     clock,
     "export class Clock { static time() { return { now: 'noon' } } }",
   )
 
-  await vi.waitFor(async () => expect(await read()).toEqual({ now: 'noon' }), {
-    timeout: 10_000,
-    interval: 100,
-  })
+  await eventually(async () => expect(await read()).toEqual({ now: 'noon' }))
 
   rmSync(clock)
+  await eventually(() => expect(read()).rejects.toThrow('500'))
 
-  await vi.waitFor(() => expect(read()).rejects.toThrow('500'), {
-    timeout: 10_000,
-    interval: 100,
-  })
-}, 30_000)
+  writeFileSync(home, original)
+  await eventually(async () => expect(await read()).toEqual(answer))
 
-test('the build names the class that a file must export', async () => {
-  writeFileSync(
-    path.join(root, 'app/models/post.ts'),
-    'export class Article extends ApplicationModel {}',
-  )
+  for (const file of ['classes.js', 'loaded-classes.js', 'names.ts']) {
+    expect(readFileSync(path.join(root, '.piston', file), 'utf8')).not.toMatch(
+      /clock/i,
+    )
+  }
+})
+
+test('development fails while two files hold one class, then recovers', async () => {
+  await startDevelopment()
+  expect(await read()).toEqual(answer)
+
+  const duplicate = path.join(root, 'app/services/post.ts')
+  writeFileSync(duplicate, 'export class Post {}')
+  await eventually(() => expect(read()).rejects.toThrow('500'))
+
+  rmSync(duplicate)
+  await eventually(async () => expect(await read()).toEqual(answer))
+})
+
+test('an application without routes says which file to create', async () => {
+  rmSync(path.join(root, 'config/routes.ts'))
+
+  await expect(buildApp()).rejects.toThrow('config/routes.ts is missing')
+})
+
+test.each([
+  ['another class', 'export class Article extends ApplicationModel {}'],
+  ['a default export', 'export default class Post extends ApplicationModel {}'],
+])('the build and tsc reject a file with %s', async (_, code) => {
+  writeFileSync(path.join(root, 'app/models/post.ts'), code)
 
   await expect(buildApp()).rejects.toThrow(
     'app/models/post.ts must export a class named Post, as in "export class Post".',
   )
+
+  const check = runTool('tsc', ['--noEmit'])
+  expect(check.status).not.toBe(0)
+  expect(check.stdout).toContain('.piston/names.ts')
 })
 
 test('a failing test reports the line in its source file', () => {
@@ -158,13 +212,7 @@ test('a failing test reports the line in its source file', () => {
     "import { pistonTest } from '../../../dist/vitest/index.js'\nexport default { plugins: [pistonTest()] }",
   )
 
-  const vitest = path.join(import.meta.dirname, '../node_modules/.bin/vitest')
-
-  const run = spawnSync(vitest, ['run'], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1' },
-  })
+  const run = runTool('vitest', ['run'])
 
   expect(run.stderr).toContain('Error: broken 1')
   expect(run.stderr).toContain('test/broken_test.ts:7:9')

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import path from 'node:path'
 import { type AppClasses } from './app-classes.js'
 import { pistonNames } from './piston-names.js'
+import { renderRuntimeTypes } from './runtime-types.js'
 
 const folder = '.piston'
 const notice = '// Written by Piston. Do not edit or commit this file.'
@@ -9,25 +9,70 @@ const notice = '// Written by Piston. Do not edit or commit this file.'
 /** The Worker's entry, relative to the application's root. */
 export const workerEntry = `${folder}/worker.ts`
 
+/** Loads and exports every class. */
+export const classesFile = `${folder}/classes.js`
+
+/** Exports every class, but only once all of them have loaded. */
+export const loadedClassesFile = `${folder}/loaded-classes.js`
+
 /** Writes the files that Vite, the editor and `tsc` read. */
 export function writeGeneratedFiles(root: string, classes: AppClasses): void {
-  mkdirSync(path.join(root, folder), { recursive: true })
-  writeIfChanged(path.join(root, workerEntry), renderWorker(root, classes))
+  const files = {
+    [workerEntry]: renderWorker(),
+    [classesFile]: renderClasses(classes),
+    [loadedClassesFile]: renderLoadedClasses(classes),
+    // Not a .d.ts file, because tsc skips errors in those by default.
+    [`${folder}/names.ts`]: renderNames(classes),
+    [`${folder}/runtime.d.ts`]: renderRuntimeTypes(new Set(classes.keys())),
+  }
 
-  writeIfChanged(
-    path.join(root, folder, 'names.d.ts'),
-    renderNames(root, classes),
-  )
+  mkdirSync(`${root}/${folder}`, { recursive: true })
+
+  for (const [file, content] of Object.entries(files)) {
+    writeIfChanged(`${root}/${file}`, content)
+  }
 }
 
-/** Loads every class before the routes, which use them. */
-function renderWorker(root: string, classes: AppClasses): string {
+function renderWorker(): string {
   return [
     notice,
-    ...[...classes.values()].map(
-      (file) => `import '${fromFolder(root, file)}'`,
+    `import './classes.js'`,
+    `export { default } from '../config/routes.js'`,
+    '',
+  ].join('\n')
+}
+
+function renderClasses(classes: AppClasses): string {
+  const names = [...classes.keys()].join(', ')
+
+  return [
+    notice,
+    `import { setClasses } from './loaded-classes.js'`,
+    ...[...classes].map(
+      ([name, file]) => `import { ${name} } from '${importPath(file)}'`,
     ),
-    `export { default } from '../config/routes'`,
+    '',
+    `setClasses({ ${names} })`,
+    `export { ${names} }`,
+    '',
+  ].join('\n')
+}
+
+/**
+ * This file imports no class, so two classes that use each other do not import
+ * each other in a circle. Vite can stop on such a circle when two reloads
+ * overlap.
+ */
+function renderLoadedClasses(classes: AppClasses): string {
+  const names = [...classes.keys()]
+
+  return [
+    notice,
+    ...names.map((name) => `export let ${name}`),
+    '',
+    'export function setClasses(classes) {',
+    ...names.map((name) => `  ${name} = classes.${name}`),
+    '}',
     '',
   ].join('\n')
 }
@@ -37,9 +82,9 @@ function renderWorker(root: string, classes: AppClasses): string {
  * type parameters, so nothing else about the class is generated. `GlobalProps`
  * gives `exports.default` its type in `cloudflare:workers`.
  */
-function renderNames(root: string, classes: AppClasses): string {
+function renderNames(classes: AppClasses): string {
   const sources = new Map<string, string>(pistonNames)
-  for (const [name, file] of classes) sources.set(name, fromFolder(root, file))
+  for (const [name, file] of classes) sources.set(name, importPath(file))
 
   const modules = [...new Set(sources.values())]
 
@@ -56,7 +101,7 @@ function renderNames(root: string, classes: AppClasses): string {
     ),
     '  namespace Cloudflare {',
     '    interface GlobalProps {',
-    `      mainModule: typeof import('./worker')`,
+    `      mainModule: typeof import('./worker.js')`,
     '    }',
     '  }',
     '}',
@@ -64,10 +109,9 @@ function renderNames(root: string, classes: AppClasses): string {
   ].join('\n')
 }
 
-function fromFolder(root: string, file: string): string {
-  const relative = path.relative(path.join(root, folder), file)
-
-  return relative.split(path.sep).join('/').replace(/\.ts$/, '')
+/** TypeScript and Vite both read `.js` as the `.ts` file beside it. */
+function importPath(file: string): string {
+  return `../${file.replace(/\.ts$/, '.js')}`
 }
 
 function writeIfChanged(file: string, content: string): void {

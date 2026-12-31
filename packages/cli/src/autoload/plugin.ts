@@ -1,16 +1,22 @@
-import { realpathSync } from 'node:fs'
-import path from 'node:path'
-import { type ESTree, type Plugin, type ViteDevServer } from 'vite'
+import { existsSync, realpathSync } from 'node:fs'
+import {
+  type ESTree,
+  type Plugin,
+  type ViteDevServer,
+  normalizePath,
+} from 'vite'
 import { addImports } from './add-imports.js'
-import { type AppClasses, findAppClasses } from './app-classes.js'
+import { type AppClasses, classNameOf, findAppClasses } from './app-classes.js'
 import { writeGeneratedFiles } from './generated-files.js'
 
 /** Lets application code use its classes and Piston's without importing them. */
 export function autoload(): Plugin {
   let root = ''
   let classes: AppClasses = new Map()
+  let problem: Error | undefined
 
   function scan(): void {
+    requireRoutes(root)
     classes = findAppClasses(root)
     writeGeneratedFiles(root, classes)
   }
@@ -18,88 +24,97 @@ export function autoload(): Plugin {
   return {
     name: 'piston:autoload',
 
-    configResolved(config) {
+    // Runs before Cloudflare's plugin, which needs the entry file.
+    config(config) {
       // Vite names files by their real path, even under a linked folder.
-      root = realpathSync(config.root)
+      root = normalizePath(realpathSync(config.root ?? process.cwd()))
       scan()
+
+      // The bundle renames classes that share a name, and Piston derives
+      // routes, tables and queues from class names.
+      return { build: { rolldownOptions: { output: { keepNames: true } } } }
     },
 
     configureServer(server) {
-      rescanOnChange(server, root, scan)
+      const rescan = (path: string): void => {
+        if (!normalizePath(path).startsWith(`${root}/app/`)) return
+
+        try {
+          problem = undefined
+          scan()
+        } catch (error) {
+          problem = error as Error
+        }
+
+        reload(server)
+      }
+
+      server.watcher.on('add', rescan)
+      server.watcher.on('unlink', rescan)
     },
 
     transform(code, id) {
       const file = id.split('?', 1)[0] ?? id
 
       if (!isAppFile(root, file)) return
+      if (problem) throw problem
 
       const program = this.parse(code)
-      requireClassExport(program, file, classes, root)
+      const path = file.slice(root.length + 1)
+      requireClassExport(program, path)
 
-      return addImports({ path: file, code, program }, classes)
+      return addImports({ path, code, program }, root, classes)
     },
   }
+}
+
+function requireRoutes(root: string): void {
+  if (existsSync(`${root}/config/routes.ts`)) return
+
+  throw new Error(
+    'config/routes.ts is missing. Create it with "export default routes((r) => { ... })".',
+  )
 }
 
 function isAppFile(root: string, file: string): boolean {
   return (
     /\.tsx?$/.test(file) &&
     ['app', 'config', 'test'].some((folder) =>
-      file.startsWith(`${path.posix.join(root, folder)}/`),
+      file.startsWith(`${root}/${folder}/`),
     )
   )
 }
 
-function requireClassExport(
-  program: ESTree.Program,
-  file: string,
-  classes: AppClasses,
-  root: string,
-): void {
-  const expected = [...classes].find(([, path]) => path === file)?.[0]
-
-  if (expected === undefined || exportedClasses(program).includes(expected)) {
-    return
+/** Loads the whole application again on the next request. */
+function reload(server: ViteDevServer): void {
+  for (const environment of Object.values(server.environments)) {
+    environment.moduleGraph.invalidateAll()
+    environment.hot.send({ type: 'full-reload' })
   }
+}
+
+function requireClassExport(program: ESTree.Program, file: string): void {
+  if (!file.startsWith('app/') || !file.endsWith('.ts')) return
+
+  const name = classNameOf(file)
+
+  if (exportedNames(program).includes(name)) return
 
   throw new Error(
-    `${path.relative(root, file)} must export a class named ${expected}, as in "export class ${expected}".`,
+    `${file} must export a class named ${name}, as in "export class ${name}".`,
   )
 }
 
-function exportedClasses(program: ESTree.Program): string[] {
-  return program.body.flatMap((node) =>
-    node.type === 'ExportNamedDeclaration' &&
-    node.declaration?.type === 'ClassDeclaration' &&
-    node.declaration.id
-      ? [node.declaration.id.name]
-      : [],
-  )
-}
+function exportedNames(program: ESTree.Program): string[] {
+  return program.body.flatMap((node) => {
+    if (node.type !== 'ExportNamedDeclaration') return []
 
-/** Reloads the app when a class file appears or disappears. */
-function rescanOnChange(
-  server: ViteDevServer,
-  root: string,
-  scan: () => void,
-): void {
-  const reload = (file: string): void => {
-    if (!file.startsWith(`${path.join(root, 'app')}${path.sep}`)) return
-
-    try {
-      scan()
-    } catch (error) {
-      server.config.logger.error((error as Error).message)
-
-      return
+    if (node.declaration?.type === 'ClassDeclaration') {
+      return node.declaration.id ? [node.declaration.id.name] : []
     }
 
-    for (const environment of Object.values(server.environments)) {
-      environment.moduleGraph.invalidateAll()
-      environment.hot.send({ type: 'full-reload' })
-    }
-  }
-
-  server.watcher.on('add', reload)
-  server.watcher.on('unlink', reload)
+    return node.specifiers.flatMap(({ exported }) =>
+      exported.type === 'Identifier' ? [exported.name] : [],
+    )
+  })
 }

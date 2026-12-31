@@ -3,8 +3,8 @@ import {
   type ActionName,
   type Controller,
   type ControllerClass,
-} from '../controllers/controller.js'
-import { runAction } from '../controllers/run-action.js'
+  runAction,
+} from '../controllers/index.js'
 
 export interface RouteBuilder {
   /** Answers `GET /` with an action. */

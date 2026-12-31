@@ -44,14 +44,15 @@ pnpm --filter blog dev
 | `examples/blog` | An example application that grows with each feature |
 | `website`       | The documentation and home page                     |
 
-| Command             | What it does                                     |
-| ------------------- | ------------------------------------------------ |
-| `pnpm build`        | Builds the packages, the example and the website |
-| `pnpm test`         | Runs the tests, after a build                    |
-| `pnpm typecheck`    | Checks types, after a build                      |
-| `pnpm lint`         | Runs ESLint                                      |
-| `pnpm format`       | Formats the repository                           |
-| `pnpm format:check` | Reports files to format                          |
+| Command               | What it does                                     |
+| --------------------- | ------------------------------------------------ |
+| `pnpm build`          | Builds the packages, the example and the website |
+| `pnpm build:packages` | Builds only the packages                         |
+| `pnpm test`           | Runs the tests, after `pnpm build:packages`      |
+| `pnpm typecheck`      | Checks types, after `pnpm build`                 |
+| `pnpm lint`           | Runs ESLint                                      |
+| `pnpm format`         | Formats the repository                           |
+| `pnpm format:check`   | Reports files to format                          |
 
 ## License
 

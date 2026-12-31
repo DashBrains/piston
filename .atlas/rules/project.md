@@ -25,8 +25,8 @@ Piston is a public, Rails-style framework for Cloudflare Workers, built on Hono.
 ## Working commands and validation
 
 - Install with `pnpm install --frozen-lockfile`.
-- Run `pnpm format:check`, `pnpm lint`, `pnpm test`, `pnpm build` and `pnpm typecheck` for what you changed, in that order. CI runs them all.
-- `website/` deploys to Vercel. It is not a Worker. The Vercel project needs `ENABLE_EXPERIMENTAL_COREPACK=1` to use the pinned pnpm version.
+- Run `pnpm format:check`, `pnpm build:packages`, `pnpm lint`, `pnpm test`, `pnpm build` and `pnpm typecheck` in that order. CI runs them all.
+- `website/` deploys to Vercel, not to a Worker. The Vercel project needs `ENABLE_EXPERIMENTAL_COREPACK=1` to use the pinned pnpm version.
 
 ## Authority and Git
 

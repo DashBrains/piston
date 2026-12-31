@@ -5,7 +5,8 @@ export class HomeController extends ApplicationController {
     return {
       greeting: this.greeting.for(User.guest()),
       home: this.homeName(),
-      invoice: Invoice.name,
+      invoice: Invoice.table,
+      receipt: new Receipt().invoice.label,
     }
   }
 }

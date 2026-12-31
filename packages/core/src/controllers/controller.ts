@@ -12,7 +12,7 @@ export abstract class Controller {
 
 /** The names of the actions that a controller defines. */
 export type ActionName<C extends Controller> = Exclude<
-  { [K in keyof C]: C[K] extends () => unknown ? K : never }[keyof C],
+  { [K in keyof C]-?: C[K] extends () => unknown ? K : never }[keyof C],
   keyof Controller
 >
 

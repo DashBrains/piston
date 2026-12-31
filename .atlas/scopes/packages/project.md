@@ -5,5 +5,6 @@
 - Keep runtime dependencies few, because applications ship them in their Worker.
 - Name relative imports with `.js`. `tsc` builds each package into `dist/`, and other packages and the examples use that build. Run `pnpm build:packages` after a change and before `pnpm test` or `pnpm lint`.
 - Add a name that applications use without an import to `cli/src/autoload/piston-names.ts`. A test compares that list with what `core` exports.
-- Derive names from classes after they load, never from a class body. A production bundle renames classes, and `define` in `core` restores the name.
+- A class file imports only what it needs while it loads, such as its base class. Never make generated files and class files import each other in a circle, because Vite can stop on one when two reloads overlap.
+- Keep `keepNames` on in the bundle. Piston derives routes and tables from class names, and a bundle renames classes.
 - Test application behavior in workerd through a fixture app in `cli/test/fixtures/` or `examples/blog`. Test the production build too when a change affects generated code.
