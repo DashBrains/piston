@@ -5,20 +5,26 @@ import {
   type ViteDevServer,
   normalizePath,
 } from 'vite'
+import { applicationPackages } from '../application-packages.js'
+import { namesFor } from './piston-names.js'
 import { addImports } from './add-imports.js'
 import { type AppClasses, classNameOf, findAppClasses } from './app-classes.js'
 import { writeGeneratedFiles } from './generated-files.js'
 
 /** Lets application code use its classes and Piston's without importing them. */
-export function autoload(): Plugin {
+export function autoload({ routes = true }: { routes?: boolean } = {}): Plugin {
   let root = ''
   let classes: AppClasses = new Map()
+  let pistonNames: ReadonlyMap<string, string> = new Map()
   let problem: Error | undefined
 
   function scan(): void {
-    requireRoutes(root)
+    if (routes) requireRoutes(root)
+
+    const packages = applicationPackages(root)
+    pistonNames = namesFor(packages)
     classes = findAppClasses(root)
-    writeGeneratedFiles(root, classes)
+    writeGeneratedFiles(root, classes, packages, pistonNames)
   }
 
   return {
@@ -66,7 +72,7 @@ export function autoload(): Plugin {
       const path = file.slice(root.length + 1)
       requireClassExport(program, path)
 
-      return addImports({ path, code, program }, root, classes)
+      return addImports({ path, code, program }, root, classes, pistonNames)
     },
   }
 }

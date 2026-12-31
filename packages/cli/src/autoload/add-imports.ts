@@ -2,7 +2,6 @@ import MagicString, { type SourceMap } from 'magic-string'
 import { type ESTree } from 'vite'
 import { type AppClasses } from './app-classes.js'
 import { classesFile, loadedClassesFile } from './generated-files.js'
-import { pistonNames } from './piston-names.js'
 import { findUsedNames } from './used-names.js'
 
 export interface SourceFile {
@@ -22,6 +21,7 @@ export function addImports(
   file: SourceFile,
   root: string,
   classes: AppClasses,
+  pistonNames: ReadonlyMap<string, string>,
 ): { code: string; map: SourceMap } {
   const { whileLoading, insideFunctions } = findUsedNames(file.program, [
     ...pistonNames.keys(),

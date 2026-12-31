@@ -1,6 +1,9 @@
 import { parseSync } from 'vite'
 import { expect, test } from 'vitest'
+import { namesFor } from '../src/autoload/piston-names.js'
 import { addImports } from '../src/autoload/add-imports.js'
+
+const pistonNames = namesFor(new Set(['@pistonjs/core']))
 
 const classes = new Map([
   ['Post', 'app/models/post.ts'],
@@ -9,7 +12,13 @@ const classes = new Map([
 
 function imports(code: string, path = 'app/models/file.ts'): string {
   const { program } = parseSync('file.ts', code)
-  const output = addImports({ path, code, program }, '/blog', classes).code
+
+  const output = addImports(
+    { path, code, program },
+    '/blog',
+    classes,
+    pistonNames,
+  ).code
 
   return output.slice(0, output.indexOf(code))
 }
@@ -99,6 +108,7 @@ test('the imports stay on the first line and come with a source map', () => {
     { path: 'app/models/file.ts', code, program },
     '/blog',
     classes,
+    pistonNames,
   )
 
   expect(output.code.split('\n')).toHaveLength(2)

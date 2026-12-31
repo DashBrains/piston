@@ -1,0 +1,4 @@
+{
+  "extends": "../../../../../examples/blog/tsconfig.json",
+  "include": ["app", "config", "test", ".piston/**/*"]
+}

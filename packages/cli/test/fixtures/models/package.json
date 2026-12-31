@@ -1,0 +1,9 @@
+{
+  "name": "models-fixture",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@pistonjs/database": "workspace:*",
+    "drizzle-orm": "0.45.4"
+  }
+}

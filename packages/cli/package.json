@@ -14,8 +14,12 @@
     "node": ">=24"
   },
   "files": [
-    "dist"
+    "dist",
+    "bin"
   ],
+  "bin": {
+    "piston": "./bin/piston.js"
+  },
   "exports": {
     "./vite": {
       "types": "./dist/vite/index.d.ts",
@@ -28,14 +32,16 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "test": "vitest run && tsc --noEmit -p test/fixtures/app",
+    "test": "vitest run && tsc --noEmit -p test/fixtures/app && tsc --noEmit -p test/fixtures/models",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@cloudflare/vite-plugin": "2.2.3",
     "@cloudflare/vitest-plugin": "1.13.2",
     "@cloudflare/workers-types": "5.20261217.1",
+    "drizzle-kit": "0.31.11",
     "magic-string": "1.5.3",
+    "miniflare": "5.20261217.1",
     "oxc-walker": "1.1.1"
   },
   "peerDependencies": {
@@ -45,7 +51,9 @@
   },
   "devDependencies": {
     "@pistonjs/core": "workspace:*",
+    "@pistonjs/database": "workspace:*",
     "@types/node": "26.6.12",
+    "drizzle-orm": "0.45.4",
     "hono": "5.0.5",
     "typescript": "6.0.3",
     "vite": "8.4.5",

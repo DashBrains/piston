@@ -4,7 +4,7 @@ import path from 'node:path'
 import * as core from '@pistonjs/core'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { findAppClasses } from '../src/autoload/app-classes.js'
-import { pistonNames } from '../src/autoload/piston-names.js'
+import { namesByPackage } from '../src/autoload/piston-names.js'
 
 let root = ''
 
@@ -61,6 +61,7 @@ test.each([
   ['app/models/web_socket_pair.ts', 'WebSocketPair', 'the Workers runtime'],
   ['app/models/record.ts', 'Record', 'TypeScript'],
   ['app/controllers/controller.ts', 'Controller', 'Piston'],
+  ['app/models/model.ts', 'Model', 'Piston'],
 ])('%s is rejected because the name is taken', (file, name, owner) => {
   addFile(file)
 
@@ -77,7 +78,7 @@ test('a name that is no value in a Worker is allowed', () => {
 })
 
 test('every value that core exports is autoloaded', () => {
-  const names = [...pistonNames].filter(([, from]) => from === '@pistonjs/core')
-
-  expect(names.map(([name]) => name).sort()).toEqual(Object.keys(core).sort())
+  expect([...(namesByPackage['@pistonjs/core'] ?? [])].sort()).toEqual(
+    Object.keys(core).sort(),
+  )
 })

@@ -1,11 +1,13 @@
 import { type Context } from 'hono'
 
+type ControllerContext = Context<{ Bindings: Cloudflare.Env }>
+
 /** Answers HTTP requests. Each public method without arguments is an action. */
 export abstract class Controller {
   /** The Hono context of the current request. */
-  readonly c: Context
+  readonly c: ControllerContext
 
-  constructor(c: Context) {
+  constructor(c: ControllerContext) {
     this.c = c
   }
 }
@@ -16,4 +18,6 @@ export type ActionName<C extends Controller> = Exclude<
   keyof Controller
 >
 
-export type ControllerClass<C extends Controller> = new (c: Context) => C
+export type ControllerClass<C extends Controller> = new (
+  c: ControllerContext,
+) => C
