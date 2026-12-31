@@ -1,25 +1,188 @@
 ---
 title: Failed jobs
-description: Finding, understanding and running failed jobs again.
+description: Storing, inspecting and running failed jobs again.
 features:
-  A record of each failure: not designed
-  Running failed jobs again: not designed
-  Hiding private arguments: not designed
+  A record of each failure: built
+  Running failed jobs again: built
+  Hiding private arguments: built
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  `piston generate failed-jobs`, `FailedJob`, `JobFailure`, `enqueueJob`, the
+  failed queue consumer, `piston jobs failed` and `piston jobs retry` are agreed
+  and built for local development, builds and tests. Running the commands
+  against remote environments waits for deployments.
 </Callout>
 
-A failed job keeps its arguments and error until someone deals with it.
+Without a `FailedJob` model, failed jobs wait in `<worker-name>-jobs-failed` until Cloudflare Queues expires them. Adding `FailedJob` stores each failure in your database so you can inspect it, hide private values and run the job again.
 
-## To settle
+## Adding the table
 
-- What a `failed_jobs` row stores, and for how long
-- How Piston hides sensitive arguments in stored failures
-- How an operator retries multiple failed jobs at once
-- How Piston notifies the team when a job fails
-- Where failed jobs go when a tenant object enqueued them
+The table belongs to the application. `create-piston` does not include it. Run the generator when you want failed jobs stored in D1.
+
+```sh
+piston generate failed-jobs
+piston db migrate
+```
+
+The generator writes `app/models/failed_job.ts`, its migration, `test/factories/failed_job_factory.ts` and `test/models/failed_job_test.ts`. Running it again follows the same rules as the other generators, with `--no-migration`, `--force`, `--skip` and `--dry-run`.
+
+```ts title="app/models/failed_job.ts"
+export class FailedJob extends ApplicationModel.fields({
+  messageId: string().required().unique(),
+  job: string().required(),
+  args: text().required(),
+  errorName: string().required(),
+  errorMessage: text().required({ allowEmpty: true }),
+  errorStack: text(),
+  attempts: integer().required(),
+  failedAt: datetime().required(),
+}) {
+  /** Piston calls this for each failed job. Change what it stores here. */
+  static async record(failure: JobFailure): Promise<void> {
+    try {
+      await FailedJob.create({
+        messageId: failure.messageId,
+        job: failure.job,
+        args: JSON.stringify(failure.args),
+        errorName: failure.error.name,
+        errorMessage: failure.error.message,
+        errorStack: failure.error.stack,
+        attempts: failure.attempts,
+        failedAt: failure.failedAt,
+      })
+    } catch (error) {
+      if (
+        error instanceof RecordInvalid &&
+        error.errors.messageId?.includes('Already taken') &&
+        Object.keys(error.errors).length === 1
+      ) {
+        return
+      }
+
+      throw error
+    }
+  }
+
+  /** Sends the job to the queue again and deletes this record. */
+  async retry(): Promise<void> {
+    await enqueueJob({ job: this.job, args: JSON.parse(this.args) })
+    await this.destroy()
+  }
+}
+```
+
+## How Piston records failures
+
+The contract is a class named `FailedJob` with a static `record(failure)` method. When `FailedJob` exists in `app/`, Piston adds a queue consumer for `<worker-name>-jobs-failed` and calls `FailedJob.record(failure)` for each message. A `FailedJob` class without a static `record` method throws an error when the Worker starts.
+
+`JobFailure` is a public type from `@pistonjs/jobs` and is autoloaded in application and test files.
+
+| Field           | Type             | Meaning                               |
+| --------------- | ---------------- | ------------------------------------- |
+| `messageId`     | `string`         | The id of the job's own message       |
+| `job`           | `string`         | The job class name, or `<unknown>`    |
+| `args`          | `Json`           | The raw JSON arguments                |
+| `error.name`    | `string`         | The error name                        |
+| `error.message` | `string`         | The error message, which may be empty |
+| `error.stack`   | `string \| null` | The error stack trace, or `null`      |
+| `attempts`      | `number`         | The number of job attempts recorded   |
+| `failedAt`      | `Date`           | The time the job failed               |
+
+Cloudflare Queues delivers messages at least once. `messageId` is the id of the job's own message, so a failure that arrives twice has the same id, and the unique column keeps one row.
+
+The failed queue can also hold an original job message without an error record when Cloudflare moved it there after exhausting deliveries, or a message from another producer. Piston turns all of them into a `JobFailure` whose error message says so, with `attempts` set to `0`.
+
+When `FailedJob.record` throws, Piston logs the error without the arguments and retries the message with the same growing waits that jobs use.
+
+## Hiding private arguments
+
+`FailedJob.record` belongs to your application, so you can remove or redact private arguments before saving the row.
+
+```ts title="app/models/failed_job.ts"
+static async record(failure: JobFailure): Promise<void> {
+  const args =
+    failure.job === 'SendPasswordResetJob' &&
+    typeof failure.args === 'object' &&
+    failure.args !== null &&
+    !Array.isArray(failure.args)
+      ? { ...failure.args, token: '[REDACTED]' }
+      : failure.args
+
+  try {
+    await FailedJob.create({
+      messageId: failure.messageId,
+      job: failure.job,
+      args: JSON.stringify(args),
+      errorName: failure.error.name,
+      errorMessage: failure.error.message,
+      errorStack: failure.error.stack,
+      attempts: failure.attempts,
+      failedAt: failure.failedAt,
+    })
+  } catch (error) {
+    if (
+      error instanceof RecordInvalid &&
+      error.errors.messageId?.includes('Already taken') &&
+      Object.keys(error.errors).length === 1
+    ) {
+      return
+    }
+
+    throw error
+  }
+}
+```
+
+A job that you run again gets the arguments that `record` stored. A job without its real token cannot do its work, so do not retry a redacted job.
+
+## Running failed jobs again
+
+In application code, call `retry()` on a `FailedJob` record. It sends the job to `JOBS` first and then deletes the record.
+
+```ts
+const failed = await FailedJob.find(id)
+await failed.retry()
+```
+
+`retry()` calls `enqueueJob({ job, args })` from `@pistonjs/jobs`, which is autoloaded. `enqueueJob` sends a job by class name without needing the class to be loaded, and runs the same JSON round-trip and 128 KB size checks as `later`.
+
+On your machine, two commands work against the local database.
+
+```sh
+piston jobs failed
+piston jobs failed --json
+piston jobs retry 1 2
+piston jobs retry --all
+```
+
+- `piston jobs failed` prints one line per record with its id, job name, attempt count, time and error. It never prints arguments.
+- `piston jobs failed --json` prints a JSON array with every stored field, including the arguments and stack trace.
+- `piston jobs retry <id ...>` and `piston jobs retry --all` run the selected jobs in workerd against the local database, along with any follow-up jobs they enqueue. The local queue lives in the memory of the `piston dev` process, so another process cannot send to it. A job that succeeds loses its record. When the job or a follow-up job fails, the record stays, and the command prints the error and exits with status 1. The next retry starts from the first job again.
+
+## Deleting old records
+
+Piston does not delete old `FailedJob` rows automatically. Write a job to remove records past your retention window and run it periodically.
+
+```ts title="app/jobs/prune_failed_jobs_job.ts"
+export class PruneFailedJobsJob extends ApplicationJob {
+  async perform(): Promise<void> {
+    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+    const expired = await FailedJob.where({ failedAt: { lt: cutoff } }).limit(
+      100,
+    )
+
+    for (const record of expired) {
+      await record.destroy()
+    }
+  }
+}
+```
+
+## Open questions
+
+- How does Piston notify the team when a job fails?
+- Where do failed jobs go when a tenant object enqueued them?
 
 ## References
 

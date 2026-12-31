@@ -11,11 +11,13 @@ features:
   piston generate model: built
   piston generate form and error: built
   piston generate job: built
+  piston generate failed-jobs: built
   piston generate controller: built
   piston generate resource: built
   piston generate scaffold: built
   piston db migrate: built
   piston db seed and reset: built
+  piston jobs failed and retry: built
   piston add: designed
   piston secrets: designed
 ---
@@ -48,9 +50,13 @@ npm create piston@latest blog
 | `piston generate form <name>`                         | [Creates a form class and test](/docs/design/tooling/generators)                                 |
 | `piston generate error <name>`                        | [Creates an application error and test](/docs/design/tooling/generators)                         |
 | `piston generate job <name> [field ...]`              | [Creates a job class and test](/docs/design/tooling/generators)                                  |
+| `piston generate failed-jobs`                         | [Creates the `FailedJob` model, test, factory and migration](/docs/design/jobs/failed-jobs)      |
+| `piston jobs failed [--json]`                         | [Lists local failed job records](/docs/design/jobs/failed-jobs)                                  |
+| `piston jobs retry <id ...>`                          | [Runs selected local failed jobs in workerd](/docs/design/jobs/failed-jobs)                      |
+| `piston jobs retry --all`                             | [Runs all local failed jobs in workerd](/docs/design/jobs/failed-jobs)                           |
 | `piston add mail`                                     | Installs an optional package                                                                     |
 | `piston db migrate`                                   | Applies pending migrations to the local database and records them in `d1_migrations`             |
-| `piston db seed`                                      | Runs `db/seeds.ts`                                                                               |
+| `piston db seed`                                      | Runs `db/seeds.ts` and any jobs it enqueues                                                      |
 | `piston db reset`                                     | Empties the local database, then migrates and seeds it                                           |
 | `piston secrets set STRIPE_KEY`                       | Asks for a secret and stores it in Cloudflare                                                    |
 | `piston deploy`                                       | [Publishes the application](/docs/design/operations/deployment)                                  |
@@ -71,7 +77,7 @@ Targeting remote environments is planned and not built yet. In that design, comm
 
 ## Open questions
 
-- Which other commands print JSON for scripts (beyond `piston routes --json`)?
+- Which other commands print JSON for scripts (beyond `piston routes --json` and `piston jobs failed --json`)?
 - How does an application add its own command?
 - Does `piston console production` exist, and who may open it?
 

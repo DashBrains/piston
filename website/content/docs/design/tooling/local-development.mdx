@@ -19,7 +19,7 @@ When the application uses `@pistonjs/database`, `piston dev` checks the local D1
 
 Local data lives in `.cloudflare/state/v3`. [`piston db reset`](/docs/design/models/seeds) empties the database and leaves other storage alone.
 
-`piston dev` also runs the jobs that an application with `@pistonjs/jobs` enqueues. Cron, objects and storage under `piston dev` are planned.
+`piston dev` also runs the jobs that an application with `@pistonjs/jobs` enqueues, and delivers failed jobs to `FailedJob.record` when that model exists. Because the local queue lives in the memory of the `piston dev` process, `piston jobs failed` and `piston jobs retry` work against the local database directly, and `piston jobs retry` runs the jobs itself in workerd. Cron, objects and storage under `piston dev` are planned.
 
 ## To settle
 

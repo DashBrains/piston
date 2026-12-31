@@ -98,7 +98,7 @@ Before the reset, Piston waits up to 30 seconds for work that a request passed t
 
 ## Jobs
 
-In an application with `@pistonjs/jobs`, `pistonTest()` installs a fresh job recorder on `JOBS` for each test. Calling `later`, `laterIn` or `laterAll` records the job without running it.
+In an application with `@pistonjs/jobs`, `pistonTest()` installs a fresh job recorder on `JOBS` for each test. Calling `later`, `laterIn`, `laterAll` or `enqueueJob` (including through `FailedJob.retry()`) records the job without running it.
 
 - `assertEnqueued(JobClass)` checks that any job of that class was recorded.
 - `assertEnqueued(JobClass, args)` compares all arguments with deep strict equality.
