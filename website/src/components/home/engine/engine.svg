@@ -86,6 +86,7 @@
 </stop>
 </radialGradient>
 </defs>
+<g data-part="body" transform="translate(0 0.216)">
 <circle cx="210" cy="440" r="128" fill="#260B0D">
 </circle>
 <circle cx="210" cy="440" r="125" fill="url(#ec)">
@@ -134,14 +135,24 @@
 </path>
 <rect x="120" y="137" width="180" height="248" fill="url(#ed)">
 </rect>
-<rect data-part="chamber" x="120" y="137" width="180" height="45.32225934533005" fill="url(#eh)" opacity="1">
+<rect data-part="chamber" x="120" y="137" width="180" height="45.322" fill="url(#eh)" opacity="0.955">
 </rect>
 <path d="M70 62h280a6 6 0 0 1 6 6v72H64V68a6 6 0 0 1 6-6z" fill="url(#ec)" stroke="#260B0D" stroke-width="3">
 </path>
-<path data-part="intake-port" d="M20 84h112a48 48 0 0 1 48 48v8h-44v-6a10 10 0 0 0-10-10H20z" fill="#260B0D" stroke="#260B0D" stroke-width="3">
+<path data-part="intake-port" d="M20 84h112a48 48 0 0 1 48 48v8h-44v-6a10 10 0 0 0-10-10H20z" fill="color-mix(in srgb, #ffb877 0%, #260b0d)" stroke="#260B0D" stroke-width="3">
 </path>
-<path data-part="exhaust-port" d="M400 84H288a48 48 0 0 0-48 48v8h44v-6a10 10 0 0 1 10-10h106z" fill="#260B0D" stroke="#260B0D" stroke-width="3">
+<path data-part="exhaust-port" d="M400 84H288a48 48 0 0 0-48 48v8h44v-6a10 10 0 0 1 10-10h106z" fill="color-mix(in srgb, #ffb877 0%, #260b0d)" stroke="#260B0D" stroke-width="3">
 </path>
+<g data-part="request" transform="translate(158 144) scale(0.25)" opacity="0">
+<rect x="-55" y="-14" width="110" height="28" rx="5" fill="#FFFFFF" stroke="#260B0D" stroke-width="2">
+</rect>
+<text text-anchor="middle" dominant-baseline="central" font-family="Spline Sans Mono Variable, monospace" font-weight="600" font-size="12.5" fill="#260B0D">GET /posts/42</text>
+</g>
+<g data-part="response" transform="translate(262 144) scale(0.25)" opacity="0">
+<rect x="-55" y="-14" width="110" height="28" rx="5" fill="#FFFFFF" stroke="#260B0D" stroke-width="2">
+</rect>
+<text text-anchor="middle" dominant-baseline="central" font-family="Spline Sans Mono Variable, monospace" font-weight="600" font-size="12.5" fill="#260B0D">200 text/html</text>
+</g>
 <g data-part="intake-valve" transform="translate(0 0)">
 <rect x="154" y="18" width="8" height="124" fill="url(#es)">
 </rect>
@@ -184,13 +195,15 @@
 </path>
 <path d="M207 138h6v9h-6z" fill="#FFFFFF">
 </path>
-<g data-part="crank" transform="rotate(432 210 440)">
+<path data-part="spark" d="M210 142l6 16 17-5-10 14 15 9-18 2 1 18-11-14-11 14 1-18-18-2 15-9-10-14 17 5z" fill="#FFF6E6" opacity="0">
+</path>
+<g data-part="crank" transform="rotate(72 210 440)">
 <path d="M176 392a16 16 0 0 1 12-32h44a16 16 0 0 1 12 32l14 44a62 62 0 1 1-96 0z" fill="url(#ew)" stroke="#260B0D" stroke-width="3">
 </path>
 <circle cx="210" cy="484" r="22" fill="none" stroke="#48535A" stroke-opacity=".5" stroke-width="3">
 </circle>
 </g>
-<g data-part="rod" transform="translate(210 261.32225934533005) rotate(-19.613103315834927)">
+<g data-part="rod" transform="translate(210 261.322) rotate(-19.613)">
 <path d="M-15 0a15 15 0 0 1 30 0L20 158a22 22 0 1 1-40 0z" fill="url(#es)" stroke="#260B0D" stroke-width="3">
 </path>
 <path d="M-5 24h10l3 116H-8z" fill="#59646C" opacity=".55">
@@ -202,10 +215,10 @@
 </g>
 <circle cx="210" cy="440" r="15" fill="url(#ef)" stroke="#260B0D" stroke-width="3">
 </circle>
-<g data-part="piston" transform="translate(0 234.32225934533005)">
+<g data-part="piston" transform="translate(0 234.322)">
 <path d="M122-46a6 6 0 0 1 6-6h164a6 6 0 0 1 6 6v84a8 8 0 0 1-8 8H130a8 8 0 0 1-8-8z" fill="url(#es)" stroke="#260B0D" stroke-width="2">
 </path>
-<path data-part="crown" d="M122-46a6 6 0 0 1 6-6h164a6 6 0 0 1 6 6v16H122z" fill="url(#eh)" opacity="0.7486398685362248">
+<path data-part="crown" d="M122-46a6 6 0 0 1 6-6h164a6 6 0 0 1 6 6v16H122z" fill="url(#eh)" opacity="0.749">
 </path>
 <path d="M122-29h176v7H122zM122-13h176v7H122zM122 3h176v7H122z" fill="#260B0D">
 </path>
@@ -214,6 +227,7 @@
 <circle cx="210" cy="27" r="8" fill="url(#ew)">
 </circle>
 </g>
-<circle data-part="glow" cx="210" cy="172" r="190" fill="url(#eg)" opacity="0.6643997808937079" style="mix-blend-mode: screen; pointer-events: none;">
+<circle data-part="glow" cx="210" cy="172" r="190" fill="url(#eg)" opacity="0.664" style="mix-blend-mode: screen; pointer-events: none;">
 </circle>
+</g>
 </svg>

@@ -1,9 +1,11 @@
-<svg viewBox="0 0 660 915" aria-hidden="true"><g data-layer="3" opacity="1" transform="translate(0 0)" style="transition: opacity 0.2s;">
+<svg viewBox="0 0 660 915" aria-hidden="true"><g data-layer="3">
 <path d="M20 700.0L330 855V901L20 746.0Z" fill="#451A1D">
 </path>
 <path d="M640 700.0L330 855V901L640 746.0Z" fill="#240A0C">
 </path>
 <path d="M330 545L640 700.0L330 855L20 700.0Z" fill="#5A282C">
+</path>
+<path class="layer-edge" d="M330 855L20 700M330 855L640 700" pathLength="2" fill="none" stroke="#FF9A4D" stroke-width="6" stroke-linecap="round">
 </path>
 <path d="M52 682.0L126 719.0V737.0L52 700.0Z" fill="#66282C">
 </path>
@@ -42,21 +44,25 @@
 <text transform="matrix(.894 .447 -.894 .447 330 784.0)" text-anchor="middle" dominant-baseline="central" font-family="Archivo Variable, sans-serif" font-weight="750" font-size="23" letter-spacing="-0.5" fill="#FFFFFF">D1</text>
 <text transform="matrix(.894 .447 0 1 42 734.0)" dominant-baseline="central" font-family="Archivo Variable, sans-serif" font-weight="750" font-size="25" letter-spacing="-0.4" fill="#FFFFFF">Cloudflare Workers</text>
 </g>
-<g data-layer="2" opacity="1" transform="translate(0 0)" style="transition: opacity 0.2s;">
+<g data-layer="2">
 <path d="M60 520.0L330 655V701L60 566.0Z" fill="#C3CDD3">
 </path>
 <path d="M600 520.0L330 655V701L600 566.0Z" fill="#7B8890">
 </path>
 <path d="M330 385L600 520.0L330 655L60 520.0Z" fill="#F4F8FA">
 </path>
+<path class="layer-edge" d="M330 655L60 520M330 655L600 520" pathLength="2" fill="none" stroke="#FF7A1A" stroke-width="6" stroke-linecap="round">
+</path>
 <text transform="matrix(.894 .447 0 1 82 554.0)" dominant-baseline="central" font-family="Archivo Variable, sans-serif" font-weight="750" font-size="25" letter-spacing="-0.4" fill="#260B0D">Hono</text>
 </g>
-<g data-layer="1" opacity="1" transform="translate(0 0)" style="transition: opacity 0.2s;">
+<g data-layer="1">
 <path d="M60 360.0L330 495V541L60 406.0Z" fill="#B51118">
 </path>
 <path d="M600 360.0L330 495V541L600 406.0Z" fill="#700A0F">
 </path>
 <path d="M330 225L600 360.0L330 495L60 360.0Z" fill="#E3262B">
+</path>
+<path class="layer-edge" d="M330 495L60 360M330 495L600 360" pathLength="2" fill="none" stroke="#FFB877" stroke-width="6" stroke-linecap="round">
 </path>
 <text transform="matrix(.894 .447 0 1 82 394.0)" dominant-baseline="central" font-family="Archivo Variable, sans-serif" font-weight="750" font-size="25" letter-spacing="-0.4" fill="#FFFFFF">PistonJS</text>
 <g transform="matrix(.894 .447 -.894 .447 330 360) translate(40 22) scale(.42)">
@@ -68,12 +74,14 @@
 </path>
 </g>
 </g>
-<g data-layer="0" opacity="1" transform="translate(0 0)" style="transition: opacity 0.2s;">
+<g data-layer="0">
 <path d="M60 195.0L330 330V370L60 235.0Z" fill="#F07A26">
 </path>
 <path d="M600 195.0L330 330V370L600 235.0Z" fill="#A8440F">
 </path>
 <path d="M330 60L600 195.0L330 330L60 195.0Z" fill="#FFB877">
+</path>
+<path class="layer-edge" d="M330 330L60 195M330 330L600 195" pathLength="2" fill="none" stroke="#FFF1DC" stroke-width="6" stroke-linecap="round">
 </path>
 <text transform="matrix(.894 .447 0 1 82 226.0)" dominant-baseline="central" font-family="Archivo Variable, sans-serif" font-weight="750" font-size="25" letter-spacing="-0.4" fill="#260B0D">Your app</text>
 <path d="M224 102.0L330 155.0V189.0L224 136.0Z" fill="#D9571A">
@@ -104,5 +112,19 @@
 <path d="M330 167.0L436 220.0L330 273.0L224 220.0Z" fill="#FF8A2E">
 </path>
 <text transform="matrix(.894 .447 -.894 .447 330 220.0)" text-anchor="middle" dominant-baseline="central" font-family="Archivo Variable, sans-serif" font-weight="750" font-size="30" letter-spacing="-0.5" fill="#260B0D">Jobs</text>
+</g>
+<g transform="translate(330 878)">
+<g class="layer-messages">
+<g>
+<rect x="-98" y="-24" width="196" height="48" rx="8" fill="#FFFFFF" stroke="#260B0D" stroke-width="3">
+</rect>
+<text text-anchor="middle" dominant-baseline="central" font-family="Spline Sans Mono Variable, monospace" font-weight="600" font-size="22" fill="#260B0D">GET /posts/42</text>
+</g>
+<g class="layer-ok">
+<rect x="-98" y="-24" width="196" height="48" rx="8" fill="#FFFFFF" stroke="#260B0D" stroke-width="3">
+</rect>
+<text text-anchor="middle" dominant-baseline="central" font-family="Spline Sans Mono Variable, monospace" font-weight="600" font-size="22" fill="#260B0D">200 text/html</text>
+</g>
+</g>
 </g>
 </svg>
