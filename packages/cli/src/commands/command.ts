@@ -10,7 +10,8 @@ export interface Command {
   readonly name: string
   /** Lines of the help text: how to write the command and what it does. */
   readonly usage: readonly (readonly [string, string])[]
-  readonly needsDatabase?: boolean
+  /** The package that the application must depend on besides core. */
+  readonly requires?: string
   /** Answers `--help` itself. */
   readonly ownHelp?: boolean
   /** Reads what follows the name. Undefined answers with the help text. */

@@ -1,8 +1,4 @@
-import {
-  corePackage,
-  databasePackage,
-  requireApplication,
-} from '../application-packages.js'
+import { corePackage, requireApplication } from '../application-packages.js'
 import { type Command } from './command.js'
 import { dbMigrate } from './db-migrate.js'
 import { dbReset } from './db-reset.js'
@@ -11,6 +7,7 @@ import { dev } from './dev.js'
 import { generateController } from './generate-controller.js'
 import { generateError } from './generate-error.js'
 import { generateForm } from './generate-form.js'
+import { generateJob } from './generate-job.js'
 import { generateMigration } from './generate-migration.js'
 import { generateModel } from './generate-model.js'
 import { generateResource } from './generate-resource.js'
@@ -30,6 +27,7 @@ const commands: readonly Command[] = [
   generateScaffold,
   generateForm,
   generateError,
+  generateJob,
   generateMigration,
   dbMigrate,
   dbSeed,
@@ -60,10 +58,7 @@ export async function run(args: readonly string[]): Promise<number> {
   try {
     const root = process.cwd()
 
-    requireApplication(
-      root,
-      command.needsDatabase ? databasePackage : corePackage,
-    )
+    requireApplication(root, command.requires ?? corePackage)
 
     return (await runCommand(root)) ?? 0
   } catch (error) {

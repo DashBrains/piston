@@ -299,3 +299,115 @@ test('the form and error generators work in an application without a database', 
     'test/errors/plan_limit_reached_test.ts',
   )
 })
+
+test('the job generator requires @pistonjs/jobs and writes jobs with ApplicationJob when missing', async () => {
+  const missingPackage = await run('g', 'job', 'FetchFeed', 'feedId:integer')
+  expect(missingPackage).toMatchObject({ status: 1, stdout: '' })
+  expect(missingPackage.stderr).toContain('@pistonjs/jobs')
+  expect(has('app/jobs')).toBe(false)
+
+  expect((await run('--help')).stdout).toContain('piston generate job')
+
+  write(
+    'package.json',
+    '{ "type": "module", "dependencies": { "@pistonjs/core": "workspace:*", "@pistonjs/jobs": "workspace:*" } }',
+  )
+
+  const preview = await run(
+    'g',
+    'job',
+    'FetchFeed',
+    'feedId:integer',
+    'url:string:max=500',
+    'runAt:datetime:default=2026-01-01T12:30:00Z',
+    '--dry-run',
+  )
+
+  expect(preview).toMatchObject({ status: 0, stderr: '' })
+  expect(preview.stdout).toContain('create  app/jobs/application_job.ts')
+  expect(preview.stdout).toContain('create  app/jobs/fetch_feed_job.ts')
+  expect(preview.stdout).toContain('create  test/jobs/fetch_feed_job_test.ts')
+  expect(has('app/jobs')).toBe(false)
+
+  const created = await run(
+    'g',
+    'job',
+    'FetchFeed',
+    'feedId:integer',
+    'url:string:max=500',
+    'runAt:datetime:default=2026-01-01T12:30:00Z',
+  )
+
+  expect(created).toMatchObject({ status: 0, stderr: '' })
+
+  expect(read('app/jobs/application_job.ts')).toBe(
+    'export class ApplicationJob extends Job {}\n',
+  )
+
+  expect(read('app/jobs/fetch_feed_job.ts')).toBe(
+    [
+      "import * as z from 'zod'",
+      '',
+      'export class FetchFeedJob extends ApplicationJob.args({',
+      '  feedId: z.int().optional(),',
+      '  url: z.string().max(500).optional(),',
+      "  runAt: z.iso.datetime().default('2026-01-01T12:30:00.000Z'),",
+      '}) {',
+      '  perform() {}',
+      '}',
+      '',
+    ].join('\n'),
+  )
+
+  expect(read('test/jobs/fetch_feed_job_test.ts')).toContain(
+    "runAt: '2026-01-01T12:30:00.000Z',",
+  )
+
+  expect(read('test/jobs/fetch_feed_job_test.ts')).toContain(
+    'await FetchFeedJob.later(args)',
+  )
+
+  expect(read('test/jobs/fetch_feed_job_test.ts')).toContain(
+    'assertEnqueued(FetchFeedJob, args)',
+  )
+
+  expect(read('test/jobs/fetch_feed_job_test.ts')).toContain('await runJobs()')
+
+  // Customizing ApplicationJob stays untouched when generating another job.
+  write(
+    'app/jobs/application_job.ts',
+    'export class ApplicationJob extends Job {\n  static override retries = 8\n}\n',
+  )
+
+  const cleanup = await run('g', 'job', 'CleanupJob', '--force')
+  expect(cleanup).toMatchObject({ status: 0, stderr: '' })
+  expect(cleanup.stdout).not.toContain('application_job.ts')
+
+  expect(read('app/jobs/application_job.ts')).toContain('retries = 8')
+
+  expect(read('app/jobs/cleanup_job.ts')).toBe(
+    'export class CleanupJob extends ApplicationJob {\n  perform() {}\n}\n',
+  )
+
+  expect(read('test/jobs/cleanup_job_test.ts')).toContain(
+    'await CleanupJob.later()',
+  )
+
+  expect(await run('g', 'job', 'Application')).toMatchObject({
+    status: 1,
+    stderr: expect.stringContaining('ApplicationJob'),
+  })
+
+  expect(await run('g', 'job', 'SyncFeed', 'feed:references')).toMatchObject({
+    status: 1,
+    stderr: expect.stringContaining('feedId:integer'),
+  })
+
+  await expectFormat(
+    'app/jobs/application_job.ts',
+    'app/jobs/fetch_feed_job.ts',
+    'test/jobs/fetch_feed_job_test.ts',
+    'app/jobs/cleanup_job.ts',
+    'test/jobs/cleanup_job_test.ts',
+  )
+})

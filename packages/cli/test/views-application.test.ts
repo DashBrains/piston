@@ -1,5 +1,6 @@
 import {
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -136,4 +137,33 @@ test('the build rejects two view files with the same autoload name', async () =>
   await expect(build()).rejects.toThrow(
     'app/views/posts/form.tsx and app/views/posts_form.tsx would both hold a view named PostsForm',
   )
+})
+
+test('public stylesheets keep quoted selectors in dev and in a production build', async () => {
+  const css = '[aria-invalid="true"] { outline: 2px solid #b00020; }\n'
+  mkdirSync(path.join(root, 'public'), { recursive: true })
+  writeFileSync(path.join(root, 'public/styles.css'), css)
+
+  const checkStylesheet = async (): Promise<void> => {
+    const url = server?.resolvedUrls?.local[0]
+
+    if (url === undefined) throw new Error('The server is not listening.')
+
+    const response = await fetch(new URL('/styles.css', url))
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('text/css')
+    expect(await response.text()).toBe(css)
+  }
+
+  const dev = await createServer({ ...settings(), server: { port: 0 } })
+  server = dev
+  await dev.listen()
+  await checkStylesheet()
+  await dev.close()
+  server = undefined
+
+  await build()
+  server = await preview({ ...settings(), preview: { port: 0 } })
+  await checkStylesheet()
 })

@@ -1,3 +1,4 @@
+import { databasePackage } from '../application-packages.js'
 import { type Command } from './command.js'
 import { generatorArgs } from './generator-options.js'
 
@@ -9,7 +10,7 @@ export const generateScaffold: Command = {
       'Write a model, controller and HTML views',
     ],
   ],
-  needsDatabase: true,
+  requires: databasePackage,
   read(args) {
     const options = generatorArgs(args, 'model')
 

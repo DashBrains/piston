@@ -1,3 +1,4 @@
+import { databasePackage } from '../application-packages.js'
 import { type Command } from './command.js'
 import { generatorArgs } from './generator-options.js'
 
@@ -13,7 +14,7 @@ export const generateModel: Command = {
       'Choose how to handle existing files',
     ],
   ],
-  needsDatabase: true,
+  requires: databasePackage,
   read(args) {
     const options = generatorArgs(args, 'model')
 
