@@ -5,6 +5,10 @@ packages:
 
 saveExact: true
 minimumReleaseAge: 10080
+# Miniflare pins a ws version with known denial-of-service bugs. Remove this
+# once Miniflare uses 8.23.4 or later.
+overrides:
+  'ws@<8.23.4': 8.23.4
 allowBuilds:
   '@parcel/watcher': false
   esbuild: true
