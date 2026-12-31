@@ -12,9 +12,15 @@ interface FactoryContext<F> {
   readonly values: Readonly<Overrides<F>>
 }
 
-interface Factory<F, Model> {
-  create<V extends Overrides<F>>(values?: KnownFields<V, F>): Promise<Model>
-  createMany(count: number): Promise<Model[]>
+/**
+ * The factory of a model. Two factories that create each other need it on one
+ * of them, as in `PostFactory: Factory<typeof Post>`.
+ */
+export interface Factory<M extends Constructor> {
+  create<V extends Overrides<Fields<M>>>(
+    values?: KnownFields<V, Fields<M>>,
+  ): Promise<InstanceType<M>>
+  createMany(count: number): Promise<InstanceType<M>[]>
 }
 
 /** Creates records with a model's own validations and a fresh index per factory. */
@@ -27,7 +33,7 @@ export function factory<M extends Constructor, Defaults extends Fields<M>>(
   ) =>
     | KnownFields<Defaults, Fields<M>>
     | Promise<KnownFields<Defaults, Fields<M>>>,
-): Factory<Fields<M>, InstanceType<M>> {
+): Factory<M> {
   let index = 0
 
   async function create(

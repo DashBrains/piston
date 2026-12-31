@@ -21,12 +21,27 @@ export function runTests(
     stdio: 'inherit',
   })
 
-  return new Promise((resolve, reject) => {
+  const interrupt = () => {
+    // Ctrl-C in a terminal reaches Vitest too, and a second one would force it.
+    if (!process.stdin.isTTY) child.kill('SIGINT')
+  }
+
+  const terminate = () => {
+    child.kill('SIGTERM')
+  }
+
+  process.on('SIGINT', interrupt)
+  process.on('SIGTERM', terminate)
+
+  return new Promise<number>((resolve, reject) => {
     child.once('error', reject)
 
     child.once('exit', (code, signal) => {
       resolve(code ?? (signal === null ? 1 : 128 + constants.signals[signal]))
     })
+  }).finally(() => {
+    process.off('SIGINT', interrupt)
+    process.off('SIGTERM', terminate)
   })
 }
 

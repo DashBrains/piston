@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { once, EventEmitter } from 'node:events'
 import {
   cpSync,
@@ -12,7 +13,7 @@ import { createBuilder } from 'vite'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createVitest } from 'vitest/node'
 import { piston } from '../src/vite/index.js'
-import { fixtures, runPiston } from './support/models-fixture.js'
+import { bin, fixtures, runPiston } from './support/models-fixture.js'
 
 let root = ''
 
@@ -54,6 +55,35 @@ test('piston forwards Vitest file and name filters, help and failures', async ()
     ),
   })
 })
+
+test.each(['SIGINT', 'SIGTERM'] as const)(
+  'piston test passes %s on and leaves no process behind',
+  async (signal) => {
+    const command = spawn(process.execPath, [bin, 'test', '--watch'], {
+      cwd: root,
+      env: { ...process.env, CI: '' },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+
+    let output = ''
+
+    await new Promise<void>((resolve) => {
+      command.stdout.on('data', (chunk) => {
+        output += String(chunk)
+
+        if (output.includes('Waiting for file changes')) resolve()
+      })
+    })
+
+    command.kill(signal)
+
+    // Vitest shares the output, so it closes only after Vitest is gone too.
+    const [status, endedBy] = await once(command, 'close')
+
+    expect(status).toBeGreaterThan(0)
+    expect(endedBy).toBeNull()
+  },
+)
 
 test('piston tells an application without Vitest what to install', async () => {
   const application = mkdtempSync(
