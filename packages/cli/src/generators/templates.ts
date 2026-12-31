@@ -12,14 +12,25 @@ const zod = {
 
 type Method = readonly [name: string, argument?: string]
 
-function fieldDefinition(field: ParsedField, kind: 'model' | 'form'): string {
+function fieldDefinition(
+  field: ParsedField,
+  kind: 'model' | 'form',
+  indent: string,
+): string {
   const methods: Method[] = []
 
   if (kind === 'model' && field.required) methods.push(['required'])
   if (field.unique) methods.push(['unique'])
 
   if (field.type !== 'references') {
-    if (field.min !== undefined) methods.push(['min', String(field.min)])
+    const requiredText =
+      kind === 'form' &&
+      field.required &&
+      (field.type === 'string' || field.type === 'text')
+
+    const min = requiredText ? Math.max(field.min ?? 1, 1) : field.min
+
+    if (min !== undefined) methods.push(['min', String(min)])
     if (field.max !== undefined) methods.push(['max', String(field.max)])
 
     if (field.defaultValue !== undefined) {
@@ -37,7 +48,8 @@ function fieldDefinition(field: ParsedField, kind: 'model' | 'form'): string {
     }
   }
 
-  const prefix = `  ${field.name}: `
+  const prefix = `${indent}${field.name}: `
+  const continuation = `${indent}  `
 
   const base: Method =
     field.type === 'references'
@@ -56,7 +68,7 @@ function fieldDefinition(field: ParsedField, kind: 'model' | 'form'): string {
   if (kind === 'form') {
     const [method, ...rest] = [base, ...methods]
 
-    return renderChain(`${prefix}z`, [method, ...rest], '    ')
+    return renderChain(`${prefix}z`, [method, ...rest], continuation)
   }
 
   if (
@@ -66,23 +78,18 @@ function fieldDefinition(field: ParsedField, kind: 'model' | 'form'): string {
   ) {
     const [method, argument] = methods[0]
 
-    return `${prefix}${base[0]}().${method}(\n    ${argument},\n  ),`
+    return `${prefix}${base[0]}().${method}(\n${continuation}${argument},\n${indent}),`
   }
-
-  const first = renderCall(prefix + base[0], base[1], '  ')
 
   const [only] = methods
 
   if (methods.length === 1 && only !== undefined && only[1] === undefined) {
-    const wrapped =
-      base[1] === undefined
-        ? first
-        : `${prefix}${base[0]}(\n    ${base[1]},\n  )`
-
-    return `${wrapped}.${only[0]}(),`
+    return renderCall(prefix + base[0], base[1], indent, `.${only[0]}(),`)
   }
 
-  return renderChain(first, methods, '    ')
+  const first = renderCall(prefix + base[0], base[1], indent)
+
+  return renderChain(first, methods, continuation)
 }
 
 function renderChain(
@@ -101,12 +108,13 @@ function renderCall(
   prefix: string,
   argument: string | undefined,
   indent: string,
+  suffix = '',
 ): string {
-  const inline = `${prefix}(${argument ?? ''})`
+  const inline = `${prefix}(${argument ?? ''})${suffix}`
 
   if (argument === undefined || inline.length < 80) return inline
 
-  return `${prefix}(\n${indent}  ${argument},\n${indent})`
+  return `${prefix}(\n${indent}  ${argument},\n${indent})${suffix}`
 }
 
 export function fieldClass(
@@ -115,11 +123,20 @@ export function fieldClass(
   fields: readonly ParsedField[],
 ): string {
   const base = kind === 'model' ? 'ApplicationModel' : 'ApplicationForm'
-  const properties = fields.map((field) => fieldDefinition(field, kind))
   const start = `export class ${name} extends ${base}.fields(`
+  const multiline = `${start}{`.length > 80
 
-  if (properties.length > 0)
+  const properties = fields.map((field) =>
+    fieldDefinition(field, kind, multiline ? '    ' : '  '),
+  )
+
+  if (properties.length > 0) {
+    if (multiline)
+      return `${start}\n  {\n${properties.join('\n')}\n  },\n) {}\n`
+
     return `${start}{\n${properties.join('\n')}\n}) {}\n`
+  }
+
   if (`${start}{}) {}`.length > 80) return `${start}\n  {},\n) {}\n`
 
   return `${start}{}) {}\n`

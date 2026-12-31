@@ -7,10 +7,13 @@ import { dbMigrate } from './db-migrate.js'
 import { dbReset } from './db-reset.js'
 import { dbSeed } from './db-seed.js'
 import { dev } from './dev.js'
+import { generateController } from './generate-controller.js'
 import { generateError } from './generate-error.js'
 import { generateForm } from './generate-form.js'
 import { generateMigration } from './generate-migration.js'
 import { generateModel } from './generate-model.js'
+import { generateResource } from './generate-resource.js'
+import { generateScaffold } from './generate-scaffold.js'
 import { routes } from './routes.js'
 import { test } from './test.js'
 import { types } from './types.js'
@@ -21,6 +24,9 @@ const commands: readonly Command[] = [
   routes,
   types,
   generateModel,
+  generateController,
+  generateResource,
+  generateScaffold,
   generateForm,
   generateError,
   generateMigration,

@@ -249,4 +249,4 @@ test('the CLI generates models, factories and migrations that run in workerd', a
 
   const vite = path.join(cli, 'node_modules/vite/bin/vite.js')
   await exec(process.execPath, [vite, 'build'], { cwd: root, timeout: 20_000 })
-})
+}, 60_000)

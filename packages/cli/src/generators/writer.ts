@@ -1,14 +1,6 @@
-import {
-  lstat,
-  mkdir,
-  open,
-  readFile,
-  realpath,
-  writeFile,
-} from 'node:fs/promises'
-import path from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { styleText } from 'node:util'
+import { readTarget, requireUnchanged, writeFiles } from '../file-writes.js'
 import { askConflict } from './conflict-prompt.js'
 
 export interface GeneratedFile {
@@ -138,98 +130,41 @@ export class FilePlan {
 
   async write(): Promise<void> {
     for (const { file, current } of this.#entries) {
-      if ((await readTarget(this.root, file.path)) !== current) {
-        throw new Error(
-          `${file.path} changed during generation. Run the command again.`,
-        )
-      }
+      await requireUnchanged(this.root, file.path, current)
     }
 
-    for (const entry of this.#entries) {
-      const { file, verb, current } = entry
-
-      if (!this.options['dry-run'] && verb !== 'identical' && verb !== 'skip') {
-        const target = path.join(this.root, file.path)
-        await mkdir(path.dirname(target), { recursive: true })
-
-        if (current === undefined) {
-          await writeFile(target, file.content, { flag: 'wx' })
-        } else {
-          const handle = await open(target, 'r+')
-
-          try {
-            await handle.writeFile(file.content)
-            await handle.truncate(Buffer.byteLength(file.content))
-          } finally {
-            await handle.close()
-          }
-        }
-      }
-
-      print(entry)
+    if (!this.options['dry-run']) {
+      await writeFiles(
+        this.root,
+        this.#entries.flatMap(({ file, verb, current }) =>
+          verb === 'identical' || verb === 'skip'
+            ? []
+            : [{ path: file.path, content: file.content, previous: current }],
+        ),
+      )
     }
+
+    for (const entry of this.#entries) print(entry)
   }
 
   #decide(entry: Pending): Decision {
     const { file, current } = entry
 
-    if (current === file.content) return { ...entry, verb: 'identical' }
-    if (file.edit !== undefined && current === file.edit.previous)
-      return {
-        ...entry,
-        verb: current === undefined ? 'create' : file.edit.verb,
-      }
-    if (file.edit !== undefined)
+    if (file.edit !== undefined && current !== file.edit.previous) {
       throw new Error(
         `${file.path} changed during generation. Run the command again.`,
       )
+    }
+
+    if (current === file.content) return { ...entry, verb: 'identical' }
     if (current === undefined) return { ...entry, verb: 'create' }
+    if (file.edit !== undefined) return { ...entry, verb: file.edit.verb }
     if (this.options.force || this.#overwriteAll)
       return { ...entry, verb: 'overwrite' }
     if (this.options.skip) return { ...entry, verb: 'skip' }
 
     return { ...entry, verb: 'conflict' }
   }
-}
-
-async function readTarget(
-  root: string,
-  file: string,
-): Promise<string | undefined> {
-  const parts = file.split('/')
-
-  if (
-    parts.some(
-      (part) =>
-        part === '' || part === '.' || part === '..' || part.includes('\\'),
-    ) ||
-    path.isAbsolute(file)
-  ) {
-    throw new Error(`${file}: Choose a path inside the application.`)
-  }
-
-  let target = await realpath(root)
-
-  for (const [index, part] of parts.entries()) {
-    target = path.join(target, part)
-
-    try {
-      const info = await lstat(target)
-
-      if (info.isSymbolicLink())
-        throw new Error(`${file}: Piston cannot write through a symbolic link.`)
-
-      if (index === parts.length - 1 && !info.isFile()) {
-        throw new Error(`${file}: Piston can only replace a regular file.`)
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-
-      throw error
-    }
-  }
-
-  return readFile(target, 'utf8')
 }
 
 function print({ file, verb }: Decision): void {

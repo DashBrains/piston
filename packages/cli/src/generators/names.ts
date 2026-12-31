@@ -1,5 +1,10 @@
 import { singularName, snakeCase } from '@pistonjs/core/names'
-import { appNameOf, ownerOf, type AppClasses } from '../autoload/app-classes.js'
+import {
+  appNameOf,
+  isFactoryFile,
+  ownerOf,
+  type AppClasses,
+} from '../autoload/app-classes.js'
 
 export interface GeneratorName {
   readonly className: string
@@ -7,7 +12,7 @@ export interface GeneratorName {
   readonly path: string
 }
 
-type Kind = 'model' | 'form' | 'error'
+type Kind = 'model' | 'form' | 'error' | 'controller'
 
 export function generatorName(input: string, kind: Kind): GeneratorName {
   if (!/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/i.test(input)) {
@@ -17,21 +22,21 @@ export function generatorName(input: string, kind: Kind): GeneratorName {
   }
 
   const normalized = snakeCase(input)
-  const base = kind === 'form' ? normalized.replace(/_form$/, '') : normalized
-  const stem = singularName(base)
-  const file = kind === 'form' ? `${stem}_form` : stem
+
+  const stem = {
+    model: () => singularName(normalized),
+    form: () => normalized.replace(/_forms?$/, ''),
+    controller: () => normalized.replace(/_controller$/, ''),
+    error: () => normalized,
+  }[kind]()
+
+  const file =
+    kind === 'form' || kind === 'controller' ? `${stem}_${kind}` : stem
+
   const path = `app/${kind}s/${file}.ts`
   const className = appNameOf(path)
 
-  const owner =
-    ownerOf(input) ??
-    ownerOf(appNameOf(`app/${normalized}.ts`)) ??
-    ownerOf(className) ??
-    (['ApplicationError', 'ApplicationForm', 'RouteNotFound', 'Form'].includes(
-      className,
-    )
-      ? 'Piston'
-      : undefined)
+  const owner = ownerOf(className)
 
   if (owner !== undefined) {
     throw new Error(
@@ -39,7 +44,10 @@ export function generatorName(input: string, kind: Kind): GeneratorName {
     )
   }
 
-  if (className === 'ApplicationModel') {
+  if (
+    className === 'ApplicationModel' ||
+    className === 'ApplicationController'
+  ) {
     throw new Error(`${input}: Piston uses ${className} as a base class.`)
   }
 
@@ -47,14 +55,30 @@ export function generatorName(input: string, kind: Kind): GeneratorName {
 }
 
 export function requireAvailable(
-  name: GeneratorName,
+  name: Pick<GeneratorName, 'className' | 'path'>,
   classes: AppClasses,
 ): void {
-  const existing = classes.get(name.className)
+  const existing = classes.get(name.className) ?? ownerOf(name.className)
 
   if (existing !== undefined && existing !== name.path) {
     throw new Error(
       `${existing} already defines ${name.className}. Choose another name.`,
     )
+  }
+}
+
+export function requireGeneratedNames(
+  paths: readonly string[],
+  classes: AppClasses,
+): void {
+  const names = new Map(classes)
+
+  for (const path of paths) {
+    if (!path.startsWith('app/') && !isFactoryFile(path)) continue
+
+    const className = appNameOf(path)
+
+    requireAvailable({ className, path }, names)
+    names.set(className, path)
   }
 }

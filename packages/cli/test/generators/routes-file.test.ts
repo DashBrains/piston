@@ -22,7 +22,11 @@ test('leaves an equivalent registration with options untouched', () => {
     "export default routes((r) => r.resources(PostsController, { only: ['index'] }))\n"
 
   expect(addRoute(source, addition)).toEqual({
-    file: { path: 'config/routes.ts', content: source },
+    file: {
+      path: 'config/routes.ts',
+      content: source,
+      edit: { verb: 'route', previous: source },
+    },
   })
 })
 
@@ -46,6 +50,7 @@ test.each([
   'export default routes(draw)',
   'export default makeRoutes((r) => r.root(HomeController))',
   'export default routes((r) => {',
+  'export default routes(function (this: RouteBuilder, r) {})',
 ])('prints the manual registration for %s', (source) => {
   expect(addRoute(source, addition)).toEqual({
     warning: 'Add r.resources(PostsController) to config/routes.ts.',
@@ -71,6 +76,38 @@ test('finds a matching call in the draw function body', () => {
     'export default routes((r) => {\n  if (enabled) r.resources(PostsController)\n})\n'
 
   expect(addRoute(source, addition)).toEqual({
-    file: { path: 'config/routes.ts', content: source },
+    file: {
+      path: 'config/routes.ts',
+      content: source,
+      edit: { verb: 'route', previous: source },
+    },
   })
+})
+
+test('ignores comments, strings and a nested callback with its own router', () => {
+  const statements = `  // r.resources(PostsController)
+  r.get('/health', (c) => c.text('r.resources(PostsController)'))
+  r.resources(AccountsController, (r) => {
+    r.resources(PostsController)
+  })`
+
+  const source = `export default routes((r) => {\n${statements}\n})\n`
+
+  expect(addRoute(source, addition).file?.content).toBe(
+    `export default routes((r) => {\n${statements}\n  r.resources(PostsController)\n})\n`,
+  )
+})
+
+test('expands an already formatted multiline concise arrow', () => {
+  const expression = `  r.get(
+    '/with-a-long-path/with-a-longer-path',
+    BillingAccountingStatusController,
+    'monthlyAccountReport',
+  )`
+
+  const source = `export default routes((r) =>\n${expression},\n)\n`
+
+  expect(addRoute(source, addition).file?.content).toBe(
+    `export default routes((r) => {\n${expression}\n  r.resources(PostsController)\n})\n`,
+  )
 })

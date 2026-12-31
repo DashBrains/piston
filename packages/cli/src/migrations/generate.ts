@@ -1,6 +1,7 @@
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { type StagedClass } from '../autoload/index.js'
+import { type FileWrite, readTarget, writeFiles } from '../file-writes.js'
 import { migrationsDirectory } from './directory.js'
 
 interface Options {
@@ -9,12 +10,8 @@ interface Options {
 }
 
 interface MigrationPlan {
-  readonly migration: { readonly path: string; readonly content: string }
-  readonly schema: {
-    readonly path: string
-    readonly content: string
-    readonly previous: string | undefined
-  }
+  readonly migration: FileWrite
+  readonly schema: FileWrite
   readonly deleted: readonly string[]
 }
 
@@ -30,7 +27,9 @@ export async function writeChanges(
       throw new Error('db/migrate: Give the empty migration a name.')
     }
 
-    await writeMigration(root, await migrationFile(root, name, ''))
+    const file = await migrationFile(root, name, '')
+    await writeFiles(root, [file])
+    process.stdout.write(`Wrote ${file.path}\n`)
 
     return
   }
@@ -43,8 +42,8 @@ export async function writeChanges(
     return
   }
 
-  await writeMigration(root, plan.migration)
-  await writeFile(path.join(root, plan.schema.path), plan.schema.content)
+  await writeFiles(root, [plan.migration, plan.schema])
+  process.stdout.write(`Wrote ${plan.migration.path}\n`)
 
   for (const part of plan.deleted) {
     process.stdout.write(`It deletes the ${part} with its data.\n`)
@@ -60,7 +59,7 @@ export async function planMigration(
   const { schemaChanges } = await import('./schema.js')
   const { schemaFile } = await import('./snapshot.js')
   const { askRename } = await import('./ask-rename.js')
-  const previous = await readIfPresent(path.join(root, schemaFile))
+  const previous = await readTarget(root, schemaFile)
 
   const changes = await schemaChanges(
     root,
@@ -108,25 +107,10 @@ async function migrationFile(
   const directory = path.join(root, migrationsDirectory)
   const file = `${await nextVersion(directory)}_${name}.sql`
 
-  return { path: `${migrationsDirectory}/${file}`, content }
-}
-
-async function writeMigration(
-  root: string,
-  file: MigrationPlan['migration'],
-): Promise<void> {
-  await mkdir(path.join(root, migrationsDirectory), { recursive: true })
-  await writeFile(path.join(root, file.path), file.content, { flag: 'wx' })
-  process.stdout.write(`Wrote ${file.path}\n`)
-}
-
-async function readIfPresent(file: string): Promise<string | undefined> {
-  try {
-    return await readFile(file, 'utf8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-
-    throw error
+  return {
+    path: `${migrationsDirectory}/${file}`,
+    content,
+    previous: undefined,
   }
 }
 

@@ -1,0 +1,29 @@
+import { type Command } from './command.js'
+import { generatorArgs } from './generator-options.js'
+
+export const generateScaffold: Command = {
+  name: 'generate scaffold',
+  usage: [
+    [
+      '<name> [field ...] [--no-migration]',
+      'Write a model, controller and HTML views',
+    ],
+  ],
+  needsDatabase: true,
+  read(args) {
+    const options = generatorArgs(args, 'model')
+
+    if (options === undefined) return undefined
+
+    return async (root) => {
+      const { generateScaffoldFiles } = await import('../generators/index.js')
+
+      await generateScaffoldFiles(
+        root,
+        options.name,
+        options.rest,
+        options.values,
+      )
+    }
+  },
+}

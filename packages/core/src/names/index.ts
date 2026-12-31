@@ -1,5 +1,6 @@
 export {
   parentId,
+  pluralName,
   resourceName,
   singularName,
   snakeCase,

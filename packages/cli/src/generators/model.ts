@@ -1,18 +1,23 @@
 import { snakeCase } from '@pistonjs/core/names'
 import {
+  type AppClasses,
   factoriesDirectory,
   findAppClasses,
   findFactories,
 } from '../autoload/app-classes.js'
 import { planMigration } from '../migrations/generate.js'
 import { modelFactory } from './factory.js'
-import { parseFields, type ReferenceField } from './fields.js'
+import { parseFields, type ParsedField } from './fields.js'
 import { modelTest } from './model-test.js'
-import { generatorName, requireAvailable } from './names.js'
+import {
+  generatorName,
+  type GeneratorName,
+  requireGeneratedNames,
+} from './names.js'
 import { fieldClass } from './templates.js'
-import { FilePlan, type WriteOptions } from './writer.js'
+import { FilePlan, type GeneratedFile, type WriteOptions } from './writer.js'
 
-interface ModelOptions extends WriteOptions {
+export interface ModelOptions extends WriteOptions {
   readonly 'no-migration'?: boolean | undefined
 }
 
@@ -25,42 +30,46 @@ export async function generateModelFiles(
   const name = generatorName(input, 'model')
   const fields = parseFields(arguments_, 'model')
   const classes = findAppClasses(root)
-  requireAvailable(name, classes)
+  const factories = findFactories(root, classes)
+  const files = modelFiles(name, fields, classes, factories)
 
+  requireGeneratedNames(
+    files.map(({ path }) => path),
+    new Map([...classes, ...factories]),
+  )
+
+  const plan = new FilePlan(root, options)
+  await plan.collect(files)
+  await writeModelPlan(plan, files[0], options)
+}
+
+export function modelFiles(
+  name: GeneratorName,
+  fields: readonly ParsedField[],
+  classes: AppClasses,
+  factories: AppClasses,
+): readonly [GeneratedFile, GeneratedFile, GeneratedFile] {
   for (const field of fields) {
     if (field.type !== 'references') continue
 
     const parent = classes.get(field.parent)
+    const argument = JSON.stringify(field.argument)
 
     if (
-      parent?.startsWith('app/models/') &&
-      field.parent !== 'ApplicationModel' &&
-      field.parent !== name.className
-    )
-      continue
-
-    throw new Error(
-      `${JSON.stringify(field.argument)}: Define the parent model ${field.parent} in app/models first.`,
-    )
-  }
-
-  const requiredReferences = fields.filter(
-    (field): field is ReferenceField =>
-      field.type === 'references' && field.required,
-  )
-
-  if (requiredReferences.length > 0) {
-    const factories = findFactories(root, classes)
-
-    for (const field of requiredReferences) {
-      const factoryName = `${field.parent}Factory`
-
-      if (factories.has(factoryName)) continue
-
-      const file = `${factoriesDirectory}/${snakeCase(field.parent)}_factory.ts`
-
+      !parent?.startsWith('app/models/') ||
+      field.parent === 'ApplicationModel' ||
+      field.parent === name.className
+    ) {
       throw new Error(
-        `${JSON.stringify(field.argument)}: Define ${factoryName} in ${file} first.`,
+        `${argument}: Define the parent model ${field.parent} in app/models first.`,
+      )
+    }
+
+    const factory = `${field.parent}Factory`
+
+    if (field.required && !factories.has(factory)) {
+      throw new Error(
+        `${argument}: Define ${factory} in ${factoriesDirectory}/${snakeCase(field.parent)}_factory.ts first.`,
       )
     }
   }
@@ -70,27 +79,36 @@ export async function generateModelFiles(
     content: fieldClass(name.className, 'model', fields),
   }
 
-  const plan = new FilePlan(root, options)
-
-  await plan.collect([
+  return [
     model,
     {
       path: `test/models/${name.stem}_test.ts`,
       content: modelTest(name.className, fields),
     },
     modelFactory(name, fields),
-  ])
+  ]
+}
 
+export async function writeModelPlan(
+  plan: FilePlan,
+  model: GeneratedFile,
+  options: ModelOptions,
+): Promise<void> {
   const migration =
     options['no-migration'] || plan.keeps(model)
       ? undefined
-      : await planMigration(root, { staged: model })
+      : await planMigration(plan.root, { staged: model })
 
   if (migration !== undefined) {
     const { path, content, previous } = migration.schema
+    const { migration: sql } = migration
 
     await plan.collect([
-      migration.migration,
+      {
+        path: sql.path,
+        content: sql.content,
+        edit: { verb: 'update', previous: sql.previous },
+      },
       { path, content, edit: { verb: 'update', previous } },
     ])
   }
@@ -102,6 +120,10 @@ export async function generateModelFiles(
       process.stdout.write(`The migration deletes the ${part} with its data.\n`)
     }
 
-    process.stdout.write('Run piston db migrate to apply the new migration.\n')
+    if (!options['dry-run']) {
+      process.stdout.write(
+        'Run piston db migrate to apply the new migration.\n',
+      )
+    }
   }
 }

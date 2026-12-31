@@ -1,12 +1,14 @@
 ---
 title: Generators
-description: Add models, forms and errors to a Piston application.
+description: Add models, controllers, views, forms and errors to a Piston application.
 features:
   New application: built
   Model generator: built
   Form and error generators: built
-  Controllers and jobs: not designed
-  Scaffolds: not designed
+  Controller generator: built
+  Resource generator: built
+  Scaffold generator: built
+  Job generator: not designed
   Protecting changed files: built
 ---
 
@@ -60,6 +62,20 @@ The form command creates `app/forms/login_form.ts` and a test. The error command
 
 Use a class name such as `BlogPost` or a file name such as `blog_post`. The generator accepts `blog_posts` for the same model. It rejects names that conflict with Piston, TypeScript or the Workers runtime.
 
+## Controllers, resources and scaffolds
+
+```sh
+piston generate controller Dashboard index show
+piston generate resource Post title:string:required body:text
+piston generate scaffold Post title:string:required body:text
+```
+
+The controller command writes `app/controllers/dashboard_controller.ts`, its test and a view for each page action. Standard resource actions take the paths and HTTP methods that `r.resources` assigns. Other actions answer `GET /dashboard/<action>`. Omit the actions to create an empty controller and its test. `Posts`, `posts` and `PostsController` name the same controller.
+
+The resource command writes the model files, a JSON controller and its test. It registers `index`, `show`, `create`, `update` and `destroy` with `r.resources`. The scaffold command registers all seven resource actions, adds HTML pages and a shared form, and writes tests for the CRUD flow. An invalid form submission returns the form with field errors. Hidden fields appear in the form and stay out of the list and detail pages. The list links and detail headings use the first visible string field, with a fallback such as `Post #1` when that field is null or absent.
+
+Both commands accept the model generator's field syntax and `--no-migration`. Run `piston db migrate` to apply the generated SQL. When the generator cannot edit a custom `config/routes.ts`, it prints the registration to add.
+
 ## Fields
 
 Each field is a separate argument of the form `name:type:modifier`. A bare name means `string`. Write `published_at` or `publishedAt` to generate the field `publishedAt`.
@@ -88,7 +104,7 @@ Generators list each file and the action they took. They leave identical files a
 | `--skip`    | Keeps conflicting files and writes the other files. |
 | `--dry-run` | Prints the plan without writing files.              |
 
-Without a terminal, a conflict stops the command before it writes any files unless you pass `--force` or `--skip`. A model skipped during a conflict produces no migration. Templates ship inside `@pistonjs/cli`.
+Without a terminal, a conflict stops the command before it writes any files unless you pass `--force` or `--skip`. A model skipped during a conflict produces no migration. A controller skipped during a conflict keeps its existing routes. Templates ship inside `@pistonjs/cli`.
 
 ## References
 

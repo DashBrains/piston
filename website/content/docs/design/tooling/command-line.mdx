@@ -10,7 +10,9 @@ features:
   piston generate migration: built
   piston generate model: built
   piston generate form and error: built
-  Other piston generate commands: designed
+  piston generate controller: built
+  piston generate resource: built
+  piston generate scaffold: built
   piston db migrate: built
   piston db seed and reset: built
   piston add: designed
@@ -39,6 +41,9 @@ npm create piston@latest blog
 | `piston types`                                        | Writes the declarations of autoloaded names, which `tsc` needs in a fresh checkout               |
 | `piston generate migration [name]`                    | Writes SQL for model changes to `db/migrate/` and updates `db/schema.json` (`--empty` is blank)  |
 | `piston generate model <name>`                        | [Creates a model, test, factory and migration](/docs/design/tooling/generators)                  |
+| `piston generate controller <name> [action ...]`      | [Creates a controller, test and pages for its actions](/docs/design/tooling/generators)          |
+| `piston generate resource <name> [field ...]`         | [Creates the model and a JSON CRUD controller](/docs/design/tooling/generators)                  |
+| `piston generate scaffold <name> [field ...]`         | [Creates the model, HTML CRUD controller, views and tests](/docs/design/tooling/generators)      |
 | `piston generate form <name>`                         | [Creates a form class and test](/docs/design/tooling/generators)                                 |
 | `piston generate error <name>`                        | [Creates an application error and test](/docs/design/tooling/generators)                         |
 | `piston add mail`                                     | Installs an optional package                                                                     |
@@ -54,7 +59,7 @@ npm create piston@latest blog
 
 `piston g` is short for `piston generate`.
 
-`piston generate scaffold Post title:string body:text` is planned and will create the model, its migration, a controller, its views, the route and the tests.
+`piston generate scaffold Post title:string body:text` creates an HTML CRUD flow and registers it at `/posts`. Run `piston db migrate` to apply the new migration before opening the pages.
 
 ## Local and remote
 

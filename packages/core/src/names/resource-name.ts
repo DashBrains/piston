@@ -55,6 +55,10 @@ const singulars = new Map(
 
 const singularWords = new Set(singulars.values())
 
+const plurals = new Map(
+  [...singulars].map(([plural, single]) => [single, plural]),
+)
+
 export function resourceName(className: string): string {
   return snakeCase(className.replace(/Controller$/, ''))
 }
@@ -71,6 +75,13 @@ export function singularName(name: string): string {
   const last = words.pop() ?? ''
 
   return [...words, singular(last)].join('_')
+}
+
+export function pluralName(name: string): string {
+  const words = name.split('_')
+  const last = words.pop() ?? ''
+
+  return [...words, plural(last)].join('_')
 }
 
 export function parentId(name: string): string {
@@ -94,4 +105,16 @@ function singular(word: string): string {
   if (/[^s]s$/.test(word) && !/(us|is)$/.test(word)) return word.slice(0, -1)
 
   return word
+}
+
+function plural(word: string): string {
+  if (unchanged.has(word)) return word
+
+  const irregular = plurals.get(word)
+
+  if (irregular !== undefined) return irregular
+  if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`
+  if (/(s|x|z|ch|sh)$/.test(word)) return `${word}es`
+
+  return `${word}s`
 }
