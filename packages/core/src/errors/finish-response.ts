@@ -22,24 +22,49 @@ export function forgetBody(c: Context): void {
  * caches from storing the error or sending a page to a JSON client.
  */
 export function finishResponse(c: Context, response: Response): Response {
-  const headers = new Headers(c.res.headers)
-  const vary = [headers.get('vary'), response.headers.get('vary'), 'Accept']
+  const headers = combineHeaders(c.res.headers, response.headers)
+  headers.delete('cache-control')
+  headers.set('vary', combineVary([headers.get('vary'), 'Accept']))
+
+  return replaceResponse(c, response, headers)
+}
+
+/** Answers with a finished response and adds the headers of the request. */
+export function mergeResponse(c: Context, response: Response): Response {
+  return replaceResponse(
+    c,
+    response,
+    combineHeaders(c.res.headers, response.headers),
+  )
+}
+
+/** The response wins, except that all cookies and `vary` names are kept. */
+function combineHeaders(before: Headers, response: Headers): Headers {
+  const headers = new Headers(before)
+  const vary = combineVary([before.get('vary'), response.get('vary')])
 
   const cookies = new Set([
-    ...headers.getSetCookie(),
-    ...response.headers.getSetCookie(),
+    ...before.getSetCookie(),
+    ...response.getSetCookie(),
   ])
 
   headers.delete('content-type')
 
-  for (const [name, value] of response.headers) headers.set(name, value)
+  for (const [name, value] of response) headers.set(name, value)
 
   headers.delete('set-cookie')
   for (const cookie of cookies) headers.append('set-cookie', cookie)
 
-  headers.delete('cache-control')
-  headers.set('vary', combineVary(vary))
+  if (vary !== '') headers.set('vary', vary)
 
+  return headers
+}
+
+function replaceResponse(
+  c: Context,
+  response: Response,
+  headers: Headers,
+): Response {
   // Hono lets the old headers win over those of a new response, except when
   // there is no old response.
   c.res = undefined

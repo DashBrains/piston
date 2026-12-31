@@ -11,7 +11,7 @@ import {
   failedJobMessage,
   jobMessageSchema,
 } from '../message.js'
-import { objectRunner } from '../object-context.js'
+import { type InvalidArguments, objectRunner } from '../object-context.js'
 import {
   type LoadedClasses,
   asError,
@@ -112,7 +112,9 @@ async function consume(
   try {
     await run()
   } catch (error) {
-    if (missingRecord(error)) {
+    if (error instanceof ObjectJobInvalid) {
+      await fail(message, body, error, failedQueue, random)
+    } else if (missingRecord(error)) {
       logFailure(body.job, attempts, 'dropped', error)
       message.ack()
     } else if (attempts <= retries) {
@@ -152,7 +154,21 @@ async function jobRun(
 
   const runInObject = objectRunner(object.class)
 
-  return () => runInObject(object.name, body.job, body.args)
+  return async () => {
+    const invalid = await runInObject(object.name, body.job, body.args)
+
+    if (invalid !== undefined) throw new ObjectJobInvalid(invalid)
+  }
+}
+
+/** The arguments failed inside the object, so another attempt would too. */
+class ObjectJobInvalid extends Error {
+  constructor({ name, message, stack }: InvalidArguments) {
+    super(message)
+    this.name = name
+
+    if (stack !== undefined) this.stack = stack
+  }
 }
 
 /** Runs a job that the queue consumer sent into this object. */
@@ -160,10 +176,21 @@ export async function runObjectJob(
   classes: LoadedClasses,
   jobName: string,
   rawArgs: unknown,
-): Promise<void> {
+): Promise<InvalidArguments | undefined> {
   const job = findJob(classes, jobName)
-  const args = await parseArgs(job, rawArgs)
+  let args: unknown
+
+  try {
+    args = await parseArgs(job, rawArgs)
+  } catch (error) {
+    const { name, message, stack } = asError(error)
+
+    return { name, message, stack }
+  }
+
   await performJob(job, args)
+
+  return undefined
 }
 
 function findJob(classes: LoadedClasses, name: string): JobClass {

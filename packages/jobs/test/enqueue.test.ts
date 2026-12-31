@@ -244,14 +244,14 @@ test('carries the current or explicit object in queued messages and validates it
       await enqueueJob({
         job: 'ExplicitJob',
         args: { id: 9 },
-        object: { class: 'Outlet', name: 'west' },
+        object: { class: 'Outlet', name: ' ' },
       })
 
       await expect(
         enqueueJob({
           job: 'BadJob',
           args: {},
-          object: { class: ' ', name: 'acme' },
+          object: { class: '', name: 'acme' },
         }),
       ).rejects.toThrow('non-empty class name and object name')
 
@@ -284,7 +284,6 @@ test('carries the current or explicit object in queued messages and validates it
       {
         job: 'CustomJob',
         args: { ok: true },
-        object: { class: 'Store', name: 'acme' },
       },
       { contentType: 'json' },
     ],
@@ -293,7 +292,7 @@ test('carries the current or explicit object in queued messages and validates it
       {
         job: 'ExplicitJob',
         args: { id: 9 },
-        object: { class: 'Outlet', name: 'west' },
+        object: { class: 'Outlet', name: ' ' },
       },
       { contentType: 'json' },
     ],

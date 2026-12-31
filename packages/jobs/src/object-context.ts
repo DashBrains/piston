@@ -1,8 +1,19 @@
 import { type Json } from './json.js'
 import { type JobObject } from './message.js'
 
-/** Runs a job in the object with this name. */
-type ObjectRunner = (name: string, job: string, args: Json) => Promise<void>
+/** Runs a job in the object with this name, or returns why it cannot start. */
+type ObjectRunner = (
+  name: string,
+  job: string,
+  args: Json,
+) => Promise<InvalidArguments | undefined>
+
+/** RPC drops an error's class, so the object describes the error instead. */
+export interface InvalidArguments {
+  readonly name: string
+  readonly message: string
+  readonly stack?: string | undefined
+}
 
 /** How jobs find and reach Durable Objects. The objects package supplies it. */
 export interface JobObjects {

@@ -18,17 +18,6 @@ export default routes((r) => {
   r.inside(Store, { by: 'domain' }, (r) => {
     r.resources(ProductsController)
   })
-
-  // Anything else is a function that returns the object.
-  r.scope('/admin/:storeId', (r) => {
-    r.inside(
-      Store,
-      (c) => Store.find(c.req.param('storeId')),
-      (r) => {
-        r.resources(ProductsController)
-      },
-    )
-  })
 })
 ```
 
@@ -47,9 +36,25 @@ export class ProductsController extends ApplicationController {
 `r.inside` takes the object class, a selector, and a callback that draws the block's routes.
 
 - `{ by: 'domain' }` reads the request hostname and calls `Store.findBy({ domain: hostname })`. The class needs `static lookup = ['domain'] as const`, with that one key. A browser sends the hostname in lower case, so store it that way.
-- A selector function receives the Hono context and returns a client from `find()`, `findBy()`, `named()` or `get()`, or a promise of one. It can read path parameters, headers, cookies or tokens, and TypeScript checks that the client belongs to the class.
+- A selector function receives the Hono context and returns a client from `find()`, `findBy()`, `named()` or `get()`, or a promise of one. It can read path parameters, headers, cookies or tokens. TypeScript refuses a client with other methods, and Piston checks the class of the client on each request.
 
-An error thrown while selecting the object, such as `RecordNotFound` for an unknown hostname, is handled outside the object and answers 404.
+```ts title="config/routes.ts"
+export default routes((r) => {
+  r.scope('/admin/:storeId', (r) => {
+    r.inside(
+      Store,
+      (c) => Store.find(c.req.param('storeId')),
+      (r) => {
+        r.resources(AdminProductsController)
+      },
+    )
+  })
+})
+```
+
+Give each place its own controller, as here. When one controller has routes in two places, `pathTo` returns the path of the first.
+
+An error thrown while selecting the object is handled outside it. `RecordNotFound`, for an unknown hostname or ID, answers 404.
 
 ## What runs where
 
@@ -59,7 +64,7 @@ An error thrown while selecting the object, such as `RecordNotFound` for an unkn
 - Passing a class that does not extend `DurableObject` fails at startup and names the class.
 - A path that the block does not define gets the outer app's 404 without waking the object.
 - For a few minutes after a deploy, an object can still run the previous code. Routes that both versions have keep working. A route that the object does not have yet answers 500.
-- Code inside a store cannot destroy that store, because `destroy()` stops the object. Call it from a route outside `r.inside`, or from a job sent with `enqueueJob({ job, args, object: null })`.
+- Code inside a store cannot destroy that store, because `destroy()` stops the object. Call it from a route outside `r.inside`, or from a job sent with `enqueueJob({ job, args })`.
 - WebSocket upgrades through `r.inside` answer with a 501 error until channels are built.
 
 Requests enter the object over Piston's internal RPC method (`~piston:request`) with the native `Request` and `Response`, not through the object's `fetch` handler. Your own `fetch` method stays separate and visitor requests cannot imitate Piston's transport.
@@ -67,6 +72,8 @@ Requests enter the object over Piston's internal RPC method (`~piston:request`) 
 ### Request features and RPC limits
 
 Params, `permit`, forms that re-render with errors, redirects, `pathTo`, `_method` in form bodies and multipart query strings, `this.c.env`, `c.executionCtx.waitUntil`, `request.cf`, multiple `set-cookie` headers and `HEAD` work inside the object. Request uploads and streamed responses pass through without buffering.
+
+A response stream runs after the controller has answered, so its `pull` and `cancel` callbacks cannot use the object's models or send jobs to the object. Read what the stream needs before you return it.
 
 Cancelling a streamed response body propagates across RPC and triggers the stream's `cancel` handler inside the object. Aborting `request.signal` before a response starts does not cross Cloudflare RPC into the object, though the outer fetch aborts and the object stays healthy.
 
@@ -77,6 +84,7 @@ All requests for one store share one thread. Cloudflare gives an object a [soft 
 A job enqueued during an `r.inside` request runs in the same object, and jobs that it enqueues run there too. A job enqueued from an ordinary RPC method called from outside stays outside, as before.
 
 - The queue message carries an optional `object` field with the class name and object name.
+- `later`, `laterIn` and `laterAll` choose the object by themselves. `enqueueJob` runs a job in an object only when you pass `object`.
 - The queue consumer sends the job to the object over `~piston:job`.
 - Retries, delays, schedules, the 128 KB message size limit, error classes and the failed queue keep working.
 - `Job.now()` runs where it is called.

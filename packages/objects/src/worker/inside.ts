@@ -15,6 +15,13 @@ interface InsideExecutionContext {
   readonly props: unknown
 }
 
+/** Why a job's arguments cannot be used. Another attempt would not help. */
+interface InvalidArguments {
+  readonly name: string
+  readonly message: string
+  readonly stack?: string | undefined
+}
+
 /** What the other packages do inside an object. The Worker's entry connects it. */
 export interface InsideHandlers {
   /** Answers a request of an `r.inside` block. */
@@ -30,11 +37,17 @@ export interface InsideHandlers {
       ) => Promise<Response>)
     | undefined
   /** Performs a job that the queue consumer sent to this object. */
-  readonly runJob?: ((job: string, args: unknown) => Promise<void>) | undefined
+  readonly runJob?:
+    | ((job: string, args: unknown) => Promise<InvalidArguments | undefined>)
+    | undefined
 }
 
 interface JobStub {
-  '~piston:job'(name: string, job: string, args: unknown): Promise<void>
+  '~piston:job'(
+    name: string,
+    job: string,
+    args: unknown,
+  ): Promise<InvalidArguments | undefined>
 }
 
 /** Lets jobs find and reach the objects that this Worker exports. */
@@ -42,7 +55,13 @@ export function jobObjects(...exported: readonly ObjectClass[]): {
   current(): ObjectReference | undefined
   runnerFor(
     className: string,
-  ): ((name: string, job: string, args: unknown) => Promise<void>) | undefined
+  ):
+    | ((
+        name: string,
+        job: string,
+        args: unknown,
+      ) => Promise<InvalidArguments | undefined>)
+    | undefined
 } {
   const classes = new Map(exported.map((object) => [object.name, object]))
 
@@ -58,7 +77,7 @@ export function jobObjects(...exported: readonly ObjectClass[]): {
         const stub = objectStubForName(object, name) as unknown as JobStub
 
         try {
-          await stub['~piston:job'](name, job, args)
+          return await stub['~piston:job'](name, job, args)
         } catch (error) {
           throw callerError(object, name, error)
         }
@@ -130,7 +149,7 @@ export function addInsideMethods<Wrapper extends object>(
         name: string,
         job: string,
         args: unknown,
-      ): Promise<void> {
+      ): Promise<InvalidArguments | undefined> {
         return enter(this, name, async () => {
           if (handlers.runJob === undefined) {
             throw new Error(
@@ -138,7 +157,7 @@ export function addInsideMethods<Wrapper extends object>(
             )
           }
 
-          await handlers.runJob(job, args)
+          return handlers.runJob(job, args)
         })
       },
     },

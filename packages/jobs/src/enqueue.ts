@@ -8,11 +8,11 @@ import {
   maxBatchCount,
   maxDelaySeconds,
 } from './message.js'
-import { currentJobObject } from './object-context.js'
 
 export interface EnqueueJobInput {
   readonly job: string
   readonly args: unknown
+  /** Runs the job in this object. Without it, the job runs outside. */
   readonly object?: JobObject | null | undefined
 }
 
@@ -84,10 +84,9 @@ export async function enqueueJob({
 function resolveJobObject(
   object: JobObject | null | undefined,
 ): JobObject | undefined {
-  if (object === null) return undefined
-  if (object === undefined) return currentJobObject()
+  if (object === null || object === undefined) return undefined
 
-  if (object.class.trim() === '' || object.name.trim() === '') {
+  if (object.class === '' || object.name === '') {
     throw new TypeError(
       'A job object must include a non-empty class name and object name.',
     )

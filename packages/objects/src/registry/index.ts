@@ -250,7 +250,7 @@ function requireOutside(object: ObjectClass, id: string): void {
   if (current?.equals(durableObjectStub(object, id).id) !== true) return
 
   throw new Error(
-    `A ${object.name} cannot destroy itself, because that stops the code that runs in it. Call destroy() from a route outside r.inside, or from a job sent with enqueueJob({ job, args, object: null }).`,
+    `A ${object.name} cannot destroy itself, because that stops the code that runs in it. Call destroy() from a route outside r.inside, or from a job sent with enqueueJob({ job, args }).`,
   )
 }
 

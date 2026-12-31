@@ -1,6 +1,6 @@
 import { type Context, type Handler, type Hono } from 'hono'
 import { cloneRawRequest } from 'hono/request'
-import { ApplicationError } from '../errors/index.js'
+import { ApplicationError, mergeResponse } from '../errors/index.js'
 
 const objectClassSymbol = Symbol.for('piston.object.class')
 const insideRequestSymbol = Symbol.for('piston.object.request')
@@ -172,8 +172,7 @@ export function createInsideForwarder(
     const request = raw.bodyUsed ? await cloneRawRequest(c.req) : raw
     const response = await transport.request(route, request, raw.cf)
 
-    // Merge headers prepared by outer middleware and keep response headers mutable.
-    return c.newResponse(response.body, response)
+    return mergeResponse(c, response)
   }
 }
 

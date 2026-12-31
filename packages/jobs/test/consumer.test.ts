@@ -8,6 +8,7 @@ import {
   type JobFailure,
   connectJobObjects,
   createJobConsumer,
+  runObjectJob,
   runQueuedJob,
 } from '../src/worker/index.js'
 
@@ -466,9 +467,12 @@ test('throws when a failed queue batch arrives without FailedJob loaded', async 
   ).rejects.toThrow('No FailedJob class is loaded.')
 })
 
-test('leaves the arguments of an object job to the object', async () => {
-  const dispatch =
-    vi.fn<(name: string, job: string, args: unknown) => Promise<void>>()
+test('checks the arguments of an object job in the object and fails it at once', async () => {
+  const classes = { ReadsObjectJob: undefined as unknown }
+
+  const dispatch = vi.fn((_name: string, job: string, args: unknown) =>
+    runObjectJob(classes, job, args),
+  )
 
   connectJobObjects({ current: () => undefined, runnerFor: () => dispatch })
 
@@ -480,7 +484,11 @@ test('leaves the arguments of an object job to the object', async () => {
     override perform(): void {}
   }
 
+  classes.ReadsObjectJob = ReadsObjectJob
+
   try {
+    const failed = failedQueue()
+
     const item = {
       ...message('ReadsObjectJob', { id: 7 }),
       body: {
@@ -491,10 +499,21 @@ test('leaves the arguments of an object job to the object', async () => {
     }
 
     const consumer = createJobConsumer({ ReadsObjectJob }, () => 0.5)
-    await consumer(batch(item), { FAILED_JOBS: failedQueue() })
+    await consumer(batch(item), { FAILED_JOBS: failed })
 
     expect(dispatch).toHaveBeenCalledWith('acme', 'ReadsObjectJob', { id: 7 })
+    expect(item.retry).not.toHaveBeenCalled()
     expect(item.ack).toHaveBeenCalledOnce()
+
+    expect(failed.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        object: { class: 'Store', name: 'acme' },
+        error: expect.objectContaining({
+          message: 'This model is stored in an object.',
+        }),
+      }),
+      { contentType: 'json' },
+    )
   } finally {
     connectJobObjects({
       current: () => undefined,
@@ -505,7 +524,7 @@ test('leaves the arguments of an object job to the object', async () => {
 
 test('dispatches object jobs, preserves object in failures, drops missing objects, and rejects unknown classes', async () => {
   const dispatch =
-    vi.fn<(name: string, job: string, args: unknown) => Promise<void>>()
+    vi.fn<(name: string, job: string, args: unknown) => Promise<undefined>>()
 
   connectJobObjects({
     current: () => undefined,

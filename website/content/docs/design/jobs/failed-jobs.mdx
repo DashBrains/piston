@@ -162,7 +162,7 @@ const failed = await FailedJob.find(id)
 await failed.retry()
 ```
 
-`retry()` calls `enqueueJob({ job, args, object })` from `@pistonjs/jobs`, which is autoloaded. A `null` object runs the job outside any object. `enqueueJob` sends a job by class name without needing the class to be loaded, and runs the same JSON round-trip and 128 KB size checks as `later`.
+`retry()` calls `enqueueJob({ job, args, object })` from `@pistonjs/jobs`, which is autoloaded. Without an `object`, or with `null`, the job runs outside any object. `enqueueJob` sends a job by class name without needing the class to be loaded, and runs the same JSON round-trip and 128 KB size checks as `later`.
 
 On your machine, two commands work against the local database.
 

@@ -353,6 +353,49 @@ test('forwards a body that middleware or the selector already read', async () =>
   }
 })
 
+test('keeps the cookies, headers and status text of both sides', async () => {
+  const app = routes((r) => {
+    r.use('/leave', async (c, next) => {
+      c.res.headers.append('set-cookie', 'outer=1')
+      c.res.headers.set('vary', 'Origin')
+      c.header('x-outer', 'yes')
+      await next()
+    })
+
+    r.inside(
+      Store,
+      () => Store.named('cookies'),
+      (r) => {
+        r.get('/leave', () => {
+          const headers = new Headers({ location: '/', vary: 'Accept' })
+          headers.append('set-cookie', 'first=1')
+          headers.append('set-cookie', 'second=1')
+
+          return new Response(null, {
+            status: 303,
+            statusText: 'Go home',
+            headers,
+          })
+        })
+      },
+    )
+  })
+
+  const response = await app.request('/leave')
+  expect(response.status).toBe(303)
+  expect(response.statusText).toBe('Go home')
+  expect(response.body).toBeNull()
+  expect(response.headers.get('location')).toBe('/')
+  expect(response.headers.get('x-outer')).toBe('yes')
+  expect(response.headers.get('vary')).toBe('Origin, Accept')
+
+  expect(response.headers.getSetCookie().toSorted()).toEqual([
+    'first=1',
+    'outer=1',
+    'second=1',
+  ])
+})
+
 test('gives jobs the name of an object that an ID opened first', async () => {
   const namespace = exports.Store
   const id = namespace.idFromString(String(namespace.idFromName('by-id')))
