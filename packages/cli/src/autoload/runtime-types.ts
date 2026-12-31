@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
 import MagicString from 'magic-string'
 import { walk } from 'oxc-walker'
 import { type ESTree, parseSync } from 'vite'
+import { javascriptGlobals } from './javascript-globals.js'
 
 const typesFile = new URL(
   import.meta.resolve('@cloudflare/workers-types/index.d.ts'),
@@ -97,12 +97,7 @@ function findGlobals(program: ESTree.Program): Set<string> {
       : [],
   )
 
-  // Node's own globals differ from the runtime's, so this asks for a clean set.
-  const javascript = runInNewContext(
-    'Object.getOwnPropertyNames(globalThis)',
-  ) as string[]
-
-  return new Set([...javascript, ...listed, ...unlistedGlobals])
+  return new Set([...javascriptGlobals, ...listed, ...unlistedGlobals])
 }
 
 function declaredNames(body: readonly ESTree.Node[]): Set<string> {
