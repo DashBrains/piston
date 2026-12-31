@@ -47,8 +47,8 @@ function read(file: string): string {
   return readFileSync(path.join(root, file), 'utf8')
 }
 
-function expectWrote(pattern: RegExp, ...args: string[]): void {
-  const { status, stdout, stderr } = generate(...args)
+async function expectWrote(pattern: RegExp, ...args: string[]): Promise<void> {
+  const { status, stdout, stderr } = await generate(...args)
   expect(stderr).toBe('')
   expect(status).toBe(0)
   expect(stdout).toMatch(pattern)
@@ -79,8 +79,8 @@ test.each([false, true])(
       )
     }
 
-    expectWrote(/create_posts\.sql/)
-    expect(migrate()).toMatchObject({ status: 0, stderr: '' })
+    await expectWrote(/create_posts\.sql/)
+    expect(await migrate()).toMatchObject({ status: 0, stderr: '' })
     const builder = await createBuilder(settings())
     await builder.buildApp()
 
@@ -111,18 +111,18 @@ test.each([false, true])(
 test('an application without database gets neither the command nor its global names', async () => {
   copyCoreApplication(root)
 
-  expect(migrate()).toMatchObject({
+  expect(await migrate()).toMatchObject({
     status: 1,
     stderr:
       'Run this command from the application root, where package.json lists @pistonjs/database in dependencies.',
   })
 
-  expect(run('--help')).toMatchObject({
+  expect(await run('--help')).toMatchObject({
     status: 0,
     stdout: expect.stringContaining('Usage:'),
   })
 
-  expect(run('db', 'other')).toMatchObject({
+  expect(await run('db', 'other')).toMatchObject({
     status: 2,
     stderr: expect.stringContaining('Usage:'),
   })

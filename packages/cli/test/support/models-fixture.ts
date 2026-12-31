@@ -1,6 +1,8 @@
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import path from 'node:path'
+import { text } from 'node:stream/consumers'
 
 export const fixtures = path.join(import.meta.dirname, '../fixtures')
 const bin = path.join(import.meta.dirname, '../../bin/piston.js')
@@ -27,22 +29,23 @@ export function copyCoreApplication(root: string): void {
   rmSync(path.join(root, 'app/controllers/posts_controller.ts'))
 }
 
-export function runPiston(
+/** Runs beside the test, so that a server in the same process keeps working. */
+export async function runPiston(
   root: string,
   args: readonly string[],
-): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, [bin, ...args], {
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  const command = spawn(process.execPath, [bin, ...args], {
     cwd: root,
-    encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
     timeout: 12_000,
   })
 
-  if (result.error) throw result.error
+  const [stdout, stderr, [status]] = await Promise.all([
+    text(command.stdout),
+    text(command.stderr),
+    once(command, 'close') as Promise<[number | null]>,
+  ])
 
-  return {
-    status: result.status,
-    stdout: result.stdout.trim(),
-    stderr: result.stderr.trim(),
-  }
+  return { status, stdout: stdout.trim(), stderr: stderr.trim() }
 }

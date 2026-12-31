@@ -1,91 +1,132 @@
-import { type LocalDatabase, openDatabase } from '../database/open-database.js'
-import { workerSettings } from '../worker-settings.js'
+import {
+  type LocalDatabase,
+  openBlankDatabases,
+} from '../database/open-database.js'
 import { applyMigrations } from './apply.js'
 import { migrationsDirectory } from './directory.js'
+import { requireNoHandEdits } from './hand-edits.js'
 import { readMigrations } from './read.js'
-import { type Changes } from './rebuild.js'
 import { type Snapshot } from './snapshot.js'
+import { type Replaced, createTable } from './table-sql.js'
 
-interface SchemaObject {
-  readonly type: string
-  readonly name: string
+/** The SQL of a migration, and the previous names of the tables it replaces. */
+export interface Changes {
+  readonly sql: readonly string[]
+  readonly replaced: readonly Replaced[]
+  readonly removed: readonly string[]
 }
 
-/**
- * Runs the migrations and a new rebuild on a blank database. A migration
- * written by hand can add things that the models do not show, and a rebuild
- * would remove those without an error.
- */
+/** Runs the migrations and then a new one on a blank database. */
 export async function rehearse(
   root: string,
   previous: Snapshot,
-  { sql, rebuilt }: Changes,
+  changes: Changes,
 ): Promise<void> {
-  const { database, close } = await openDatabase({
-    worker: { name: 'rehearsal', ...workerSettings },
-  })
+  const { databases, close } = await openBlankDatabases()
+  const [database, generated] = databases
 
   try {
-    await applyMigrations(database, await readMigrations(root))
-    await requireSafeReferences(database, rebuilt)
+    await applyOldMigrations(root, database)
+    await requireSafeReferences(database, changes)
 
-    const before = await writtenObjects(database, previous)
-    await database.batch(sql.map((query) => database.prepare(query)))
-    const after = await writtenObjects(database, previous)
-
-    const lost = before.find(
-      ({ name }) => !after.some((object) => object.name === name),
-    )
-
-    if (lost !== undefined) {
-      throw new Error(
-        `${migrationsDirectory}: This change rebuilds ${rebuilt.join(' and ')}, which would remove the ${lost.type} ${lost.name}. Drop it in a migration from --empty first, and create it again after this change.`,
+    if (changes.replaced.length > 0) {
+      const create = Object.values(previous.tables).map((table) =>
+        createTable(previous, table),
       )
+
+      await runBatch(generated, (await Promise.all(create)).flat())
+
+      for (const replaced of changes.replaced) {
+        await requireNoHandEdits(database, generated, previous, replaced)
+      }
     }
+
+    await runChanges(database, changes.sql)
   } finally {
     await close()
   }
 }
 
-/** Dropping a table deletes its rows, which these references act on. */
+async function runChanges(
+  database: LocalDatabase,
+  sql: readonly string[],
+): Promise<void> {
+  try {
+    await runBatch(database, sql)
+  } catch (cause) {
+    throw new Error(
+      `${migrationsDirectory}: The SQL for this change fails on a blank database, so Piston did not write it. ${String(cause)}`,
+      { cause },
+    )
+  }
+}
+
+async function runBatch(
+  database: LocalDatabase,
+  sql: readonly string[],
+): Promise<void> {
+  await database.batch(sql.map((query) => database.prepare(query)))
+}
+
+async function applyOldMigrations(
+  root: string,
+  database: LocalDatabase,
+): Promise<void> {
+  const migrations = await readMigrations(root)
+
+  try {
+    await applyMigrations(database, migrations)
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause)
+
+    throw new Error(
+      `${message}\nThis migration fails on a blank database. Change the file so that it also runs without your local rows, because tests and new machines start with a blank database.`,
+      { cause },
+    )
+  }
+}
+
+/**
+ * Dropping a table deletes its rows, which a rule such as CASCADE acts on.
+ * The deferral turns RESTRICT into NO ACTION, so both leave the rows alone.
+ */
 async function requireSafeReferences(
   database: LocalDatabase,
-  rebuilt: readonly string[],
+  { replaced, removed }: Changes,
 ): Promise<void> {
   const { results } = await database
     .prepare(
-      `SELECT child.name AS child, reference."table" AS parent, reference.on_delete AS action
+      `SELECT child.name AS child, reference."table" AS parent, reference.on_delete AS rule
       FROM sqlite_master AS child, pragma_foreign_key_list(child.name) AS reference
-      WHERE child.type = 'table' AND reference.on_delete <> 'NO ACTION'`,
+      WHERE child.type = 'table' AND lower(child.name) <> lower(reference."table")`,
     )
-    .all<{ child: string; parent: string; action: string }>()
+    .all<{ child: string; parent: string; rule: string }>()
 
-  const unsafe = results.find(({ parent }) => rebuilt.includes(parent))
+  const rebuilt = replaced
+    .filter(({ indexes }) => indexes === undefined)
+    .map(({ name }) => name)
 
-  if (unsafe === undefined) return
+  for (const { child, parent, rule } of results) {
+    const isRule = rule !== 'NO ACTION' && rule !== 'RESTRICT'
 
-  throw new Error(
-    `${migrationsDirectory}: This change rebuilds ${unsafe.parent}, and ${unsafe.child} refers to it with ON DELETE ${unsafe.action}, which would change or block those rows. Remove that rule from ${unsafe.child} first.`,
-  )
+    if (isRule && includesName(rebuilt, parent)) {
+      throw new Error(
+        `${parent}: This change rebuilds the table, and ${child} refers to it with ON DELETE ${rule}, which would change or delete the rows of ${child}. Remove that rule from ${child} in a migration of its own, generate this change, and then add the rule again.`,
+      )
+    }
+
+    // A rebuild or a removal of the child takes the reference away.
+    if (
+      includesName(removed, parent) &&
+      !includesName([...rebuilt, ...removed], child)
+    ) {
+      throw new Error(
+        `${parent}: This change removes the table, and ${child} still refers to it. Remove that reference from ${child} in a migration of its own first.`,
+      )
+    }
+  }
 }
 
-/** The indexes, triggers and views that only a migration by hand has made. */
-async function writtenObjects(
-  database: LocalDatabase,
-  previous: Snapshot,
-): Promise<SchemaObject[]> {
-  const { results } = await database
-    .prepare(
-      `SELECT type, name FROM sqlite_master
-      WHERE type IN ('index', 'trigger', 'view') AND sql IS NOT NULL`,
-    )
-    .all<SchemaObject>()
-
-  const generated = new Set(
-    Object.values(previous.tables).flatMap(({ indexes }) =>
-      Object.keys(indexes),
-    ),
-  )
-
-  return results.filter(({ name }) => !generated.has(name))
+function includesName(names: readonly string[], name: string): boolean {
+  return names.some((other) => other.toLowerCase() === name.toLowerCase())
 }

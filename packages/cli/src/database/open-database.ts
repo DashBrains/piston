@@ -1,4 +1,5 @@
 import { Miniflare } from 'miniflare'
+import { workerSettings } from '../worker-settings.js'
 import { databaseBinding, defaultDatabase } from './binding.js'
 
 export type LocalDatabase = Awaited<ReturnType<Miniflare['getD1Database']>>
@@ -10,15 +11,39 @@ interface Options {
     readonly compatibilityFlags?: readonly string[] | undefined
   }
   readonly id?: string | undefined
-  /** Where the database lives. Without it, the database is blank and temporary. */
-  readonly folder?: string
+  /** Where the database lives. */
+  readonly folder: string
 }
 
-/** Opens a local D1 database outside a Worker. */
+/** Opens the application's local D1 database outside a Worker. */
 export async function openDatabase({ worker, id, folder }: Options): Promise<{
   database: LocalDatabase
   close: () => Promise<void>
 }> {
+  const { databases, close } = await open(worker, [id], folder)
+
+  return { database: databases[0], close }
+}
+
+/** Opens two temporary databases in one process, which starts slowly. */
+export function openBlankDatabases(): Promise<{
+  databases: readonly [LocalDatabase, LocalDatabase]
+  close: () => Promise<void>
+}> {
+  return open({ name: 'blank', ...workerSettings }, ['first', 'second'])
+}
+
+type DatabasesOf<Ids extends readonly unknown[]> = {
+  readonly [Index in keyof Ids]: LocalDatabase
+}
+
+async function open<const Ids extends readonly (string | undefined)[]>(
+  worker: Options['worker'],
+  ids: Ids,
+  folder?: string,
+): Promise<{ databases: DatabasesOf<Ids>; close: () => Promise<void> }> {
+  const bindings = ids.map((_, index) => `${databaseBinding}${index || ''}`)
+
   const miniflare = new Miniflare({
     ...(folder !== undefined && { resourcePersistencePath: folder }),
     workers: [
@@ -27,7 +52,12 @@ export async function openDatabase({ worker, id, folder }: Options): Promise<{
           name: worker.name,
           compatibilityDate: worker.compatibilityDate,
           compatibilityFlags: [...(worker.compatibilityFlags ?? [])],
-          env: { [databaseBinding]: { ...defaultDatabase, id } },
+          env: Object.fromEntries(
+            bindings.map((binding, index) => [
+              binding,
+              { ...defaultDatabase, id: ids[index] },
+            ]),
+          ),
           manifest: {
             mainModule: 'worker.js',
             modules: {
@@ -40,9 +70,14 @@ export async function openDatabase({ worker, id, folder }: Options): Promise<{
   })
 
   try {
-    const database = await miniflare.getD1Database(databaseBinding)
+    const databases = await Promise.all(
+      bindings.map((binding) => miniflare.getD1Database(binding)),
+    )
 
-    return { database, close: () => miniflare.dispose() }
+    return {
+      databases: databases as unknown as DatabasesOf<Ids>,
+      close: () => miniflare.dispose(),
+    }
   } catch (error) {
     await miniflare.dispose()
     throw error

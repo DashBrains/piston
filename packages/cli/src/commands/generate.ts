@@ -28,7 +28,8 @@ export async function generateMigration(
   const { loadTables } = await import('../database/load-tables.js')
   const { schemaChanges } = await import('../migrations/schema.js')
   const { schemaFile } = await import('../migrations/snapshot.js')
-  const changes = await schemaChanges(root, await loadTables(root))
+  const { askRename } = await import('./ask-rename.js')
+  const changes = await schemaChanges(root, await loadTables(root), askRename)
 
   if (changes.sql.length === 0) {
     process.stdout.write('No schema changes.\n')

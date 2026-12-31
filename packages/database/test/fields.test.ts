@@ -56,6 +56,12 @@ describe('field persistence', () => {
     expect(Reading.table.count.notNull).toBe(false)
   })
 
+  it('rejects a default that is not a valid date', () => {
+    expect(() => datetime().default(new Date('soon'))).toThrow(
+      'A default must be a valid date.',
+    )
+  })
+
   it('round trips each field type and preserves false, zero and empty strings', async () => {
     const measuredAt = new Date('2026-12-27T10:15:30.123Z')
 

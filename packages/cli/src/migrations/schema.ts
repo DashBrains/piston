@@ -1,79 +1,105 @@
-import { generateSQLiteMigration } from 'drizzle-kit/api'
-import { rewriteRebuilds } from './rebuild.js'
-import { rehearse } from './rehearse.js'
+import { type Rebuild, deferForeignKeys, rebuildSql } from './rebuild.js'
+import { type Changes, rehearse } from './rehearse.js'
+import { type AskRename, type Renamed, applyRenames } from './renames.js'
 import {
   type Snapshot,
-  ownTable,
+  type Table,
+  own,
   readSnapshot,
-  schemaFile,
   snapshotOf,
 } from './snapshot.js'
+import { type Replaced, changeTable, createTable } from './table-sql.js'
 
 /** Compares the models' tables with what the migrations add up to. */
 export async function schemaChanges(
   root: string,
   tables: Readonly<Record<string, unknown>>,
+  ask: AskRename,
 ): Promise<{ name: string; sql: readonly string[]; snapshot: Snapshot }> {
   const previous = await readSnapshot(root)
   const snapshot = await snapshotOf(tables)
+  const renamed = await applyRenames(previous, snapshot, ask)
+  const changes = await migrationSql(renamed, snapshot)
 
-  requireTerminalForRenames(previous, snapshot)
-
-  const generated = await generateSql(previous, snapshot)
-  const changes = rewriteRebuilds(previous, snapshot, generated)
-
-  if (changes.rebuilt.length > 0) await rehearse(root, previous, changes)
+  if (changes.sql.length > 0) await rehearse(root, previous, changes)
 
   return { name: changeName(previous, snapshot), sql: changes.sql, snapshot }
 }
 
-async function generateSql(
-  previous: Snapshot,
-  snapshot: Snapshot,
-): Promise<string[]> {
-  try {
-    const sql = await generateSQLiteMigration(previous, snapshot)
+async function migrationSql(
+  { snapshot: before, sql: renames, oldNames }: Renamed,
+  after: Snapshot,
+): Promise<Changes> {
+  const changed: string[] = []
+  const rebuilds: Rebuild[] = []
+  const replaced: Replaced[] = []
+  const removed: string[] = []
 
-    return sql.map((statement) => statement.trim())
-  } catch (cause) {
-    throw new Error(`${schemaFile}: ${String(cause)}`, { cause })
+  for (const old of childrenFirst(Object.values(before.tables))) {
+    const { name } = old
+    const table = own(after.tables, name)
+
+    if (table === undefined) {
+      removed.push(name)
+      continue
+    }
+
+    const change = await changeTable(after, old, table)
+    changed.push(...change.sql)
+
+    if (change.rebuild) rebuilds.push(change.rebuild)
+
+    if (change.replaced) {
+      replaced.push({ ...change.replaced, name: oldNames.get(name) ?? name })
+    }
   }
+
+  const created: string[] = []
+
+  for (const table of Object.values(after.tables)) {
+    if (Object.hasOwn(before.tables, table.name)) continue
+
+    created.push(...(await createTable(after, table)))
+  }
+
+  // Changed tables can refer to new ones, and until then to removed ones.
+  const sql = [
+    ...renames,
+    ...created,
+    ...rebuildSql(rebuilds),
+    ...changed,
+    ...removed.map((name) => `DROP TABLE \`${name}\`;`),
+  ]
+
+  if (rebuilds.length > 0 || removed.length > 0) sql.unshift(deferForeignKeys)
+
+  return { sql, replaced, removed }
 }
 
-/** Without a terminal, Drizzle Kit cannot ask whether a name changed. */
-function requireTerminalForRenames(
-  previous: Snapshot,
-  snapshot: Snapshot,
-): void {
-  if (process.stdin.isTTY && process.stdout.isTTY) return
+/**
+ * Puts a table before the ones that it refers to. Dropping a table runs its
+ * ON DELETE rules, which fail when another table of the child is gone.
+ */
+function childrenFirst(tables: readonly Table[]): Table[] {
+  const left = [...tables]
+  const ordered: Table[] = []
 
-  requireOneDirection(schemaFile, previous.tables, snapshot.tables)
+  const hasChild = ({ name }: Table) =>
+    left.some(
+      (other) =>
+        other.name !== name &&
+        Object.values(other.foreignKeys).some(
+          ({ tableTo }) => tableTo === name,
+        ),
+    )
 
-  for (const [table, current] of Object.entries(snapshot.tables)) {
-    const before = ownTable(previous, table)
-
-    if (before) requireOneDirection(table, before.columns, current.columns)
+  while (left.length > 0) {
+    const index = left.findIndex((table) => !hasChild(table))
+    // Tables that refer to each other have no first one.
+    ordered.push(...left.splice(Math.max(index, 0), 1))
   }
-}
 
-function requireOneDirection(
-  subject: string,
-  before: object,
-  after: object,
-): void {
-  const isAdded = Object.keys(after).some(
-    (name) => !Object.hasOwn(before, name),
-  )
-
-  const isRemoved = Object.keys(before).some(
-    (name) => !Object.hasOwn(after, name),
-  )
-
-  if (!isAdded || !isRemoved) return
-
-  throw new Error(
-    `${subject}: Run piston generate migration in a terminal to confirm whether a name changed.`,
-  )
+  return ordered
 }
 
 /** Names a migration after its tables, such as `create_comments_and_posts`. */
@@ -86,12 +112,14 @@ function changeName(previous: Snapshot, snapshot: Snapshot): string {
   const changed = [...names]
     .filter(
       (name) =>
-        JSON.stringify(ownTable(previous, name)) !==
-        JSON.stringify(ownTable(snapshot, name)),
+        JSON.stringify(own(previous.tables, name)) !==
+        JSON.stringify(own(snapshot.tables, name)),
     )
     .sort()
 
-  const isNew = changed.every((name) => ownTable(previous, name) === undefined)
+  const isNew = changed.every(
+    (name) => own(previous.tables, name) === undefined,
+  )
 
   const words = changed.map((name) =>
     name

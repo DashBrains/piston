@@ -25,18 +25,28 @@ piston db migrate                          # applies every pending migration loc
 
 `piston generate migration` compares your models with `db/schema.json`, writes a new SQL file to `db/migrate/` and updates `db/schema.json`. Commit both `db/migrate/` and `db/schema.json`. When you omit the name, Piston derives it from the change. Passing `--empty` writes a blank SQL file and requires a name. You can edit any generated file before you apply it.
 
-When one change removes a field and adds another, Drizzle Kit asks in the terminal whether you renamed it. Outside a terminal, such as in CI, the command fails and says so.
+When a change removes a table or field and adds another, Piston asks in the terminal whether the old one has a new name:
 
-SQLite cannot change some columns in place, so Drizzle Kit builds a new table and copies the rows. Before it writes such a migration, Piston runs it on a blank database. It keeps the rows, the records that belong to them and the IDs of deleted records.
+```text
+The models no longer have the column posts.body. What happened to it?
+  1. It is now content. Keep its values.
+  2. It was removed. Delete its values.
+Type a number from 1 to 2:
+```
 
-The command refuses a rebuild that would lose something, and says what to do instead:
+A renamed table or field keeps its data. Outside a terminal, such as in CI, the command fails instead of asking.
 
-- It would remove an index or a trigger that you wrote by hand.
-- Another table refers to it with a rule such as `ON DELETE CASCADE`, which would delete that table's rows.
-- It adds one field and removes another. Generate a migration for each.
-- It changes the type of a column, such as text to integer, which would turn `007` into `7`.
+Before it writes a file, Piston runs every migration and the new SQL on a blank database. If something fails, it writes nothing and prints the reason. Every migration must therefore run on a blank database. Tests and new machines start with one too.
 
-`piston generate migration` refuses a new required field without a default on an existing table, because SQLite cannot add a `NOT NULL` column without a default to a table that already exists. Either give the field a default that is not a function, or add the field as optional, fill the existing rows and then require it.
+SQLite cannot change some columns in place, so Piston builds a new table and copies the rows. It keeps the rows, the records that belong to them and the IDs of deleted records. When an optional field gets a default, records without a value get that default.
+
+The command refuses a change that would lose something, and says what to do instead:
+
+- A rebuild would undo something that you changed by hand, such as a column, an index, a trigger, a `CHECK` or a `COLLATE`. Piston prints the SQL that takes it out, so that you can put it back after the change.
+- A rebuilt table has another table that refers to it with a rule such as `ON DELETE CASCADE`, which would delete or change that table's rows.
+- A removed table still has another table that refers to it.
+- The type of a column changes, such as text to integer, which would turn `007` into `7`.
+- A new required field has no default. Either give the field a default that is not a function, or add the field as optional, fill the existing rows and then require it.
 
 `piston db migrate` applies pending files to the local D1 database and records them in `d1_migrations`, the table that Wrangler uses. Tests apply pending migrations on their own before each test file runs.
 

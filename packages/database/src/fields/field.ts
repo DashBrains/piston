@@ -37,6 +37,10 @@ export class Field<B extends SQLiteColumnBuilderBase> {
   default(
     value: B['_']['data'] | (() => B['_']['data']),
   ): Field<NotNull<HasDefault<B>>> {
+    if (value instanceof Date && Number.isNaN(value.getTime())) {
+      throw new TypeError('A default must be a valid date.')
+    }
+
     return new Field((column) => {
       const builder = this.#build(column).notNull()
 
