@@ -35,6 +35,11 @@ export default [
     },
   },
   {
+    // Piston autoloads views, and TypeScript reports a name that is unknown.
+    files: ['{packages,examples}/**/*.tsx'],
+    rules: { 'react/jsx-no-undef': 'off' },
+  },
+  {
     // The fixtures use the packages of the one that tests them.
     files: ['packages/*/test/fixtures/**/*.{ts,tsx}'],
     rules: { 'import-x/no-extraneous-dependencies': 'off' },

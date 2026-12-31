@@ -71,9 +71,13 @@ export abstract class Controller {
   }
 }
 
-/** The names of the actions that a controller defines. */
+/**
+ * The names of the actions that a controller defines. TypeScript does not infer
+ * what a method returns to compare it with void, so an action can call
+ * `pathTo()` with its own controller.
+ */
 export type ActionName<C extends Controller> = Exclude<
-  { [K in keyof C]-?: C[K] extends () => unknown ? K : never }[keyof C],
+  { [K in keyof C]-?: C[K] extends () => void ? K : never }[keyof C],
   keyof Controller
 >
 
