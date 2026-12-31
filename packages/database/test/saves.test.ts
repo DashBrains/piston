@@ -71,7 +71,9 @@ test('still checks the fields that were not edited', async () => {
   await Item.create({ name: 'a', size: 1 })
   const item = await Strict.find(1)
 
-  await expect(item.update({ name: 'b' })).rejects.toThrow('size: Too small')
+  await expect(item.update({ name: 'b' })).rejects.toThrow(
+    'size: Must be at least 5',
+  )
 })
 
 test('rejects what a check returns when the field cannot hold it', async () => {
@@ -108,7 +110,9 @@ test('applies a limit to what a check returns', async () => {
   await createTables({ Tag })
   expect((await Tag.create({ name: '  abc  ' })).name).toBe('abc')
 
-  await expect(Tag.create({ name: 'abcdef' })).rejects.toThrow('name: Too big')
+  await expect(Tag.create({ name: 'abcdef' })).rejects.toThrow(
+    'name: Must have at most 5 characters',
+  )
 })
 
 test('rejects a required field that is undefined on a saved record', async () => {

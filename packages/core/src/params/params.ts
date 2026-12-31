@@ -3,6 +3,7 @@ import { routePath } from 'hono/route'
 import { type ZodError, type ZodObject, type output } from 'zod'
 import { convertField } from './convert.js'
 import { InvalidInput } from './invalid-input.js'
+import { validationMessage } from './messages.js'
 import { readInput } from './read-input.js'
 
 /**
@@ -97,7 +98,9 @@ async function parse(c: Context, schema: ZodObject): Promise<object> {
     if (value !== undefined) values[name] = value
   }
 
-  const result = await schema.safeParseAsync(values)
+  const result = await schema.safeParseAsync(values, {
+    error: validationMessage,
+  })
 
   if (!result.success) throw new InvalidInput(messagesByField(result.error))
 

@@ -37,9 +37,9 @@ test('lists the errors of every field and writes nothing', async () => {
   const errors = await errorsOf(Post.create(values))
 
   expect(errors).toEqual({
-    title: ['Too small: expected string to have >=2 characters'],
-    status: ['Invalid option: expected one of "draft"|"published"'],
-    views: ['Too small: expected number to be >=0'],
+    title: ['Must have at least 2 characters'],
+    status: ['Must be one of: draft, published'],
+    views: ['Must be at least 0'],
   })
 
   expect(statements).toEqual([])
@@ -68,13 +68,13 @@ test('checks the type of each field', async () => {
     at: '2026-01-01',
   } as never
 
-  expect(Object.keys(await errorsOf(Thing.create(wrong)))).toEqual([
-    'text',
-    'whole',
-    'decimal',
-    'flag',
-    'at',
-  ])
+  expect(await errorsOf(Thing.create(wrong))).toEqual({
+    text: ['Must be text'],
+    whole: ['Must be a whole number'],
+    decimal: ['Must be a number'],
+    flag: ['Must be true or false'],
+    at: ['Must be a valid date'],
+  })
 })
 
 test('keeps an edit made while a check runs', async () => {
@@ -93,7 +93,7 @@ test('validates a change, and reports it on update', async () => {
 
   expect(
     await errorsOf(post.update({ title: 'A title past the limit' })),
-  ).toEqual({ title: ['Too big: expected string to have <=20 characters'] })
+  ).toEqual({ title: ['Must have at most 20 characters'] })
 
   post.title = null as never
   expect(await errorsOf(post.save())).toEqual({ title: ['Required'] })
@@ -179,4 +179,20 @@ test('runs an async check, and stops at the first check that fails', async () =>
 
   expect(second).not.toHaveBeenCalled()
   expect((await Code.create({ code: 'new' })).code).toBe('new')
+})
+
+test('treats empty text as required only for minimum 1 and keeps custom messages', async () => {
+  class Entry extends Model.fields({
+    name: string().required().min(1),
+    password: string().required().min(8),
+    slug: string().required().check(z.string().min(3, 'Choose a longer name')),
+  }) {}
+
+  expect(
+    await errorsOf(Entry.create({ name: '', password: '', slug: '' })),
+  ).toEqual({
+    name: ['Required'],
+    password: ['Must have at least 8 characters'],
+    slug: ['Choose a longer name'],
+  })
 })

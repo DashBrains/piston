@@ -203,9 +203,9 @@ test('errors of every field come together, and nested ones have a path', async (
       ),
     ),
   ).toEqual({
-    name: ['Invalid input: expected string, received undefined'],
-    'address.city': ['Invalid input: expected string, received undefined'],
-    'tags.1': ['Too big: expected string to have <=3 characters'],
+    name: ['Required'],
+    'address.city': ['Required'],
+    'tags.1': ['Must have at most 3 characters'],
   })
 
   const error = await readParams(
