@@ -162,7 +162,12 @@ function parseField(argument: string, kind: 'model' | 'form'): ParsedField {
   }
 
   if (scalar === undefined) {
-    const { className: parent } = generatorName(parentName ?? name, 'model')
+    // The parent exists already, so its name stays as written.
+    const { className: parent } = generatorName(
+      parentName ?? name,
+      'model',
+      true,
+    )
 
     return { ...common, inputName: `${name}Id`, type: 'references', parent }
   }

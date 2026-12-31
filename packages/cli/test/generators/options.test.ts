@@ -91,6 +91,13 @@ test.each([
 
     expect(read('db/schema.json')).toContain(`"${table}"`)
 
+    const child = `kept:references=${name}:required`
+
+    expect(await run('g', 'model', 'Child', child)).toMatchObject({
+      status: 0,
+      stderr: '',
+    })
+
     if (controller === undefined) return
 
     expect(read('config/routes.ts')).toContain(`r.resources(${controller})`)

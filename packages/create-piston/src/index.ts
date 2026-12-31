@@ -188,9 +188,10 @@ async function resolveInputs(
       ).trim()
 
       directory = answer.length > 0 ? answer : defaultDirectory
-      // Reports a bad name before the next question.
-      resolveTarget(directory, cwd)
     }
+
+    // Reports a bad name before the next question.
+    resolveTarget(directory, cwd)
 
     let eslint = parsed.eslint ?? false
 

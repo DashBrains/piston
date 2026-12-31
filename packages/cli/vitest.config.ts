@@ -2,8 +2,11 @@ import { pistonTest } from './dist/vitest/index.js'
 
 const devServerTests = [
   'test/application.test.ts',
+  'test/db-reset.test.ts',
   'test/dev-command.test.ts',
   'test/errors-application.test.ts',
+  'test/local-database.test.ts',
+  'test/model-application.test.ts',
   'test/views-application.test.ts',
 ]
 

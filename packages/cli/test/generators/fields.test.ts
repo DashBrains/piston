@@ -6,7 +6,7 @@ test('normalizes names, references, falsy defaults and ISO times', () => {
     parseFields(
       [
         'published_at:datetime:default=2026-01-01T12:30:00Z:hidden',
-        'author:belongs_to=Users:required',
+        'author:belongs_to=User:required',
         'views:integer:default=0',
         'live:boolean:default=false',
         'body:text:default=',

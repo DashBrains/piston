@@ -283,6 +283,13 @@ describe('create-piston CLI', () => {
     expect(badName.stderr).toContain('Invalid application name "my app"')
     expect(badName.stdout).not.toContain('Add ESLint?')
 
+    const badArgument = await runCli(['my app', '--no-install', '--no-git'], {
+      answers: ['y'],
+    })
+
+    expect(badArgument.code).toBe(1)
+    expect(badArgument.stdout).not.toContain('Add ESLint?')
+
     const childError = await execFileAsync(
       process.execPath,
       [binPath, '--no-install', '--no-git'],
