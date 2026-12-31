@@ -24,11 +24,8 @@ export abstract class ApplicationForm {
     const schema = (this.constructor as typeof ApplicationForm)['~schema']
 
     for (const name of Object.keys(schema?.shape ?? {})) {
-      if (name in this || name === '~fields') {
-        throw new Error(
-          `A form cannot have a field named ${name}, because ${this.constructor.name} already uses that name. Rename the field.`,
-        )
-      }
+      // The class itself can add a method after fields() has checked.
+      requireFreeName(name, this, this.constructor.name)
 
       if (Object.hasOwn(values, name)) {
         Object.defineProperty(this, name, {
@@ -59,7 +56,19 @@ export abstract class ApplicationForm {
       static override readonly '~schema' = schema
     }
 
+    for (const name of Object.keys(schema.shape)) {
+      requireFreeName(name, WithSchema.prototype, this.name)
+    }
+
     return WithSchema
+  }
+}
+
+function requireFreeName(name: string, form: object, owner: string): void {
+  if (name in form || name === '~fields') {
+    throw new Error(
+      `A form cannot have a field named ${name}, because ${owner} already uses that name. Rename the field.`,
+    )
   }
 }
 

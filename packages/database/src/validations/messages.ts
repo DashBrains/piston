@@ -9,6 +9,7 @@ const emptyIsRequired: ReadonlySet<string> = new Set([
   'bigint',
   'date',
   'boolean',
+  'file',
 ])
 
 const typeMessages: ReadonlyMap<string, string> = new Map([
@@ -18,6 +19,7 @@ const typeMessages: ReadonlyMap<string, string> = new Map([
   ['date', 'Must be a valid date'],
   ['boolean', 'Must be true or false'],
   ['string', 'Must be text'],
+  ['file', 'Must be a file'],
   ['array', 'Must be a list'],
   ['tuple', 'Must be a list'],
 ])

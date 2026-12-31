@@ -35,6 +35,7 @@ const echo: Handler = async (c) => {
 export default routes((r) => {
   r.resources(PostsController, (nested) => nested.resources(CommentsController))
   r.resources(SessionsController)
+  r.resources(ProfilesController)
   r.get('/copies', PostsController, 'copies')
   r.get('/request-echo', echo)
   r.post('/request-echo', echo)

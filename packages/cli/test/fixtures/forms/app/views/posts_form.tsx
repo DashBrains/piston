@@ -10,6 +10,7 @@ export function PostsForm({ form }: { form: Form<Post> }) {
       <input {...form.input('score')} />
       <input {...form.input('publishedAt')} />
       <input {...form.input('token')} />
+      <input {...form.input('email')} />
       <ul>
         {form.errors().map((error) => (
           <li key={error}>{error}</li>

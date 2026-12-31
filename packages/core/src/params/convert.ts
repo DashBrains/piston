@@ -126,7 +126,7 @@ async function accepts(type: Type, value: unknown): Promise<boolean> {
 }
 
 /** What an empty text means for a type: null, a field left out or itself. */
-function emptyValue(type: Type): '' | null | undefined {
+export function emptyValue(type: Type): '' | null | undefined {
   const def = defOf(type)
   const inner = innerType(type)
   const empty = inner === undefined ? '' : emptyValue(inner)

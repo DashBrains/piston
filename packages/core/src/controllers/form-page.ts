@@ -63,8 +63,10 @@ export async function answerFailedForm({
     c.status(422)
     const answer = toResponse(c, await invoke(controller, page), 200)
 
-    // Without the form, a page would answer 422 and not say what is wrong.
-    return answer.status === 422 && !submission.shown ? undefined : answer
+    const isPage = answer.ok || answer.status === 422
+
+    // Without the form, a page would not say what is wrong.
+    return isPage && !submission.shown ? undefined : answer
   } catch (pageError) {
     c.status(200)
     controller[submissions].addError(pageError)
