@@ -3,7 +3,6 @@ title: Middleware and filters
 description: Hono middleware, controller before hooks and default form protection.
 features:
   Order of middleware and before actions: built
-  Loading a record before an action: not designed
   Middleware that is on by default: in progress
 ---
 
@@ -67,7 +66,40 @@ export class PostsController extends ApplicationController {
 - Returning a `Response` or throwing an error (such as Hono's `HTTPException`) stops the remaining hooks and skips the action.
 - `only` and `except` are mutually exclusive, and TypeScript checks every action name against the controller's actions. A base class uses `Before` without a class parameter so subclasses can add their own lists. TypeScript cannot check action names there, and a misspelled name in `only` would leave the hook out. List hooks without `only` or `except` in a base class, and use `skipBefore` in the subclass that differs.
 - `static skipBefore` removes hooks by function identity, optionally limited with `only` or `except`. A skip covers its own class and its base classes, and a subclass below it can add the hook again in its own `static before`.
-- A before hook only stops requests or mutates response headers on `controller.c`. It does not pass a loaded record to the action, so each action loads its own record.
+- A before hook only stops requests or mutates response headers on `controller.c`. It does not pass a loaded record to the action.
+
+## Sharing a record lookup
+
+When several actions need the same record, share the query in a `private` method on the controller.
+
+```ts title="app/controllers/admin_products_controller.ts"
+export class AdminProductsController extends ApplicationController {
+  async edit() {
+    const { store, product } = await this.findProduct()
+    return this.render(AdminProductsEdit, { store, product })
+  }
+
+  async archive() {
+    const { store, product } = await this.findProduct()
+    await product.update({ status: 'archived' })
+
+    return this.redirect(
+      pathTo(AdminProductsController, 'edit', store.id, product.id),
+    )
+  }
+
+  private async findProduct() {
+    const store = await Store.find(this.params.store)
+    const product = await Product.where({ storeId: store.id }).find(
+      this.params.id,
+    )
+
+    return { store, product }
+  }
+}
+```
+
+Piston has no hook that loads a record. An action that calls a method shows where its record comes from and which store it belongs to. TypeScript refuses a route to a `private` method. `r.resources` draws routes only for its own action names, such as `show`, so `findProduct` never gets one.
 
 ## Blocked form posts
 

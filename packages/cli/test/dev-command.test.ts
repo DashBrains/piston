@@ -209,6 +209,107 @@ test('piston dev parses options and rejects invalid arguments', async () => {
   expect((await runPiston(root, ['dev', '--help'])).status).toBe(0)
 })
 
+test('piston dev uses declared bindings and warns once about a missing secret', async () => {
+  const root = copyFixture('app')
+
+  writeFileSync(
+    path.join(root, 'cloudflare.config.ts'),
+    `import { bindings, defineWorker } from '../../../dist/config/index.js'
+    export default {
+      worker: defineWorker({
+        name: 'fixture',
+        env: {
+          ADMIN_OPEN: bindings.text('false'),
+          TEST_TOKEN: bindings.secret(),
+          MISSING_TOKEN: bindings.secret(),
+          SETTINGS: bindings.json({ limit: 3 }),
+          CACHE: bindings.kv(),
+          LIMIT: bindings.rateLimit({ namespace: '123', simple: { limit: 1, period: 60 } }),
+        },
+      }),
+    }`,
+  )
+
+  writeFileSync(path.join(root, '.dev.vars'), 'TEST_TOKEN=placeholder\n')
+
+  writeFileSync(
+    path.join(root, 'config/routes.ts'),
+    `const app = routes(() => {})
+    app.get('/', async (c) => {
+      await c.env.CACHE.put('test', 'value')
+      const limit = await c.env.LIMIT.limit({ key: 'test' })
+      return c.json({
+        open: c.env.ADMIN_OPEN,
+        settings: c.env.SETTINGS,
+        hasSecret: c.env.TEST_TOKEN === 'placeholder',
+        missingSecret: c.env.MISSING_TOKEN === undefined,
+        cache: await c.env.CACHE.get('test'),
+        allowed: limit.success,
+      })
+    })
+    export default app`,
+  )
+
+  const server = await startDev(root)
+
+  expect(await (await fetch(server.url)).json()).toEqual({
+    open: 'false',
+    settings: { limit: 3 },
+    hasSecret: true,
+    missingSecret: true,
+    cache: 'value',
+    allowed: true,
+  })
+
+  const log = server.stdout() + server.stderr()
+
+  const warnings = log
+    .split('\n')
+    .filter((line) => line.includes('MISSING_TOKEN'))
+
+  expect(warnings).toHaveLength(1)
+  expect(warnings[0]).toContain('.dev.vars')
+  expect(log).not.toContain('placeholder')
+  expect(await server.stop()).toBe(130)
+})
+
+test('piston dev uses a cloudflare.config.ts that is added while it runs', async () => {
+  const root = copyFixture('app')
+
+  writeFileSync(
+    path.join(root, 'config/routes.ts'),
+    `const app = routes(() => {})
+    app.get('/', (c) => c.json({ label: c.env.LABEL ?? null }))
+    export default app`,
+  )
+
+  const server = await startDev(root)
+  const label = async () => (await fetch(server.url)).json()
+  expect(await label()).toEqual({ label: null })
+
+  writeFileSync(
+    path.join(root, 'cloudflare.config.ts'),
+    `import { bindings, defineWorker } from '../../../dist/config/index.js'
+    export default {
+      worker: defineWorker({
+        name: 'fixture',
+        env: { LABEL: bindings.text('added') },
+      }),
+    }`,
+  )
+
+  await vi.waitFor(
+    async () => expect(await label()).toEqual({ label: 'added' }),
+    { timeout: 20_000, interval: 200 },
+  )
+
+  expect(readFileSync(path.join(root, '.piston/names.ts'), 'utf8')).toContain(
+    '../cloudflare.config.js',
+  )
+
+  expect(await server.stop()).toBe(130)
+})
+
 test('piston dev runs scheduled jobs and restarts when their cron changes', async () => {
   const root = copyFixture('jobs')
 

@@ -17,7 +17,7 @@ features:
 
 An application with `@pistonjs/database` in its `package.json` gets a D1 database named `DB` without a config file, in development, builds and tests. Models read and write through `db()`, which opens Drizzle on that `DB` binding.
 
-Postgres support is planned and not built yet. In that design, setting a Hyperdrive ID in `piston.config.ts` switches models to Postgres while keeping the model files the same, because field types such as `string()` and `datetime()` exist for both. Piston will open one Postgres client per request, job or object call, and Hyperdrive [cleans it up](https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/) when that call ends.
+Postgres support is planned and not built yet. In that design, a Hyperdrive binding in `cloudflare.config.ts` would switch models to Postgres while keeping the model files the same, because field types such as `string()` and `datetime()` exist for both. Piston will open one Postgres client per request, job or object call, and Hyperdrive [cleans it up](https://developers.cloudflare.com/hyperdrive/concepts/connection-lifecycle/) when that call ends.
 
 Durable Object storage for models is also planned and not built yet. Models that belong to a Durable Object will use that object's SQLite storage.
 

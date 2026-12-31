@@ -135,6 +135,26 @@ test('resource paths and pathTo use the controller names in a production build',
   expect(await resource.json()).toEqual({ path: '/blog_posts' })
   const nested = await fetch(new URL('/blog_posts/4/comments/5', url))
   expect(await nested.json()).toEqual({ blogPostId: '4', id: '5' })
+
+  const scoped = await fetch(new URL('/admin/acme/products', url))
+  expect(scoped.status).toBe(200)
+  expect(scoped.headers.get('x-admin-store')).toBe('acme')
+
+  expect(await scoped.json()).toEqual({
+    store: 'acme',
+    action: 'index',
+    path: '/admin/acme/products',
+  })
+
+  const scopedNested = await fetch(
+    new URL('/admin/acme/products/4/comments/5', url),
+  )
+
+  expect(await scopedNested.json()).toEqual({
+    store: 'acme',
+    productId: '4',
+    id: '5',
+  })
 })
 
 test('an app opened through a linked folder builds and runs', async () => {

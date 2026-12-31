@@ -85,11 +85,12 @@ export function pluralName(name: string): string {
 }
 
 export function parentId(name: string): string {
-  const camel = singularName(name)
-    .split('_')
-    .map((word, i) =>
-      i === 0 ? word : word.charAt(0).toUpperCase() + word.slice(1),
-    )
+  const words = name.split(/[_-]+/).filter(Boolean)
+  const last = words.pop() ?? ''
+
+  const camel = [...words, singular(last)].map((word, i) =>
+    i === 0 ? word : word.charAt(0).toUpperCase() + word.slice(1),
+  )
 
   return `${camel.join('')}Id`
 }

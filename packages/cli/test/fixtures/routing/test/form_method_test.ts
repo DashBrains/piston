@@ -169,3 +169,65 @@ test.each([
 
   expect(response.status).toBe(403)
 })
+
+test.each(['PATCH', 'PUT'])(
+  'a POST form runs %s on a scoped resource',
+  async (method) => {
+    const response = await exports.default.fetch(
+      `${origin}/admin/acme/products/5`,
+      formRequest('POST', method),
+    )
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-admin-store')).toBe('acme')
+
+    expect(await response.json()).toEqual({
+      store: 'acme',
+      id: '5',
+      method,
+    })
+  },
+)
+
+test('a POST form overrides to DELETE on a scoped resource and runs scoped middleware once', async () => {
+  class ScopedProductsController extends AdminProductsController {}
+
+  let runs = 0
+
+  const app = routes((r) => {
+    r.scope('/admin/:store', (r) => {
+      r.use(async (_c, next) => {
+        runs += 1
+        await next()
+      })
+
+      r.resources(ScopedProductsController, { path: 'products' })
+    })
+  })
+
+  const deleted = await app.request(
+    `${origin}/admin/acme/products/5`,
+    formRequest('POST', 'DELETE'),
+  )
+
+  expect(deleted.status).toBe(204)
+  expect(runs).toBe(1)
+
+  const body = new FormData()
+  body.set('title', 'Updated')
+
+  const patched = await app.request(
+    `${origin}/admin/acme/products/5?_method=PATCH`,
+    { method: 'POST', body, headers: { origin } },
+  )
+
+  expect(patched.status).toBe(200)
+
+  expect(await patched.json()).toEqual({
+    store: 'acme',
+    id: '5',
+    method: 'PATCH',
+  })
+
+  expect(runs).toBe(2)
+})

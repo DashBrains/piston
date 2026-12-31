@@ -4,15 +4,15 @@ description: Planned way to use any Cloudflare service without wiring.
 features:
   kv() and ai(): designed
   Bindings added by the build: designed
-  Any other binding from settings: designed
+  Explicit bindings in Cloudflare config: built
 ---
 
 <Callout title="Draft">
-  Calls that return Cloudflare's own objects are agreed. The rest is a proposal.
-  Nothing on this page is built.
+  The binding helpers and automatic binding discovery are planned. Explicit
+  Cloudflare bindings work today.
 </Callout>
 
-Piston does not wrap services that Cloudflare already makes easy to call. It adds the binding and returns Cloudflare's own object, with Cloudflare's types.
+The planned helpers add bindings and return Cloudflare's objects with their types.
 
 ```ts
 await bucket().put('exports/june.csv', csv)
@@ -20,11 +20,11 @@ await kv().put('banner', 'Closed on Monday')
 const answer = await ai().run(model, { prompt })
 ```
 
-The build finds these calls and adds each binding to the application's configuration. The Cloudflare documentation applies as written.
+The planned build step would find these calls and add each binding to the application's configuration.
 
 ## Other services
 
-Add any other binding in `piston.config.ts`, which accepts every Cloudflare setting. Read it from the Hono context, as in `this.c.env.VECTORS`.
+Declare a binding in [`cloudflare.config.ts`](/docs/design/foundations/configuration). Read it from the Hono context, as in `this.c.env.VECTORS`, or import `env` from `cloudflare:workers`.
 
 | Service                   | Cloudflare documentation                                                                                                 |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -44,4 +44,3 @@ Add any other binding in `piston.config.ts`, which accepts every Cloudflare sett
 ## Open questions
 
 - Where does a class that Cloudflare defines, such as a workflow or an agent, go in `app/`?
-- How does code outside a controller, such as a service, read a binding from `piston.config.ts` with its type?

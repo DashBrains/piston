@@ -260,3 +260,76 @@ test('a hook that refused the action also guards the page of its form', async ()
   expect(await response.text()).not.toContain('Secret title')
   expect(response.headers.get('x-edit')).toBeNull()
 })
+
+test('a failed form and redirect work inside a scoped resource with custom path', async () => {
+  class AdminPostsController extends Controller {
+    new() {
+      this.c.header('x-store', this.params.store)
+
+      return this.render(PostsForm, { form: this.form(Post) })
+    }
+
+    async create() {
+      const input = await this.params.permit(Post, 'title', 'body')
+      const post = await Post.create(input)
+
+      return this.redirect(
+        pathTo(AdminPostsController, 'edit', this.params.store, post.id),
+      )
+    }
+
+    async edit() {
+      this.c.header('x-store', this.params.store)
+      const post = await Post.find(this.params.id)
+
+      return this.render(PostsForm, { form: this.form(post) })
+    }
+
+    async update() {
+      const post = await Post.find(this.params.id)
+      await post.update(await this.params.permit(post, 'title', 'body'))
+
+      return this.redirect(
+        pathTo(AdminPostsController, 'edit', this.params.store, post.id),
+      )
+    }
+  }
+
+  const app = routes((r) => {
+    r.scope('/admin/:store', (r) => {
+      r.resources(AdminPostsController, { path: 'posts' })
+    })
+  })
+
+  const failedCreate = await app.request('https://app.test/admin/acme/posts', {
+    method: 'POST',
+    headers: { accept: 'text/html', origin: 'https://app.test' },
+    body: new URLSearchParams({ title: 'x' }),
+  })
+
+  expect(failedCreate.status).toBe(422)
+  expect(failedCreate.headers.get('x-store')).toBe('acme')
+  expect(await failedCreate.text()).toContain('aria-invalid="true"')
+
+  const created = await app.request('https://app.test/admin/acme/posts', {
+    method: 'POST',
+    headers: { accept: 'text/html', origin: 'https://app.test' },
+    body: new URLSearchParams({ title: 'Scoped post' }),
+  })
+
+  expect(created.status).toBe(303)
+  const location = created.headers.get('location') ?? ''
+  expect(location).toMatch(/^\/admin\/acme\/posts\/\d+\/edit$/)
+
+  const editPath = location.replace(/\/edit$/, '')
+
+  const failedUpdate = await app.request(`https://app.test${editPath}`, {
+    method: 'PATCH',
+    headers: { accept: 'text/html', origin: 'https://app.test' },
+    body: new URLSearchParams({ title: 'x' }),
+  })
+
+  expect(failedUpdate.status).toBe(422)
+  expect(failedUpdate.headers.get('x-store')).toBe('acme')
+  expect(await failedUpdate.text()).toContain('value="x"')
+})

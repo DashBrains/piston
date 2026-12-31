@@ -17,6 +17,19 @@ export default routes((r) => {
     child.resources(CommentsController),
   )
 
+  r.scope('/admin/:store', (r) => {
+    r.use(async (c, next) => {
+      await next()
+      c.header('x-admin-store', c.req.param('store') ?? '')
+    })
+
+    r.resources(AdminProductsController, { path: 'products' }, (child) =>
+      child.resources(CommentsController),
+    )
+
+    r.patch('/products/:id/archive', AdminProductsController, 'archive')
+  })
+
   r.get('/article/:id', PostsController, 'show')
   r.post('/write', PostsController, 'create')
   r.put('/write', PostsController, 'edit')

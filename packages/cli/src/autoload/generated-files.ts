@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { databasePackage, jobsPackage } from '../application-packages.js'
 import { scheduleFile } from '../schedules/read.js'
+import { cloudflareConfigFile } from '../worker-settings.js'
 import { type AppClasses } from './app-classes.js'
 import { typeDeclarationsFor } from './piston-names.js'
 import { renderRuntimeTypes } from './runtime-types.js'
@@ -35,7 +36,12 @@ export function writeGeneratedFiles(
     [classesFile]: renderClasses(classes),
     [loadedClassesFile]: renderLoadedClasses(classes),
     // Not a .d.ts file, because skipLibCheck hides errors in those.
-    [`${folder}/names.ts`]: renderNames(classes, packages, pistonNames),
+    [`${folder}/names.ts`]: renderNames(
+      classes,
+      packages,
+      pistonNames,
+      existsSync(`${root}/${cloudflareConfigFile}`),
+    ),
     [`${folder}/runtime.d.ts`]: renderRuntimeTypes(new Set(classes.keys())),
     // The queue consumer passes the classes on without looking at their types.
     ...(packages.has(jobsPackage) && {
@@ -111,6 +117,7 @@ function renderNames(
   classes: AppClasses,
   packages: ReadonlySet<string>,
   pistonNames: ReadonlyMap<string, string>,
+  hasCloudflareConfig: boolean,
 ): string {
   const sources = new Map(pistonNames)
   for (const [name, file] of classes) sources.set(name, importPath(file))
@@ -131,12 +138,25 @@ function renderNames(
       : []),
   ]
 
+  const frameworkBindings = [
+    ...(packages.has(databasePackage) ? ["'DB'"] : []),
+    ...(packages.has(jobsPackage) ? ["'JOBS'", "'FAILED_JOBS'"] : []),
+  ]
+
+  const omit = frameworkBindings.join(' | ') || 'never'
+
   return [
     ...globalNames(sources),
     ...typeDeclarationsFor(packages),
     '  namespace Cloudflare {',
-    ...(bindings.length > 0
-      ? ['    interface Env {', ...bindings, '    }']
+    ...(hasCloudflareConfig || bindings.length > 0
+      ? [
+          hasCloudflareConfig
+            ? `    interface Env extends Omit<import('@pistonjs/cli/config').ConfigEnv<typeof import('${importPath(cloudflareConfigFile)}').default>, ${omit}> {`
+            : '    interface Env {',
+          ...bindings,
+          '    }',
+        ]
       : []),
     '    interface GlobalProps {',
     `      mainModule: typeof import('./worker.js')`,

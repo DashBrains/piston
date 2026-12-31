@@ -203,12 +203,20 @@ function parseField(
 
   const rawDefault = options.get('default')
 
-  if (rawDefault !== undefined && common.required) {
+  if (kind !== 'model' && rawDefault !== undefined && common.required) {
     throw new Error('Omit required when a field has a default.')
   }
 
   const defaultValue =
     rawDefault === undefined ? undefined : parseDefault(scalar, rawDefault)
+
+  if (
+    common.required &&
+    typeof defaultValue === 'string' &&
+    defaultValue.trim() === ''
+  ) {
+    throw new Error('A required field cannot have a blank default.')
+  }
 
   const comparable =
     typeof defaultValue === 'string' ? defaultValue.length : defaultValue

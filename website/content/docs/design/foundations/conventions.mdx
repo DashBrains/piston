@@ -66,7 +66,7 @@ test/
   models/post_test.ts
 ```
 
-`app/controllers/`, `app/models/`, `app/jobs/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `config/schedule.ts`, `db/migrate/` and `db/schema.json` are built. Objects, channels, services, `db/objects/` and `piston.config.ts` are planned.
+`app/controllers/`, `app/models/`, `app/jobs/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `config/schedule.ts`, `db/migrate/` and `db/schema.json` are built. Objects, channels, services and `db/objects/` are planned.
 
 For `.ts` files outside `app/views/`, the file name is the class name in snake case, so `posts_controller.ts` holds `PostsController`. Subfolders only group those files and are not part of the class name.
 
@@ -74,7 +74,7 @@ For `.tsx` files inside `app/views/`, both the folder names under `app/views/` a
 
 A new application gets a base class for each folder, such as `ApplicationController`, `ApplicationModel` and `ApplicationJob`. Put behavior there when every class of that kind needs it.
 
-You do not maintain a Cloudflare config file. Piston works out the configuration from these files and installed packages when it runs, builds or tests the application. An optional `piston.config.ts` (planned) will hold settings that have no default, such as a custom domain or a Hyperdrive ID, and accept any Cloudflare setting that Piston does not cover.
+Piston works out the default Worker configuration from these files and installed packages. Add [application settings and bindings](/docs/design/foundations/configuration) in an optional `cloudflare.config.ts` at the application root.
 
 ## Packages
 

@@ -14,6 +14,7 @@ import { databaseBinding } from '../database/binding.js'
 import { migrationsDirectory } from '../migrations/directory.js'
 import { workerSettings } from '../worker-settings.js'
 import { scheduleFile } from '../schedules/read.js'
+import { readTestBindings } from './bindings.js'
 import { storageSetup, writeStorageSetup } from './storage-setup.js'
 
 /** Runs a Piston application's tests inside the Workers runtime. */
@@ -21,15 +22,23 @@ export function pistonTest(): PluginOption[] {
   let root = process.cwd()
   let database = false
   let jobs = false
+  let bindings: Awaited<ReturnType<typeof readTestBindings>>
 
   return [
     {
       name: 'piston:test',
-      async config(config) {
+      async config(config, { mode }) {
         root = normalizePath(realpathSync(config.root ?? process.cwd()))
         const dependencies = applicationPackages(root)
         database = dependencies.has(databasePackage)
         jobs = dependencies.has(jobsPackage)
+
+        const reserved = new Set([
+          ...(database ? [databaseBinding] : []),
+          ...(jobs ? ['JOBS', 'FAILED_JOBS'] : []),
+        ])
+
+        bindings = await readTestBindings(root, mode, reserved)
         await writeStorageSetup(root, { database, jobs })
 
         return {
@@ -94,6 +103,7 @@ export function pistonTest(): PluginOption[] {
       main: workerEntry,
       miniflare: {
         ...workerSettings,
+        ...(bindings !== undefined && { bindings }),
         ...(database && {
           d1Databases: { [databaseBinding]: databaseBinding },
         }),

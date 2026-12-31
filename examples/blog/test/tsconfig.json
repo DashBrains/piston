@@ -1,4 +1,13 @@
 {
   "extends": "../tsconfig.json",
-  "include": ["./**/*", ".piston/names.ts", "../.piston/**/*"]
+  "include": [
+    "./**/*",
+    ".piston/names.ts",
+    "../.piston/**/*",
+    "../lib",
+    "../*.d.ts",
+    "../app/**/*.d.ts",
+    "../config/**/*.d.ts",
+    "../db/**/*.d.ts"
+  ]
 }
