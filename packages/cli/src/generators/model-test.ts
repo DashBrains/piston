@@ -49,6 +49,7 @@ export function modelTest(
       : [
           `${bodyIndent}  const record =`,
           `${bodyIndent}    await ${factoryName}.create(${argument})`,
+          '',
         ]
 
   const body =
@@ -63,6 +64,7 @@ export function modelTest(
           `${bodyIndent}  const values = {`,
           ...values,
           `${bodyIndent}  }`,
+          '',
           ...create,
           `${bodyIndent}  const found = await ${className}.find(record.id)`,
           '',
