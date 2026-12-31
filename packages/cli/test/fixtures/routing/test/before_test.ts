@@ -141,5 +141,17 @@ export function types(): void {
   void pathTo(PostsController, 'show', {})
   // @ts-expect-error Only a defined action can be drawn.
   routes((r) => r.patch('/invalid', HooksController, 'missing'))
-  void [invalid, BadSkipController]
+  // @ts-expect-error A private method cannot be routed.
+  routes((r) => r.get('/find', AdminProductsController, 'findProduct'))
+  // @ts-expect-error A private method cannot be the root action.
+  routes((r) => r.root(AdminProductsController, 'findProduct'))
+  // @ts-expect-error A private method cannot be reversed with pathTo.
+  void pathTo(AdminProductsController, 'findProduct', 'acme')
+
+  const privateBefore: Before<AdminProductsController> = [
+    // @ts-expect-error A private method is not an action in before hooks.
+    [base, { only: ['findProduct'] }],
+  ]
+
+  void [invalid, BadSkipController, privateBefore]
 }

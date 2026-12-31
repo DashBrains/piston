@@ -10,6 +10,7 @@ import { RouteNotFound, runRescue } from '../errors/index.js'
 import { parentId, resourceName } from '../names/index.js'
 import { formMethod } from './form-method.js'
 import { type ActionRoute, rememberPaths } from './path-to.js'
+import { resourcePath, scopePath } from './paths.js'
 
 interface RouteMethod {
   <P extends string>(
@@ -23,8 +24,12 @@ interface RouteMethod {
   ): void
 }
 
+export interface ResourceOptions {
+  readonly path?: string | undefined
+}
+
 export interface RouteBuilder {
-  /** Answers `GET /` with an action. */
+  /** Answers `GET /` (or the current prefix) with an action. */
   root<C extends Controller>(
     controllerClass: ControllerClass<C>,
     action: ActionName<NoInfer<C>>,
@@ -36,8 +41,14 @@ export interface RouteBuilder {
   delete: RouteMethod
   use(...handlers: MiddlewareHandler[]): void
   use(path: string, ...handlers: MiddlewareHandler[]): void
+  scope(path: string, draw: (r: RouteBuilder) => void): void
   resources(
     controllerClass: ControllerClass<Controller>,
+    nested?: (r: RouteBuilder) => void,
+  ): void
+  resources(
+    controllerClass: ControllerClass<Controller>,
+    options: ResourceOptions,
     nested?: (r: RouteBuilder) => void,
   ): void
 }
@@ -129,8 +140,25 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
           app.use(prefix ? `${prefix}/*` : '*', path, ...handlers)
         }
       },
-      resources(controller, nested) {
-        const name = resourceName(controller.name)
+      scope(path, draw) {
+        draw(builder(fullPath(scopePath(path))))
+      },
+      resources(
+        controller: ControllerClass<Controller>,
+        optionsOrNested?: ResourceOptions | ((r: RouteBuilder) => void),
+        maybeNested?: (r: RouteBuilder) => void,
+      ) {
+        const options =
+          typeof optionsOrNested === 'function' ? undefined : optionsOrNested
+
+        const nested =
+          typeof optionsOrNested === 'function' ? optionsOrNested : maybeNested
+
+        const name =
+          options?.path === undefined
+            ? resourceName(controller.name)
+            : resourcePath(options.path)
+
         const path = fullPath(name)
 
         const actions = resourceRoutes.filter(

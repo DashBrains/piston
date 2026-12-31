@@ -217,3 +217,284 @@ test('an empty path inside a resource is the path of its parent', () => {
 
   expect(pathTo(SummariesController, 'show', 5)).toBe('/reports/5')
 })
+
+test('scope prefixes resources with custom path, nested resources, verbs and middleware', async () => {
+  const index = await request('/admin/acme/products')
+
+  expect(index.status).toBe(200)
+  expect(index.headers.get('x-admin-store')).toBe('acme')
+
+  expect(await index.json()).toEqual({
+    store: 'acme',
+    action: 'index',
+    path: '/admin/acme/products',
+  })
+
+  expect((await request('/posts')).headers.get('x-admin-store')).toBeNull()
+
+  const nested = await request('/admin/acme/products/5/comments/8')
+
+  expect(nested.status).toBe(200)
+  expect(nested.headers.get('x-admin-store')).toBe('acme')
+
+  expect(await nested.json()).toEqual({
+    store: 'acme',
+    productId: '5',
+    id: '8',
+  })
+
+  const archive = await request('/admin/acme/products/5/archive', {
+    method: 'PATCH',
+    headers: { origin: 'https://app.test' },
+  })
+
+  expect(archive.status).toBe(200)
+  expect(archive.headers.get('x-admin-store')).toBe('acme')
+
+  expect(await archive.json()).toEqual({
+    store: 'acme',
+    id: '5',
+    action: 'archive',
+  })
+
+  const redirect = await request('/admin/acme/products?redirect=1', {
+    method: 'POST',
+    headers: { origin: 'https://app.test' },
+    redirect: 'manual',
+  })
+
+  expect(redirect.status).toBe(303)
+  expect(redirect.headers.get('location')).toBe('/admin/acme/products/1')
+  expect(redirect.headers.get('x-admin-store')).toBe('acme')
+})
+
+test('scope works with root, nested scopes, resources blocks and scoped middleware', async () => {
+  class DashboardController extends Controller {
+    index() {
+      return { store: this.params.store, page: 'dashboard' }
+    }
+  }
+
+  class SettingsController extends Controller {
+    show() {
+      return { store: this.params.store, section: 'settings' }
+    }
+  }
+
+  class ArticlesController extends Controller {
+    index() {
+      return { store: this.params.store }
+    }
+  }
+
+  class VariantsController extends Controller {
+    show() {
+      return this.c.req.param()
+    }
+  }
+
+  const app = routes((r) => {
+    r.get('/admin', (c) => c.text('admin'))
+    r.get('/admin-other', (c) => c.text('admin-other'))
+    r.get('/public', (c) => c.text('public'))
+
+    r.scope('/admin/:store', (r) => {
+      r.use(async (c, next) => {
+        await next()
+        c.header('x-scope', c.req.param('store') ?? '')
+      })
+
+      r.use('/v2/settings', async (c, next) => {
+        await next()
+        c.header('x-settings', '1')
+      })
+
+      r.root(DashboardController, 'index')
+
+      r.scope('v2', (r) => {
+        r.get('/settings', SettingsController, 'show')
+      })
+
+      r.resources(ArticlesController, { path: 'blog-posts' }, (r) => {
+        r.scope('/catalog', (r) => {
+          r.resources(VariantsController, { path: '/variants' })
+        })
+      })
+    })
+  })
+
+  const root = await app.request('/admin/acme')
+  expect(root.status).toBe(200)
+  expect(root.headers.get('x-scope')).toBe('acme')
+  expect(await root.json()).toEqual({ store: 'acme', page: 'dashboard' })
+
+  const settings = await app.request('/admin/acme/v2/settings')
+  expect(settings.status).toBe(200)
+  expect(settings.headers.get('x-scope')).toBe('acme')
+  expect(settings.headers.get('x-settings')).toBe('1')
+  expect(await settings.json()).toEqual({ store: 'acme', section: 'settings' })
+
+  const variant = await app.request(
+    '/admin/acme/blog-posts/5/catalog/variants/9',
+  )
+
+  expect(variant.status).toBe(200)
+  expect(variant.headers.get('x-scope')).toBe('acme')
+
+  expect(await variant.json()).toEqual({
+    store: 'acme',
+    blogPostId: '5',
+    id: '9',
+  })
+
+  for (const outside of ['/admin', '/admin-other', '/public']) {
+    const response = await app.request(outside)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-scope')).toBeNull()
+  }
+
+  expect(pathTo(DashboardController, 'index', 'acme')).toBe('/admin/acme')
+
+  expect(pathTo(SettingsController, 'show', 'acme')).toBe(
+    '/admin/acme/v2/settings',
+  )
+
+  expect(pathTo(VariantsController, 'show', 'acme', 5, 9)).toBe(
+    '/admin/acme/blog-posts/5/catalog/variants/9',
+  )
+})
+
+test('pathTo builds scoped paths with values in path order', () => {
+  expect(pathTo(AdminProductsController, 'index', 'acme')).toBe(
+    '/admin/acme/products',
+  )
+
+  expect(pathTo(AdminProductsController, 'show', 'acme', 5)).toBe(
+    '/admin/acme/products/5',
+  )
+
+  expect(pathTo(AdminProductsController, 'archive', 'acme', 5)).toBe(
+    '/admin/acme/products/5/archive',
+  )
+})
+
+test('resources with empty options keeps the class name', async () => {
+  class StoreItemsController extends Controller {
+    index() {
+      return { ok: true }
+    }
+  }
+
+  const app = routes((r) => {
+    r.resources(StoreItemsController, {})
+  })
+
+  expect(await (await app.request('/store_items')).json()).toEqual({ ok: true })
+  expect(pathTo(StoreItemsController, 'index')).toBe('/store_items')
+})
+
+test.each([
+  ['', 'cannot be empty'],
+  ['   ', 'cannot be empty'],
+  ['/', 'cannot be empty'],
+  ['///', 'cannot be empty'],
+  ['/admin/', 'cannot end with "/"'],
+  ['admin/', 'cannot end with "/"'],
+  ['//admin', 'cannot contain empty segments'],
+  ['/admin//store', 'cannot contain empty segments'],
+  ['/admin/*', 'cannot contain "*"'],
+  ['/admin/.', 'cannot contain "*"'],
+  ['/admin/..', 'cannot contain "*"'],
+  ['/admin bad', 'cannot contain spaces'],
+  ['/admin#top', 'cannot contain spaces'],
+])('scope refuses invalid path %j', (badPath, message) => {
+  expect(() => routes((r) => r.scope(badPath, () => {}))).toThrow(message)
+})
+
+test.each([
+  ['', 'cannot be empty'],
+  ['   ', 'cannot be empty'],
+  ['/', 'cannot be empty'],
+  ['///', 'cannot be empty'],
+  ['products/', 'must be a single segment'],
+  ['/products/', 'must be a single segment'],
+  ['admin/products', 'must be a single segment'],
+  ['/admin/products', 'must be a single segment'],
+  ['admin/products/', 'must be a single segment'],
+  ['//products', 'cannot contain empty segments'],
+  [':products', 'must be a plain word'],
+  ['*', 'must be a plain word'],
+  ['.', 'must be a plain word'],
+  ['..', 'must be a plain word'],
+  ['products?a=1', 'must be a plain word'],
+  ['products#top', 'must be a plain word'],
+  ['my products', 'must be a plain word'],
+  ['---', 'must be a plain word'],
+])('resources refuses invalid path option %j', (badPath, message) => {
+  class InvalidPathController extends Controller {
+    index(): void {}
+  }
+
+  expect(() =>
+    routes((r) => r.resources(InvalidPathController, { path: badPath })),
+  ).toThrow(message)
+})
+
+test('RouteNotFound works inside scopes and uses ApplicationController.rescue', async () => {
+  const missing = await request('/admin/acme/missing')
+  expect(missing.status).toBe(404)
+  expect(missing.headers.get('x-admin-store')).toBe('acme')
+
+  class ApplicationController extends Controller {
+    override rescue(error: unknown) {
+      if (error instanceof RouteNotFound) {
+        return this.json({ rescued: 'not_found' }, 404)
+      }
+
+      return super.rescue(error)
+    }
+  }
+
+  class ScopedOnlyController extends ApplicationController {
+    index() {
+      return { ok: true }
+    }
+  }
+
+  const app = routes((r) => {
+    r.scope('/admin/:store', (r) => {
+      r.resources(ScopedOnlyController, { path: 'items' })
+    })
+  })
+
+  const notFound = await app.request('/admin/acme/unknown')
+  expect(notFound.status).toBe(404)
+  expect(await notFound.json()).toEqual({ rescued: 'not_found' })
+})
+
+test('a private helper method on a controller is not drawn as a resource route', async () => {
+  class ScopedLookupController extends Controller {
+    index() {
+      return { store: this.params.store, items: [this.findProduct()] }
+    }
+
+    private findProduct() {
+      return 'secret'
+    }
+  }
+
+  const app = routes((r) => {
+    r.scope('/admin/:store', (r) => {
+      r.resources(ScopedLookupController, { path: 'products' })
+    })
+  })
+
+  expect(await (await app.request('/admin/acme/products')).json()).toEqual({
+    store: 'acme',
+    items: ['secret'],
+  })
+
+  expect((await app.request('/admin/acme/products/findProduct')).status).toBe(
+    404,
+  )
+})

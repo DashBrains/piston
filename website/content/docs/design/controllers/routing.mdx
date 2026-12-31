@@ -7,16 +7,16 @@ features:
   Resource routes: built
   Routes with a handler: built
   Hono middleware: built
-  Nested resources and prefixes: in progress
+  Nested resources and prefixes: built
   Subdomains and custom domains: not designed
   Links to routes: built
 ---
 
 <Callout title="Draft">
   `routes`, `r.root`, verb methods with a Hono handler or a controller action,
-  `r.use`, `r.resources` (including nested resources), `_method` form overrides
-  and `pathTo` are agreed and built in `@pistonjs/core`. Standalone path
-  prefixes, subdomains and custom domains are not designed yet.
+  `r.use`, `r.scope`, `r.resources` (including nested resources and the `path`
+  option), `_method` form overrides and `pathTo` are agreed and built in
+  `@pistonjs/core`. Subdomains and custom domains are not designed yet.
 </Callout>
 
 Every route lives in `config/routes.ts`, which exports the Hono app that `routes()` returns.
@@ -49,6 +49,8 @@ Each verb method (`r.get`, `r.post`, `r.put`, `r.patch`, `r.delete`) accepts eit
 
 `r.resources` strips `Controller` from the class name and converts it to snake case, so `PostsController` answers at `/posts` and `BlogPostsController` answers at `/blog_posts`.
 
+Pass `{ path }` as the second argument to replace the last segment of the address only. When a nested block follows, `{ path }` comes before the callback. The parent parameter name in nested routes follows `path`, so `{ path: 'products' }` gives `:productId` and `{ path: 'blog-posts' }` gives `:blogPostId`. `path` must be a single static segment without a trailing `/`. Use `r.scope()` for a prefix.
+
 A resource `create` action answers with status 201 when it returns data without setting a status on `this.c`. Any action that returns nothing answers with status 204, unless it sets a status other than 200.
 
 ## Nested resources
@@ -67,6 +69,25 @@ In this example, `CommentsController.create` answers `POST /posts/:postId/commen
 
 Keep nesting one level deep. Deeper paths make URLs and parameter lists harder to follow than flat routes for deeper resources.
 
+## Shared prefixes
+
+`r.scope(path, draw)` puts one prefix before every route drawn inside its callback. It applies to verb methods, `r.root`, `r.resources`, `r.use` and further scopes. It works at the top level, inside another scope and inside a nested `r.resources` block.
+
+```ts title="config/routes.ts"
+export default routes((r) => {
+  r.scope('/admin/:store', (r) => {
+    r.use(requireStoreAdmin)
+    r.root(AdminOrdersController, 'index')
+    r.resources(AdminProductsController, { path: 'products' })
+    r.patch('/products/:id/archive', AdminProductsController, 'archive')
+  })
+})
+```
+
+`r.use(handler)` without a path inside a scope runs for the prefix and everything below it, and for nothing else. Write extra resource actions as regular verb routes inside the scope. Piston has no `namespace` helper and does not remove part of a controller class name.
+
+`r.scope` refuses a prefix that cannot work, such as an empty path, a path ending in `/`, or a path with empty segments or wildcards.
+
 ## Hono middleware
 
 The builder wraps a Hono app, so any Hono middleware works with `r.use()`.
@@ -82,7 +103,7 @@ export default routes((r) => {
 })
 ```
 
-Calling `r.use(handler)` without a path applies the middleware to `*` at the top level or to the current prefix inside a nested resource callback.
+Calling `r.use(handler)` without a path applies the middleware to `*` at the top level, or to the current prefix and everything below it inside a scope or a nested resource callback.
 
 ## HTML form methods
 
@@ -116,6 +137,7 @@ Piston ignores any other value of `_method`, and ignores `_method` in JSON and i
 pathTo(PostsController, 'index') // '/posts'
 pathTo(PostsController, 'show', 5) // '/posts/5'
 pathTo(CommentsController, 'show', 5, 8) // '/posts/5/comments/8'
+pathTo(AdminProductsController, 'show', store.slug, 5) // '/admin/acme/products/5'
 ```
 
 `pathTo` encodes each value with `encodeURIComponent` and supports Hono path constraints such as `/quotes/:id{[0-9]{2}}`. TypeScript checks that the controller defines the action, and `pathTo` throws at runtime when the action has no route or receives the wrong number of values. It also refuses an empty value, `.` and `..`, because a browser turns a path with one of them into another path.
@@ -124,5 +146,4 @@ The first route drawn for an action wins. A controller that is nested under two 
 
 ## Open questions
 
-- How do standalone path prefixes and extra resource actions look?
 - How does a route match a subdomain or a custom domain?

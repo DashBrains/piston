@@ -68,7 +68,7 @@ export class PostsController extends ApplicationController {
 
 Hooks run from the base class down to the subclass, in declaration order within each class. Returning a `Response` or throwing an error in a hook stops the request and skips later hooks and the action. TypeScript rejects an unknown action name and rejects passing both `only` and `except`.
 
-A before hook only stops requests or sets response headers. It does not pass a loaded record to the action, so each action loads its own record.
+A before hook only stops requests or sets response headers. It does not pass a loaded record to the action. Share a lookup across actions with a `private` method on the controller (see [Sharing a record lookup](/docs/design/controllers/middleware#sharing-a-record-lookup)).
 
 A list in `ApplicationController` runs first in every subclass. Use `static skipBefore` to leave one of its functions out by function identity.
 

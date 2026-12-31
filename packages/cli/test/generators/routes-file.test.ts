@@ -139,3 +139,41 @@ test('expands an already formatted multiline concise arrow', async () => {
     `export default routes((r) => {\n${expression}\n  r.resources(PostsController)\n})\n`,
   )
 })
+
+test('adds a top-level resource beside scopes and ignores a scoped registration', async () => {
+  const scope = `  r.scope('/admin/:store', (r) => {
+    r.resources(AdminProductsController, { path: 'products' })
+    r.resources(PostsController)
+  })`
+
+  const source = `export default routes((r) => {\n${scope}\n})\n`
+
+  expect((await edit(source))?.file?.content).toBe(
+    `export default routes((r) => {\n${scope}\n  r.resources(PostsController)\n})\n`,
+  )
+})
+
+test('expands a concise arrow containing a scope', async () => {
+  const scope = `  r.scope('/admin/:store', (r) => {
+    r.resources(AdminProductsController, { path: 'products' })
+  })`
+
+  const source = `export default routes((r) =>\n${scope},\n)\n`
+
+  expect((await edit(source))?.file?.content).toBe(
+    `export default routes((r) => {\n${scope}\n  r.resources(PostsController)\n})\n`,
+  )
+})
+
+test('leaves a top-level resource with a path option untouched', async () => {
+  const source =
+    "export default routes((r) => r.resources(PostsController, { path: 'articles' }))\n"
+
+  expect(await edit(source)).toEqual({
+    file: {
+      path: 'config/routes.ts',
+      content: source,
+      edit: { verb: 'route', previous: source },
+    },
+  })
+})
