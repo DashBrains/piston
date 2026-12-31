@@ -42,6 +42,7 @@ export async function rehearse(
     }
 
     await runChanges(database, changes.sql)
+    await requireWorkingObjects(database)
   } finally {
     await close()
   }
@@ -56,6 +57,24 @@ async function runChanges(
   } catch (cause) {
     throw new Error(
       `${migrationsDirectory}: The SQL for this change fails on a blank database, so Piston did not write it. ${String(cause)}`,
+      { cause },
+    )
+  }
+}
+
+/**
+ * A view, or a trigger on another table, can use a column that is gone. SQLite
+ * notices when it renames a table, and otherwise when the application uses it.
+ */
+async function requireWorkingObjects(database: LocalDatabase): Promise<void> {
+  try {
+    await runBatch(database, [
+      'CREATE TABLE `__piston_check` (id INTEGER)',
+      'ALTER TABLE `__piston_check` RENAME TO `__piston_checked`',
+    ])
+  } catch (cause) {
+    throw new Error(
+      `${migrationsDirectory}: This change breaks a view or a trigger that a migration made, so Piston did not write it. Drop that view or trigger in a migration from --empty, generate this change, and then make it again. ${String(cause)}`,
       { cause },
     )
   }

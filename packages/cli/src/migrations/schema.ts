@@ -78,8 +78,7 @@ async function migrationSql(
   // Changed tables can refer to new ones, and until then to removed ones.
   const sql = [
     ...renames,
-    ...created,
-    ...rebuildSql(rebuilds),
+    ...rebuildSql(rebuilds, created),
     ...changed,
     ...removed.map((name) => `DROP TABLE \`${name}\`;`),
   ]

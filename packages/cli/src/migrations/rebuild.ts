@@ -46,9 +46,17 @@ export function rebuild(
   }
 }
 
-export function rebuildSql(rebuilds: readonly Rebuild[]): string[] {
+/**
+ * Joins the steps of all rebuilds. New tables come after the old ones are gone,
+ * because their ON DELETE rules would act when a table is dropped.
+ */
+export function rebuildSql(
+  rebuilds: readonly Rebuild[],
+  newTables: readonly string[] = [],
+): string[] {
   return [
     ...rebuilds.flatMap(({ takeOut }) => takeOut),
+    ...newTables,
     ...rebuilds.flatMap(({ create }) => create),
     ...rebuilds.flatMap(({ putBack }) => putBack),
   ]

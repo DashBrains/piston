@@ -30,7 +30,10 @@ type WithColumns = Named<{ readonly columns: readonly string[] }>
 export interface Table {
   readonly name: string
   readonly columns: Named<Column>
-  readonly indexes: WithColumns
+  readonly indexes: Named<{
+    readonly columns: readonly string[]
+    readonly isUnique?: boolean
+  }>
   readonly foreignKeys: Named<ForeignKey>
   readonly compositePrimaryKeys: WithColumns
   readonly uniqueConstraints: WithColumns

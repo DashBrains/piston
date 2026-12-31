@@ -239,6 +239,63 @@ test('a date default is stored as the number that a date field reads', async () 
   ])
 })
 
+test('a new table can refer to two rebuilt ones with ON DELETE', async () => {
+  const users = (body = text('body')) =>
+    sqliteTable('users', { id: id(), body })
+
+  const likes = sqliteTable('likes', {
+    postId: integer('post_id').references(() => before.id, {
+      onDelete: 'cascade',
+    }),
+    userId: integer('user_id').references(() => users().id, {
+      onDelete: 'cascade',
+    }),
+  })
+
+  await lab().change([before, users()])
+  await lab().query("INSERT INTO posts (body) VALUES ('One')")
+  await lab().query("INSERT INTO users (body) VALUES ('Two')")
+  await lab().change([after, users(text('body').notNull().default('')), likes])
+
+  expect(await lab().query('SELECT body FROM posts')).toEqual([{ body: 'One' }])
+  expect(await lab().query('SELECT body FROM users')).toEqual([{ body: 'Two' }])
+})
+
+test('a new unique field with one default for all records is refused', async () => {
+  const code = text('code').notNull().default('n').unique()
+  await lab().change([before])
+
+  await expect(
+    lab().generate([sqliteTable('posts', { id: id(), code })]),
+  ).rejects.toThrow('posts.code: Every existing record would get the same')
+})
+
+test.each([
+  ['view', 'CREATE VIEW counted AS SELECT id, count FROM posts;'],
+  [
+    'trigger on another table',
+    'CREATE TRIGGER counted AFTER INSERT ON notes BEGIN UPDATE posts SET count = count + 1; END;',
+  ],
+])('a rebuild that breaks a %s is refused', async (_name, sql) => {
+  const notes = sqliteTable('notes', { id: id() })
+  const count = integer('count')
+
+  await lab().change([
+    sqliteTable('posts', { id: id(), body: text('body'), count }),
+    notes,
+  ])
+
+  lab().write(sql)
+
+  await expect(lab().generate([after, notes])).rejects.toThrow(
+    /breaks a view or a trigger[^]*counted: no such column: count/,
+  )
+
+  const name = sql.startsWith('CREATE VIEW') ? 'VIEW' : 'TRIGGER'
+  lab().write(`DROP ${name} counted;`)
+  await lab().change([after, notes])
+})
+
 test('a table is rebuilt when another one refers to its unique column', async () => {
   const tags = (note = text('note')) =>
     sqliteTable('tags', { id: id(), name: text('name').unique(), note })

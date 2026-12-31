@@ -174,6 +174,12 @@ function indexesMadeAgain(before: Table, after: Table): string[] {
     .map(([name]) => name)
 }
 
+function isUnique({ indexes }: Table, column: string): boolean {
+  return Object.values(indexes).some(
+    ({ isUnique, columns }) => isUnique && columns.join() === column,
+  )
+}
+
 function requireDefaults(before: Table, after: Table): void {
   for (const { name, notNull, default: value } of Object.values(
     after.columns,
@@ -183,6 +189,12 @@ function requireDefaults(before: Table, after: Table): void {
     if (notNull && value === undefined) {
       throw new Error(
         `${after.name}.${name}: SQLite cannot add a required column without a default to an existing table. Give the field a default that is not a function, or add it as optional, fill it and then make it required.`,
+      )
+    }
+
+    if (value !== undefined && isUnique(after, name)) {
+      throw new Error(
+        `${after.name}.${name}: Every existing record would get the same default, and the column is unique. Add the field as optional, fill it and then give it the default.`,
       )
     }
   }
