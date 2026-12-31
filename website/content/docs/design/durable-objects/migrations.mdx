@@ -50,6 +50,8 @@ export default {
 }
 ```
 
+While the deploy rolls out, calls to the class can fail for a few seconds. Cloudflare avoids that with [three deploys that export the class under both names](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#avoid-downtime-during-a-rename). Piston exports a class only under its own name, so it does not support that sequence yet.
+
 To delete `OldStore` and permanently erase all of its data, remove `app/objects/old_store.ts` and add a `deleted` entry in `cloudflare.config.ts`.
 
 ```ts title="cloudflare.config.ts"

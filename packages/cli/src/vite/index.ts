@@ -8,7 +8,11 @@ import {
 } from '../application-packages.js'
 import { type AppClasses, findAppClasses } from '../autoload/app-classes.js'
 import { autoload, workerEntry } from '../autoload/index.js'
-import { findObjectClasses, objectsDirectory } from '../autoload/objects.js'
+import {
+  findObjectClasses,
+  objectsChanged,
+  objectsDirectory,
+} from '../autoload/objects.js'
 import { withDatabase } from '../database/binding.js'
 import {
   type ScheduleConfig,
@@ -71,7 +75,7 @@ export function piston(): PluginOption[] {
             file.startsWith(app) &&
             file.endsWith('/failed_job.ts')) ||
           (file.startsWith(`${root}/${objectsDirectory}`) &&
-            objectsChanged(root, objects)),
+            objectsMayHaveChanged(root, objects)),
       )
     },
   }
@@ -176,18 +180,9 @@ export function piston(): PluginOption[] {
   ]
 }
 
-function objectsChanged(root: string, before: AppClasses): boolean {
+function objectsMayHaveChanged(root: string, before: AppClasses): boolean {
   try {
-    const now = findObjectClasses(
-      root,
-      findAppClasses(root),
-      applicationPackages(root),
-    )
-
-    return (
-      now.size !== before.size ||
-      [...now].some(([name, file]) => before.get(name) !== file)
-    )
+    return objectsChanged(root, before)
   } catch {
     // The restart fails with the same error, logs it and keeps this server.
     return true

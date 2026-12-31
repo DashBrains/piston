@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseSync } from 'vite'
-import { objectsPackage } from '../application-packages.js'
-import { type AppClasses } from './app-classes.js'
+import { applicationPackages, objectsPackage } from '../application-packages.js'
+import { type AppClasses, findAppClasses } from './app-classes.js'
 
 export const objectsDirectory = 'app/objects/'
 
@@ -31,6 +31,20 @@ export function findObjectClasses(
         name !== 'ApplicationObject' &&
         !isAbstract(path.join(root, file), name),
     ),
+  )
+}
+
+/** Compares the Durable Objects in the files with the ones found before. */
+export function objectsChanged(root: string, before: AppClasses): boolean {
+  const now = findObjectClasses(
+    root,
+    findAppClasses(root),
+    applicationPackages(root),
+  )
+
+  return (
+    now.size !== before.size ||
+    [...now].some(([name, file]) => before.get(name) !== file)
   )
 }
 

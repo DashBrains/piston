@@ -7,12 +7,27 @@ let errorClasses = new Map<string, ErrorClass>()
 
 /** Takes modules and finds the error classes that they export. */
 export function registerObjectErrors(...modules: readonly object[]): void {
-  errorClasses = new Map(
-    modules
-      .flatMap((module): unknown[] => Object.values(module))
-      .filter(isErrorClass)
-      .map((error) => [error.name, error]),
-  )
+  const found = new Map<string, ErrorClass>()
+
+  for (const value of modules.flatMap((module): unknown[] =>
+    Object.values(module),
+  )) {
+    if (!isErrorClass(value)) continue
+
+    const registered = found.get(value.name)
+
+    // Only the name crosses RPC, so a second class could take the place of an
+    // error whose message Piston hides from visitors.
+    if (registered !== undefined && registered !== value) {
+      throw new Error(
+        `Two error classes have the name ${value.name}. Rename one, because an error from a Durable Object is matched by its name.`,
+      )
+    }
+
+    found.set(value.name, value)
+  }
+
+  errorClasses = found
 }
 
 function isErrorClass(value: unknown): value is ErrorClass {

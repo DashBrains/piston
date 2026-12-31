@@ -10,13 +10,18 @@ import {
   jobsPackage,
   objectsPackage,
 } from '../application-packages.js'
-import { findAppClasses } from '../autoload/app-classes.js'
+import { type AppClasses, findAppClasses } from '../autoload/app-classes.js'
 import { autoload, workerEntry } from '../autoload/index.js'
-import { findObjectClasses } from '../autoload/objects.js'
+import {
+  findObjectClasses,
+  objectsChanged,
+  objectsDirectory,
+} from '../autoload/objects.js'
 import { databaseBinding } from '../database/binding.js'
 import { migrationsDirectory } from '../migrations/directory.js'
-import { workerSettings } from '../worker-settings.js'
 import { scheduleFile } from '../schedules/read.js'
+import { restartOnChange } from '../vite/restart.js'
+import { workerSettings } from '../worker-settings.js'
 import { readTestBindings } from './bindings.js'
 import { storageSetup, writeStorageSetup } from './storage-setup.js'
 
@@ -26,7 +31,7 @@ export function pistonTest(): PluginOption[] {
   let database = false
   let jobs = false
   let objects = false
-  let objectNames: string[] = []
+  let objectClasses: AppClasses = new Map()
   let bindings: Awaited<ReturnType<typeof readTestBindings>>
 
   return [
@@ -39,9 +44,11 @@ export function pistonTest(): PluginOption[] {
         jobs = dependencies.has(jobsPackage)
         objects = dependencies.has(objectsPackage)
 
-        objectNames = [
-          ...findObjectClasses(root, findAppClasses(root), dependencies).keys(),
-        ]
+        objectClasses = findObjectClasses(
+          root,
+          findAppClasses(root),
+          dependencies,
+        )
 
         const reserved = new Set([
           ...(database ? [databaseBinding] : []),
@@ -80,6 +87,18 @@ export function pistonTest(): PluginOption[] {
         const migrations = path.posix.join(root, migrationsDirectory)
         let pending = Promise.resolve()
 
+        // workerd learns the names of the Durable Objects when it starts.
+        restartOnChange(server, (_event, file) => {
+          if (!file.startsWith(`${root}/${objectsDirectory}`)) return false
+
+          try {
+            return objectsChanged(root, objectClasses)
+          } catch {
+            // Autoloading reports the mistake. The next edit compares again.
+            return false
+          }
+        })
+
         // Vitest reruns the project's tests when a setup file changes.
         server.watcher.on('all', (event, file) => {
           if (event !== 'add' && event !== 'change' && event !== 'unlink')
@@ -117,11 +136,10 @@ export function pistonTest(): PluginOption[] {
         ...(database && {
           d1Databases: { [databaseBinding]: databaseBinding },
         }),
-        ...(objectNames.length > 0 && {
-          additionalUnboundDurableObjects: objectNames.map((className) => ({
-            className,
-            useSQLite: true,
-          })),
+        ...(objectClasses.size > 0 && {
+          additionalUnboundDurableObjects: [...objectClasses.keys()].map(
+            (className) => ({ className, useSQLite: true }),
+          ),
         }),
       },
     })),

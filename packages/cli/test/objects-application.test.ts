@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import {
   cpSync,
   existsSync,
@@ -18,6 +18,7 @@ import {
   preview,
 } from 'vite'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { type Vitest, startVitest } from 'vitest/node'
 import { piston } from '../src/vite/index.js'
 import { bin, fixtures, runPiston } from './support/models-fixture.js'
 
@@ -431,5 +432,123 @@ export default {
     )
 
     expect(await dev.stop('SIGINT')).toBe(130)
+  },
+)
+
+test(
+  'db seed and jobs retry call the objects that piston dev serves',
+  { timeout: 60_000 },
+  async () => {
+    // The fixture's migration has no snapshot, so the generator writes a new one.
+    rmSync(path.join(root, 'db/migrate'), { recursive: true })
+
+    const generated = await runPiston(root, ['generate', 'failed-jobs'])
+    expect(generated.status, generated.stderr).toBe(0)
+    expect((await runPiston(root, ['db', 'migrate'])).status).toBe(0)
+
+    writeFileSync(
+      path.join(root, 'db/seeds.ts'),
+      `await Counter.named('seeded').add(4)
+await BumpCounterJob.later({ name: 'seeded', amount: 2 })
+
+await FailedJob.create({
+  messageId: 'message-1',
+  job: 'BumpCounterJob',
+  args: JSON.stringify({ name: 'seeded', amount: 10 }),
+  errorName: 'Error',
+  errorMessage: 'temporary error',
+  attempts: 1,
+  failedAt: new Date(),
+})
+`,
+    )
+
+    const seeded = await runPiston(root, ['db', 'seed'])
+    expect(seeded.status, seeded.stderr).toBe(0)
+
+    const retried = await runPiston(root, ['jobs', 'retry', '--all'])
+    expect(retried.status, retried.stderr).toBe(0)
+    expect(retried.stdout).toContain('(BumpCounterJob).')
+
+    server = await createServer({
+      ...settings(),
+      server: { host: '127.0.0.1', port: 0 },
+    })
+
+    await server.listen()
+
+    const response = await fetch(
+      new URL('/counters/seeded', server.resolvedUrls?.local[0]),
+    )
+
+    expect(await response.json()).toEqual({ count: 16, memory: 0 })
+  },
+)
+
+test(
+  'watch mode runs the tests again with an object that was added',
+  { timeout: 60_000 },
+  async () => {
+    cpSync(
+      path.join(fixtures, 'objects/vitest.config.ts'),
+      path.join(root, 'vitest.config.ts'),
+    )
+
+    mkdirSync(path.join(root, 'test'))
+
+    writeFileSync(
+      path.join(root, 'test/watch_test.ts'),
+      `import { exports } from 'cloudflare:workers'
+import { test } from 'vitest'
+
+test('reports the objects', async () => {
+  const names = ['Counter', 'Scoreboard'].filter((name) => name in exports)
+  if ('Scoreboard' in exports) names.push(await exports.Scoreboard.getByName('a').today())
+  console.log(names.join(', '))
+})
+`,
+    )
+
+    const runs = new EventEmitter()
+    let names = ''
+
+    let vitest: Vitest | undefined
+
+    function nextRun() {
+      return once(runs, 'finished', { signal: AbortSignal.timeout(20_000) })
+    }
+
+    try {
+      const initial = nextRun()
+
+      vitest = await startVitest('test', ['watch_test.ts'], {
+        root,
+        watch: true,
+        reporters: [
+          {
+            onUserConsoleLog(log) {
+              names = log.content.trim()
+            },
+            onTestRunEnd() {
+              runs.emit('finished', names)
+              names = ''
+            },
+          },
+        ],
+      })
+
+      expect(await initial).toEqual(['Counter'])
+
+      const added = nextRun()
+
+      writeFileSync(
+        path.join(root, 'app/objects/scoreboard.ts'),
+        "export class Scoreboard extends ApplicationObject {\n  today(): string { return '2-1' }\n}\n",
+      )
+
+      expect(await added).toEqual(['Counter, Scoreboard, 2-1'])
+    } finally {
+      await vitest?.close()
+    }
   },
 )

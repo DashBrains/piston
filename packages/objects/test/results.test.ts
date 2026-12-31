@@ -7,6 +7,7 @@ import {
 import { env, exports } from 'cloudflare:workers'
 import { expect, test, vi } from 'vitest'
 import { Library, LimitReached, UnexpectedError } from './library.js'
+import { registerObjectErrors } from '@pistonjs/objects/worker'
 
 test('converts records in arrays and objects only at the RPC boundary', async () => {
   const library = Library.get()
@@ -144,3 +145,15 @@ async function rejected(run: () => Promise<unknown>): Promise<unknown> {
 
   throw new Error('Expected the call to fail.')
 }
+
+test('refuses two error classes with one name', () => {
+  const imposter = class RecordNotFound extends ApplicationError {}
+
+  expect(() => {
+    registerObjectErrors({ RecordNotFound }, { imposter })
+  }).toThrow('Two error classes have the name RecordNotFound.')
+
+  expect(() => {
+    registerObjectErrors({ RecordNotFound }, { again: RecordNotFound })
+  }).not.toThrow()
+})

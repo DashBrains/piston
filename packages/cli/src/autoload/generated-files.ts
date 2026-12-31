@@ -18,6 +18,9 @@ export const generatedNotice =
 /** The Worker's entry, relative to the application's root. */
 export const workerEntry = `${folder}/worker.ts`
 
+/** Exports the Durable Objects for every Worker that runs the application. */
+export const objectsFile = `${folder}/objects.ts`
+
 /** Loads every class. */
 export const classesFile = `${folder}/classes.js`
 
@@ -32,13 +35,20 @@ export function writeGeneratedFiles(
   pistonNames: ReadonlyMap<string, string>,
 ): void {
   const jobs = packages.has(jobsPackage)
+  const objects = packages.has(objectsPackage)
+  const objectClasses = findObjectClasses(root, classes, packages)
 
   const files = {
     [workerEntry]: renderWorker({
-      database: packages.has(databasePackage),
       jobs,
       scheduled: jobs && existsSync(`${root}/${scheduleFile}`),
-      objects: findObjectClasses(root, classes, packages),
+      objects,
+    }),
+    ...(objects && {
+      [objectsFile]: renderObjects(
+        objectClasses,
+        packages.has(databasePackage),
+      ),
     }),
     [classesFile]: renderClasses(classes),
     [loadedClassesFile]: renderLoadedClasses(classes),
@@ -53,7 +63,7 @@ export function writeGeneratedFiles(
       new Set([...classes.keys(), ...pistonNames.keys()]),
     ),
     // The Worker's entry passes the classes on without looking at their types.
-    ...((jobs || packages.has(objectsPackage)) && {
+    ...((jobs || objects) && {
       [`${folder}/loaded-classes.d.ts`]: `${generatedNotice}\nexport {}\n`,
     }),
   }
@@ -66,25 +76,17 @@ export function writeGeneratedFiles(
 }
 
 interface WorkerParts {
-  readonly database: boolean
   readonly jobs: boolean
   readonly scheduled: boolean
-  readonly objects: AppClasses
+  readonly objects: boolean
 }
 
-function renderWorker({
-  database,
-  jobs,
-  scheduled,
-  objects,
-}: WorkerParts): string {
+function renderWorker({ jobs, scheduled, objects }: WorkerParts): string {
   return [
     generatedNotice,
     `import './classes.js'`,
-    ...(jobs || objects.size > 0
-      ? [`import * as classes from './loaded-classes.js'`]
-      : []),
-    ...(objects.size > 0 ? renderObjects(objects, database) : []),
+    ...(jobs ? [`import * as classes from './loaded-classes.js'`] : []),
+    ...(objects ? [`export * from './objects.js'`] : []),
     ...(jobs
       ? renderJobs(scheduled)
       : [`export { default } from '../config/routes.js'`]),
@@ -107,17 +109,18 @@ function renderJobs(scheduled: boolean): string[] {
   ]
 }
 
-function renderObjects(objects: AppClasses, database: boolean): string[] {
+function renderObjects(objects: AppClasses, database: boolean): string {
+  if (objects.size === 0) return `${generatedNotice}\nexport {}\n`
+
   const entries = [...objects]
 
-  const packages = [
+  return [
+    generatedNotice,
+    `import './classes.js'`,
+    `import * as classes from './loaded-classes.js'`,
+    `import { exportDurableObject, registerObjectErrors } from '@pistonjs/objects/worker'`,
     `import * as core from '@pistonjs/core'`,
     ...(database ? [`import * as database from '@pistonjs/database'`] : []),
-  ]
-
-  return [
-    `import { exportDurableObject, registerObjectErrors } from '@pistonjs/objects/worker'`,
-    ...packages,
     ...entries.map(
       ([name, file], index) =>
         `import { ${name} as object${index} } from '${importPath(file)}'`,
@@ -129,7 +132,7 @@ function renderObjects(objects: AppClasses, database: boolean): string[] {
         `export const ${name} = exportDurableObject(object${index})`,
     ),
     '',
-  ]
+  ].join('\n')
 }
 
 export function renderClasses(classes: AppClasses): string {
