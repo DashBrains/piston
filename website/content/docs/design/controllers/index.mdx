@@ -47,8 +47,20 @@ export class PostsController extends ApplicationController {
 }
 ```
 
-Returning a `Response` from one of these functions stops the request. An action name that does not exist fails to compile.
+Returning a `Response` or throwing an error in one of these functions stops the request. An action name that does not exist fails to compile.
 
-## Open questions
+A list in `ApplicationController` runs first, in every controller. Use `skipBefore` to leave one of its functions out.
 
-- How does a list in `ApplicationController` combine with the list in another controller?
+```ts
+export class ApplicationController extends Controller {
+  static before: Before = [[requireUser]]
+}
+
+export class PostsController extends ApplicationController {
+  static skipBefore: Before<PostsController> = [
+    [requireUser, { only: ['index', 'show'] }],
+  ]
+}
+```
+
+A controller that others extend uses `Before` without a class name. TypeScript would otherwise reject the lists of the controllers below it.

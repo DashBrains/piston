@@ -6,8 +6,6 @@
     "migrations",
     "rooms",
     "timers",
-    "scaling",
-    "backups",
     "inspection"
   ]
 }

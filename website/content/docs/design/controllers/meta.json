@@ -10,11 +10,7 @@
     "streaming",
     "http-caching",
     "rate-limiting",
-    "idempotency",
     "webhooks",
-    "versioning",
-    "openapi",
-    "typed-client",
     "static-assets"
   ]
 }

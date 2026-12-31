@@ -2,11 +2,8 @@
   "title": "Authentication and access",
   "pages": [
     "authentication",
-    "social-login",
-    "two-factor",
     "api-tokens",
     "authorization",
-    "teams",
     "signed-links",
     "security"
   ]

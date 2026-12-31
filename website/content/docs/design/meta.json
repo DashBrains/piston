@@ -9,8 +9,6 @@
     "storage",
     "auth",
     "messaging",
-    "ai",
-    "integrations",
     "tooling",
     "operations"
   ]

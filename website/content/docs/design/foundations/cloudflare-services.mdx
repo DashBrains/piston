@@ -1,0 +1,43 @@
+---
+title: Cloudflare services
+description: Planned way to use any Cloudflare service without wiring.
+---
+
+<Callout title="Draft">
+  Calls that return Cloudflare's own objects are agreed. The rest is a proposal.
+  Nothing on this page is built.
+</Callout>
+
+Piston does not wrap services that Cloudflare already makes easy to call. It adds the binding and returns Cloudflare's own object, with Cloudflare's types.
+
+```ts
+await bucket().put('exports/june.csv', csv)
+await kv().put('banner', 'Closed on Monday')
+const answer = await ai().run(model, { prompt })
+```
+
+The build finds these calls and adds each binding to the generated Wrangler config. The Cloudflare documentation applies as written.
+
+## Other services
+
+Add any other binding in `piston.config.ts`, which accepts every Wrangler setting. Read it from the Hono context, as in `this.c.env.VECTORS`.
+
+| Service                   | Cloudflare documentation                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| AI models and gateways    | [Workers AI](https://developers.cloudflare.com/workers-ai/), [AI Gateway](https://developers.cloudflare.com/ai-gateway/) |
+| AI agents and MCP servers | [Agents](https://developers.cloudflare.com/agents/)                                                                      |
+| Vector search             | [Vectorize](https://developers.cloudflare.com/vectorize/)                                                                |
+| Image resizing            | [Images](https://developers.cloudflare.com/images/)                                                                      |
+| Video                     | [Stream](https://developers.cloudflare.com/stream/)                                                                      |
+| Work that runs for days   | [Workflows](https://developers.cloudflare.com/workflows/)                                                                |
+| Headless browser and PDFs | [Browser Run](https://developers.cloudflare.com/browser-run/)                                                            |
+| Containers                | [Containers](https://developers.cloudflare.com/containers/)                                                              |
+| Event analytics           | [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/)                                        |
+| Feature flags             | [Flagship](https://developers.cloudflare.com/flagship/)                                                                  |
+| Traces                    | [Workers traces](https://developers.cloudflare.com/workers/observability/traces/)                                        |
+| Calls to another Worker   | [Service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)                    |
+
+## Open questions
+
+- Where does a class that Cloudflare defines, such as a workflow or an agent, go in `app/`?
+- How does code outside a controller, such as a service, read a binding from `piston.config.ts` with its type?

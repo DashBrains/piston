@@ -52,16 +52,15 @@ You do not maintain a `wrangler.jsonc` file. Piston generates one from these fil
 
 Piston is split into packages that share one version number.
 
-| Package              | What it holds                                  | In a new application |
-| -------------------- | ---------------------------------------------- | -------------------- |
-| `@pistonjs/core`     | Controllers, routes, views and settings        | Yes                  |
-| `@pistonjs/database` | Models, migrations, D1 and Postgres            | Yes                  |
-| `@pistonjs/jobs`     | Jobs and schedules                             | Yes                  |
-| `@pistonjs/objects`  | Durable Objects, their registry and WebSockets | Yes                  |
-| `@pistonjs/storage`  | R2 files and attachments                       | Yes                  |
-| `@pistonjs/mail`     | Sending and receiving email                    | No                   |
-| `@pistonjs/auth`     | Sign-in, tokens and permissions                | No                   |
-| `@pistonjs/ai`       | Models, agents and search                      | No                   |
+| Package                 | What it holds                                           | In a new application |
+| ----------------------- | ------------------------------------------------------- | -------------------- |
+| `@pistonjs/core`        | Controllers, routes, views, settings and signed cookies | Yes                  |
+| `@pistonjs/database`    | Models, migrations, passwords, D1 and Postgres          | Yes                  |
+| `@pistonjs/jobs`        | Jobs and schedules                                      | Yes                  |
+| `@pistonjs/objects`     | Durable Objects, their registry and WebSockets          | Yes                  |
+| `@pistonjs/storage`     | R2 files and attachments                                | Yes                  |
+| `@pistonjs/mail`        | Sending and receiving email                             | No                   |
+| `@pistonjs/better-auth` | Social login, passkeys and teams, through Better Auth   | No                   |
 
 `piston add mail` installs an optional package. Piston finds the installed packages itself, so there is nothing to register.
 

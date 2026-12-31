@@ -10,9 +10,6 @@
     "transactions",
     "types",
     "encryption",
-    "history",
-    "search",
-    "seeds",
-    "import-export"
+    "seeds"
   ]
 }
