@@ -1,4 +1,4 @@
-/** No record has the requested ID. */
+/** Thrown when no record has the requested ID. */
 export class RecordNotFound extends Error {
   override readonly name = 'RecordNotFound'
 

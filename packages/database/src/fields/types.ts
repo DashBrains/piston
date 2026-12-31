@@ -36,6 +36,7 @@ export function float(): Field<SQLiteRealBuilderInitial<''>> {
   return new Field((column) => realColumn(column))
 }
 
+/** True or false. */
 export function boolean(): Field<SQLiteBooleanBuilderInitial<''>> {
   return new Field((column) => integerColumn(column, { mode: 'boolean' }))
 }

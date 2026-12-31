@@ -11,7 +11,7 @@ type Build = (column: string) => AnyBuilder
 
 /** One field of a model. Each method returns a new field with one more rule. */
 export class Field<B extends SQLiteColumnBuilderBase> {
-  /** Carries the Drizzle type of the column. It has no value. */
+  /** Exists only for TypeScript and is undefined when the code runs. */
   declare readonly _: B
 
   readonly #build: Build
@@ -20,7 +20,7 @@ export class Field<B extends SQLiteColumnBuilderBase> {
     this.#build = build
   }
 
-  /** Rejects a record that leaves this field empty. */
+  /** Rejects null and a record that leaves this field out. */
   required(): Field<NotNull<B>> {
     return new Field((column) => this.#build(column).notNull())
   }
@@ -32,7 +32,7 @@ export class Field<B extends SQLiteColumnBuilderBase> {
 
   /**
    * Sets the value of a new record that leaves this field out. The field is
-   * then never empty. A function runs once for each record.
+   * then never null. A function runs once for each record.
    */
   default(
     value: B['_']['data'] | (() => B['_']['data']),

@@ -44,8 +44,22 @@ export function buildTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
   }
 
+  const names = new Map<string, string>(
+    ownFields.map((field) => [columnName(field), field]),
+  )
+
   for (const [field, definition] of Object.entries(fields)) {
-    columns[field] = definition.toColumn(columnName(field))
+    const column = columnName(field)
+    const existing = names.get(column)
+
+    if (existing !== undefined) {
+      throw new Error(
+        `Fields ${existing} and ${field} both use column ${column} in ${name}.`,
+      )
+    }
+
+    names.set(column, field)
+    columns[field] = definition.toColumn(column)
   }
 
   const now = (): Date => new Date()

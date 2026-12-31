@@ -8,25 +8,23 @@ import { type BaseClass, type ModelClass } from './types.js'
 
 type AnyRow = Record<string, unknown>
 type AnyModel = typeof Model
+type SavedRow = AnyRow & { id: number }
+type RecordState =
+  | { kind: 'new' }
+  | { kind: 'saved'; row: SavedRow }
+  | { kind: 'destroyed'; id: number }
 
 const tables = new WeakMap<AnyModel, ModelTable<FieldSet>>()
-
-let assign: (record: Model, values: object) => void
 
 /** Holds one row of a table, with the methods that change it. */
 export abstract class Model {
   /** Overrides the table name that Piston takes from the class. */
   static readonly tableName?: string
 
-  /** The fields given to `fields()`. Undefined on a class without any. */
+  /** The fields given to `fields()`. A class without fields has none. */
   static readonly definedFields?: FieldSet
 
-  static {
-    assign = (record, values) => record.#assign(values)
-  }
-
-  /** The row as the database last returned it. Undefined before a save. */
-  #saved: AnyRow | undefined
+  #state: RecordState = { kind: 'new' }
 
   constructor(values: object = {}) {
     this.#assign(values)
@@ -37,23 +35,23 @@ export abstract class Model {
     this: Base,
     fields: F,
   ): ModelClass<Base, F> {
-    const Parent = this as unknown as new (values?: object) => Model
+    const Parent = this as unknown as typeof Model
+    const definitions = { ...fields }
 
-    for (const field of Object.keys(fields)) {
-      if (field in Parent.prototype || isOwnField(field)) {
-        throw new Error(
-          `A model cannot have a field named ${field}, because every record already has one. Rename the field.`,
-        )
+    class WithFields extends Parent {
+      static readonly definedFields = definitions
+
+      async update(values: object): Promise<void> {
+        this.#assign(values)
+        await this.save()
       }
     }
 
-    class WithFields extends Parent {
-      static readonly definedFields = fields
-
-      // Here and not in Model, where its type could not name the fields.
-      async update(values: object): Promise<void> {
-        assign(this, values)
-        await this.save()
+    for (const field of Object.keys(definitions)) {
+      if (field in WithFields.prototype || isOwnField(field)) {
+        throw new Error(
+          `A model cannot have a field named ${field}, because every record already has one. Rename the field.`,
+        )
       }
     }
 
@@ -93,14 +91,19 @@ export abstract class Model {
 
   /** Returns the record with this ID, or throws `RecordNotFound`. */
   static async find<M extends Model>(
-    // `any` accepts the constructor of every model.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    this: new (...args: any) => M,
+    this: new (values: never) => M,
     id: number | string,
   ): Promise<M> {
     const model = this as unknown as AnyModel
     const row = await findRow(model, id)
-    const record = new this()
+
+    const values = Object.fromEntries(
+      Object.entries(row).filter(([field]) => !isOwnField(field)),
+    )
+
+    // The row contains every declared attribute, including required ones.
+    const Constructor = this as new (values: object) => M
+    const record = new Constructor(structuredClone(values))
     record.#load(row)
 
     return record
@@ -110,23 +113,33 @@ export abstract class Model {
   async save(): Promise<void> {
     const model = this.constructor as AnyModel
     const { table } = model
+    const state = this.#state
 
-    if (this.#saved === undefined) {
+    if (state.kind === 'destroyed') {
+      throw new RecordNotFound(model.name, state.id)
+    }
+
+    if (state.kind === 'new') {
       const [row] = await db()
         .insert(table)
         .values(this.#values() as never)
         .returning()
 
-      this.#load(row as AnyRow)
+      if (row === undefined) {
+        throw new Error(`${model.name} insert did not return a record.`)
+      }
+
+      // Drizzle's dynamic column map drops the known ID type from returning().
+      this.#load(row as SavedRow)
 
       return
     }
 
-    const changes = this.#changes(this.#saved)
+    const changes = this.#changes(state.row)
 
     if (Object.keys(changes).length === 0) return
 
-    const id = this.#saved.id as number
+    const { id } = state.row
 
     const [row] = await db()
       .update(table)
@@ -136,24 +149,34 @@ export abstract class Model {
 
     if (row === undefined) throw new RecordNotFound(model.name, id)
 
-    this.#load(row)
+    this.#load(row as SavedRow)
   }
 
-  /** Reads the record again and drops the changes that were not saved. */
+  /** Reads the record again and discards unsaved changes. */
   async reload(): Promise<this> {
-    const { id } = this as unknown as { id: number }
-    this.#load(await findRow(this.constructor as AnyModel, id))
+    const model = this.constructor as AnyModel
+    const id = this.#savedId(model)
+    this.#load(await findRow(model, id))
 
     return this
   }
 
   async destroy(): Promise<void> {
-    const { table } = this.constructor as AnyModel
-    const { id } = this as unknown as { id: number }
-    await db().delete(table).where(eq(table.id, id))
+    const model = this.constructor as AnyModel
+    const id = this.#savedId(model)
+    const { table } = model
+
+    const [row] = await db()
+      .delete(table)
+      .where(eq(table.id, id))
+      .returning({ id: table.id })
+
+    if (row === undefined) throw new RecordNotFound(model.name, id)
+
+    this.#state = { kind: 'destroyed', id }
   }
 
-  /** Lists the fields, so a controller can return a record as JSON. */
+  /** Returns the fields and their values, so a controller can send JSON. */
   toJSON(): Record<string, unknown> {
     const record = this as unknown as AnyRow
     const { definedFields = {} } = this.constructor as AnyModel
@@ -169,19 +192,39 @@ export abstract class Model {
 
   #assign(values: object): void {
     const { name, definedFields = {} } = this.constructor as AnyModel
+    const entries = Object.entries(values)
 
-    for (const [field, value] of Object.entries(values)) {
+    for (const [field] of entries) {
       if (!Object.hasOwn(definedFields, field)) {
         throw new Error(`${name} has no field named ${field}.`)
       }
+    }
 
-      if (value !== undefined) Object.assign(this, { [field]: value })
+    const record = this as unknown as AnyRow
+
+    for (const [field, value] of entries) {
+      if (value !== undefined) record[field] = value
     }
   }
 
-  #load(row: AnyRow): void {
-    Object.assign(this, row)
-    this.#saved = row
+  #load(row: SavedRow): void {
+    // A mutable Date on the record must not change the saved snapshot.
+    Object.assign(this, structuredClone(row))
+    this.#state = { kind: 'saved', row }
+  }
+
+  #savedId(model: AnyModel): number {
+    const state = this.#state
+
+    if (state.kind === 'new') {
+      throw new Error(`${model.name} has not been saved.`)
+    }
+
+    if (state.kind === 'destroyed') {
+      throw new RecordNotFound(model.name, state.id)
+    }
+
+    return state.row.id
   }
 
   #values(): AnyRow {
@@ -202,9 +245,12 @@ export abstract class Model {
   }
 }
 
-async function findRow(model: AnyModel, id: number | string): Promise<AnyRow> {
+async function findRow(
+  model: AnyModel,
+  id: number | string,
+): Promise<SavedRow> {
   const { table } = model
-  // A URL carries an ID as text. Any other text cannot match a record.
+  // A URL carries an ID as text. Text that is not a whole number matches no record.
   const number = /^\d+$/.test(String(id)) ? Number(id) : NaN
 
   if (Number.isSafeInteger(number)) {

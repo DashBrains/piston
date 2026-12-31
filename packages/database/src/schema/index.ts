@@ -5,23 +5,24 @@ import { Model } from '../models/index.js'
 export function tablesOf(
   classes: Readonly<Record<string, unknown>>,
 ): Record<string, SQLiteTable> {
-  const tables: Record<string, SQLiteTable> = {}
+  const tables = new Map<string, SQLiteTable>()
 
   for (const value of Object.values(classes)) {
     if (!isModelWithFields(value)) continue
 
-    const { name } = getTableConfig(value.table)
+    const { table } = value
+    const { name } = getTableConfig(table)
 
-    if (tables[name] !== undefined) {
+    if (tables.has(name)) {
       throw new Error(
         `Two models use the table ${name}. Set "static tableName" on ${value.name}.`,
       )
     }
 
-    tables[name] = value.table
+    tables.set(name, table)
   }
 
-  return tables
+  return Object.fromEntries(tables)
 }
 
 function isModelWithFields(value: unknown): value is typeof Model {
