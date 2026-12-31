@@ -10,13 +10,12 @@ features:
 
 <Callout title="Draft">
   Typed fields, `required`, `unique`, `default`, `min`, `max`, `check`,
-  automatic `id` and timestamps, table and column names with `static tableName`,
-  `create`, `find`, `save`, `update`, `reload`, `destroy`, `toJSON`, queries
-  (`where`, `order`, `limit`, `include`, `first`, `count`), associations
+  `hidden`, automatic `id` and timestamps, table and column names with `static
+  tableName`, `create`, `find`, `save`, `update`, `reload`, `destroy`, `toJSON`,
+  queries (`where`, `order`, `limit`, `include`, `first`, `count`), associations
   (`belongsTo`, `hasMany` with `onDelete: 'delete'`), `RecordNotFound`,
   `RecordInvalid`, `RecordHasChildren`, `Post.table` and `db()` are agreed and
-  built on D1. Turning `RecordNotFound` into a 404 and `RecordInvalid` into a
-  422 in controllers, Postgres and Durable Object storage are planned.
+  built on D1. Postgres and Durable Object storage are planned.
 </Callout>
 
 An application defines `ApplicationModel extends Model` in `app/models/application_model.ts`, and each model extends `ApplicationModel.fields({ ... })` to declare its columns and keep its behavior in the class body.
@@ -60,7 +59,9 @@ Six field types are built for D1.
 | `boolean()`  | `boolean`       | `integer` in boolean mode |
 | `datetime()` | `Date`          | `integer` in milliseconds |
 
-Fields support `required()`, `unique()`, `default(value)` or `default(() => value)`, `min()`, `max()` and `check()` with Zod, plus `belongsTo()` for parent foreign keys. See [Validations](/docs/design/models/validations) for field rules and `RecordInvalid`, and [Associations](/docs/design/models/associations) for `belongsTo()`, `hasMany()` and `include()`.
+Fields support `required()`, `unique()`, `default(value)` or `default(() => value)`, `min()`, `max()`, `check()` with Zod and `hidden()`, plus `belongsTo()` for parent foreign keys. See [Validations](/docs/design/models/validations) for field rules and `RecordInvalid`, and [Associations](/docs/design/models/associations) for `belongsTo()`, `hasMany()` and `include()`.
+
+`hidden()` leaves a field out when a record becomes JSON through `toJSON()`, including on included associations. The field still saves, updates, queries and keeps its TypeScript type, and a server-rendered view can still print it.
 
 A new record gets its defaults and `null` in its empty fields when you construct it with `new Post(...)`. A field with `default()` is never `null`, and a default function runs once for each new record. Every record also gets `id` (an auto-incrementing integer primary key), `createdAt` and `updatedAt`, which the first save sets. Piston rejects a field that reuses `id`, `createdAt`, `updatedAt` or the name of a method that every model has.
 
@@ -82,7 +83,7 @@ await post.destroy()
 ```
 
 - `Post.create` builds a record, validates it and inserts it into the table.
-- `Post.find` loads a record by its whole-number ID or the text form of that ID (such as from a URL) and throws `RecordNotFound` for a missing ID or any non-numeric text. See [Errors](/docs/design/foundations/errors) for planned HTTP status mapping.
+- `Post.find` loads a record by its whole-number ID or the text form of that ID (such as from a URL) and throws `RecordNotFound` for a missing ID or any non-numeric text. See [Errors](/docs/design/foundations/errors) for HTTP status mapping.
 - `post.save` validates the whole record, then inserts a new record or updates only the fields that changed since the last save, skipping the query when nothing changed. On one record, `save`, `update`, `reload` and `destroy` each wait for the one before.
 - `post.update` assigns the given fields and calls `save`.
 - `post.reload` reads the record and any included associations from the database again and drops the unsaved changes made before the call.
@@ -92,7 +93,7 @@ Saving a change to a record that is no longer in the table, reloading it or dele
 
 A constructor that you write also runs each time a query loads a record, so keep it free of side effects.
 
-Every model implements `toJSON`, which returns `id`, the model's fields, the timestamps and any included associations so a controller can send a record as JSON.
+Every model implements `toJSON`, which returns `id`, the model's non-hidden fields, the timestamps and any included associations so a controller can send a record as JSON.
 
 Use [Queries and scopes](/docs/design/models/queries) for `where`, `order`, `limit`, `first` and `count`, and [Associations](/docs/design/models/associations) for `belongsTo`, `hasMany` and `include`.
 

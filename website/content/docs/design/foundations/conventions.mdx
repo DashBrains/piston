@@ -5,16 +5,19 @@ features:
   Classes without imports: built
   Class names from file names: built
   Table names from class names: built
-  Queue and route names from class names: designed
+  Queue and route names from class names: in progress
   D1 binding without passing env: built
   Other bindings without passing env: designed
 ---
 
 <Callout title="Draft">
   The packages, autoloading, project layout and file names are agreed.
-  Autoloading, one route, JSON responses, models on D1 (with queries,
-  associations and Zod validations), automatic `DB` binding, table and column
-  names with `static tableName`, `Post.table`, `db()`, `db/migrate/` and
+  Autoloading (including views in `app/views/`), routing (`routes`, `r.root`,
+  `r.resources`, `r.use`, `pathTo`), controller responses (`render`, `redirect`,
+  `json`, 404, 422 and 500 JSON error answers), `this.params`, `static before`
+  and `static skipBefore`, models on D1 (with queries, associations, Zod
+  validations and `hidden()`), automatic `DB` binding, table and column names
+  with `static tableName`, `Post.table`, `db()`, `db/migrate/` and
   `db/schema.json` work in the repository and have no release yet. Everything
   else on this page is planned.
 </Callout>
@@ -54,9 +57,11 @@ db/
   objects.json
 ```
 
-`app/controllers/`, `app/models/`, `config/routes.ts`, `db/migrate/` and `db/schema.json` are built. Jobs, objects, channels, forms, errors, services, views, `config/schedule.ts`, `db/objects/` and `piston.config.ts` are planned.
+`app/controllers/`, `app/models/`, `app/views/`, `config/routes.ts`, `db/migrate/` and `db/schema.json` are built. Jobs, objects, channels, forms, errors, services, `config/schedule.ts`, `db/objects/` and `piston.config.ts` are planned.
 
-A file name is the class name in snake case, so `posts_controller.ts` holds `PostsController`. The build fails when the two do not match.
+For `.ts` files outside `app/views/`, the file name is the class name in snake case, so `posts_controller.ts` holds `PostsController`. Subfolders only group those files and are not part of the class name.
+
+For `.tsx` files inside `app/views/`, both the folder names under `app/views/` and the file name must use snake case, and Piston joins them in PascalCase to form the view component name. For example, `app/views/application_layout.tsx` exports `ApplicationLayout`, `app/views/posts/index.tsx` exports `PostsIndex`, and `app/views/posts/form.tsx` exports `PostsForm`. Each view file must use a named export matching that component name, not a default export. The build fails when the file path and export name do not match.
 
 A new application gets a base class for each folder, such as `ApplicationController` and `ApplicationModel`. Put behavior there when every class of that kind needs it.
 
@@ -81,18 +86,18 @@ Piston is split into packages that share one version number. `@pistonjs/core`, `
 
 ## Autoloading
 
-Application code uses its own classes and Piston's without importing them. A Worker cannot look up files while it runs, so Piston adds the imports at build time. A base class and its subclass can use each other.
+Application code uses its own classes, its views in `app/views/` and Piston's names without importing them. A Worker cannot look up files while it runs, so Piston adds the imports at build time. A base class and its subclass can use each other.
 
-Piston also writes `.piston/names.ts`, which lists the names for the editor and `tsc`. Git ignores the `.piston` folder, and running, building or testing the application writes it again. The list holds no column or argument types, because TypeScript works those out from the classes.
+Piston also writes `.piston/names.ts`, which lists the names for the editor and `tsc`. Git ignores the `.piston` folder, and running, building or testing the application writes it again. The list holds no column or argument types, because TypeScript works those out from the classes and views.
 
 Cloudflare's types declare about a thousand global names, such as `Message` and `Comment`. Piston writes its own copy of them to `.piston/runtime.d.ts` and renames the ones that your classes use, so `Comment` means your model and `CloudflareComment` means Cloudflare's type.
 
 Explicit imports still work. The build fails in these cases:
 
-- Two files have the same name in different folders. A folder inside `app/models/` only groups files and is not part of the class name.
-- A file name is not in snake case.
-- A class has a name that the Workers runtime or Piston already uses, such as `Event` or `Controller`, or a TypeScript type such as `Record`.
-- A file does not export the class that its name promises.
+- Two files produce the same autoloaded name, such as two class files with the same name in different folders or two view paths like `app/views/posts/form.tsx` and `app/views/posts_form.tsx`.
+- A class file name, or any folder or file name under `app/views/`, is not in snake case.
+- A class or view has a name that the Workers runtime or Piston already uses, such as `Event` or `Controller`, or a TypeScript type such as `Record`.
+- A file does not export the class or view that its name promises.
 
 One case needs an explicit import. A function that runs while its file loads, such as a callback in a static field, can run before the class it uses exists. Import the class in the file that uses it.
 
@@ -108,15 +113,15 @@ The same applies to code in another file that runs at that moment, such as the c
 
 ## Defaults
 
-In the table below, the model defaults on D1 (`static tableName`, `posts`, `id`, `created_at` and `updated_at`) and JSON controller responses are built. Postgres, jobs, Durable Objects and turning missing records or invalid input into 404 and 422 responses are planned.
+In the table below, the model defaults on D1 (`static tableName`, `posts`, `id`, `created_at` and `updated_at`), JSON controller responses and turning missing records or invalid input into 404 and 422 JSON responses are built. Postgres, jobs and Durable Objects are planned.
 
-| You write                                           | Piston assumes                                                                    | Change it with                                      |
-| --------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `class Post extends ApplicationModel.fields({ … })` | A `posts` table in D1, plus `id`, `created_at` and `updated_at` columns           | `static tableName`, or a Hyperdrive ID for Postgres |
-| `class FetchFeedJob extends ApplicationJob`         | The `default` queue, five retries, growing delays and a record of each failed job | `static queue`, `retries`                           |
-| `extends ApplicationObject`                         | SQLite storage near the first caller, a binding and a class export                | `static location`                                   |
-| `Store.create()`                                    | An entry in the registry, so `Store.find` and `Store.all` reach the object        | `static lookup` adds a unique key                   |
-| `extends ApplicationController`                     | JSON responses, a 404 for missing records and a 422 for invalid input             | Return a Hono `Response`                            |
+| You write                                           | Piston assumes                                                                    | Change it with                                          |
+| --------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `class Post extends ApplicationModel.fields({ … })` | A `posts` table in D1, plus `id`, `created_at` and `updated_at` columns           | `static tableName`, or a Hyperdrive ID for Postgres     |
+| `class FetchFeedJob extends ApplicationJob`         | The `default` queue, five retries, growing delays and a record of each failed job | `static queue`, `retries`                               |
+| `extends ApplicationObject`                         | SQLite storage near the first caller, a binding and a class export                | `static location`                                       |
+| `Store.create()`                                    | An entry in the registry, so `Store.find` and `Store.all` reach the object        | `static lookup` adds a unique key                       |
+| `extends ApplicationController`                     | JSON responses, a 404 for missing records and a 422 for invalid input             | `this.render()`, `this.redirect()` or a Hono `Response` |
 
 ## No decorators
 

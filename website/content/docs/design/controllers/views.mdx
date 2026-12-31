@@ -1,23 +1,129 @@
 ---
 title: Views
-description: HTML pages rendered on the server.
+description: HTML pages rendered on the server with Hono JSX and layouts.
 features:
-  Pages with Hono JSX: not designed
-  Layouts and partials: not designed
+  Pages with Hono JSX: built
+  Layouts and partials: built
   Form helpers: not designed
   Notices after a redirect: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Draft">
+  Server-rendered Hono JSX views, autoloaded components under `app/views/`,
+  `this.render()` with checked props and status, and controller layouts via
+  `static layout` are agreed and built in `@pistonjs/core` and `@pistonjs/cli`.
+  Form helpers, redirect notices and mailer views are not designed yet.
 </Callout>
 
-An action can render a page with Hono JSX. Views run on the server only, and Piston has no layer for code that runs in the browser.
+An action renders a page with Hono JSX through `this.render()`. Views run on the server only, and Piston has no layer for code that runs in the browser.
+
+## Rendering a view
+
+Pass a view component and its props to `this.render()`. A third argument such as `{ status: 422 }` sets the status.
+
+```ts title="app/controllers/posts_controller.ts"
+export class PostsController extends ApplicationController {
+  async index() {
+    const posts = await Post.order('createdAt', 'desc')
+    return this.render(PostsIndex, { posts })
+  }
+
+  plain() {
+    return this.render(Plain)
+  }
+}
+```
+
+TypeScript checks props against the view component. A view that declares required props requires a matching props object and rejects missing, extra or wrong-typed props. A view with no props can be called as `this.render(Plain)` and rejects extra props.
+
+`this.render()` returns a `Promise<Response>` with `<!DOCTYPE html>` prepended, status 200 by default (or `{ status }` when given), and `content-type: text/html; charset=UTF-8` unless the action or middleware already set a `content-type` header on `this.c`. Headers and cookies set on `this.c` are kept.
+
+Views can be synchronous or `async` functions. Hono JSX escapes text values from records and hoists `<title>` and `<meta>` elements into the layout's `<head>`.
+
+## Files and component names
+
+Views live as `.tsx` files in `app/views/`. Folders and file names must use snake case. Unlike other folders in `app/`, subfolders under `app/views/` become part of the autoloaded component name in PascalCase.
+
+| File path                          | Autoloaded component name |
+| ---------------------------------- | ------------------------- |
+| `app/views/application_layout.tsx` | `ApplicationLayout`       |
+| `app/views/plain.tsx`              | `Plain`                   |
+| `app/views/posts/index.tsx`        | `PostsIndex`              |
+| `app/views/posts/form.tsx`         | `PostsForm`               |
+
+Each view file must export a named function or constant with that exact name, not a default export. Two files that produce the same name (such as `app/views/posts/form.tsx` and `app/views/posts_form.tsx`) fail the build.
+
+```tsx title="app/views/posts/index.tsx"
+export function PostsIndex({ posts }: { posts: Post[] }) {
+  return (
+    <>
+      <title>Posts</title>
+      {posts.map((post) => (
+        <PostsForm key={post.id} post={post} />
+      ))}
+    </>
+  )
+}
+```
+
+Because Piston autoloads every view, controllers can pass `PostsIndex` to `this.render()` and views can compose partials such as `<PostsForm post={post} />` without imports.
+
+## TypeScript configuration
+
+Applications that render views set the Hono JSX transform in `tsconfig.json`.
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "hono/jsx"
+  }
+}
+```
+
+JSON-only applications do not need these settings, and `@pistonjs/core` keeps its `hono/jsx` imports type-only so JSX is not bundled when an application does not use it.
+
+## Layouts
+
+`Controller` sets `static layout = null` by default, so a controller renders without a layout unless one is configured. Set a shared layout on `ApplicationController` using `typeof Controller.layout` so subclasses can replace or disable it.
+
+```tsx title="app/views/application_layout.tsx"
+import { type Child } from 'hono/jsx'
+
+export function ApplicationLayout({ children }: { children: Child }) {
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+      </head>
+      <body>
+        <main>{children}</main>
+      </body>
+    </html>
+  )
+}
+```
+
+```ts title="app/controllers/application_controller.ts"
+export class ApplicationController extends Controller {
+  static layout: typeof Controller.layout = ApplicationLayout
+}
+```
+
+Turn off the inherited layout on a subclass with `static layout = null`.
+
+```ts title="app/controllers/plain_controller.ts"
+export class PlainController extends ApplicationController {
+  static layout = null
+
+  index() {
+    return this.render(Plain)
+  }
+}
+```
 
 ## To settle
 
-- How `this.render(Index, { posts })` checks the properties of a view
-- How shared layouts, reusable view fragments and links to records work
 - How a view renders a form and reads the errors that [invalid input](/docs/design/controllers/parameters#invalid-input) gives it
 - How a redirect carries a notice such as "Post created"
 - How mailers use the same components

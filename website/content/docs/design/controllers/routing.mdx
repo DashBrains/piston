@@ -1,52 +1,128 @@
 ---
 title: Routing
-description: Planned single file that maps requests to controllers.
+description: One routes file that maps HTTP requests to controllers, Hono handlers and middleware.
 features:
   One routes file: built
   Root route: built
-  Resource routes: designed
-  Routes with a handler: designed
-  Hono middleware: designed
-  Nested resources and prefixes: not designed
+  Resource routes: built
+  Routes with a handler: built
+  Hono middleware: built
+  Nested resources and prefixes: in progress
   Subdomains and custom domains: not designed
-  Links to routes: not designed
+  Links to routes: built
 ---
 
 <Callout title="Draft">
-  One routes file and routes that take the controller class are agreed. The rest
-  is a proposal. Only `r.root` and the responses of its action are built.
+  `routes`, `r.root`, verb methods with a Hono handler or a controller action,
+  `r.use`, `r.resources` (including nested resources), `_method` form overrides
+  and `pathTo` are agreed and built in `@pistonjs/core`. Standalone path
+  prefixes, subdomains and custom domains are not designed yet.
 </Callout>
 
-This proposal puts every route in one file that maps paths to controller actions or inline handlers.
+Every route lives in `config/routes.ts`, which exports the Hono app that `routes()` returns.
 
 ```ts title="config/routes.ts"
 export default routes((r) => {
-  r.root(HomeController, 'index')
-  r.resources(FeedsController)
+  r.root(PostsController, 'index')
+  r.resources(PostsController, (child) => {
+    child.resources(CommentsController)
+  })
   r.get('/health', (c) => c.text('ok'))
 })
 ```
 
-Routes take the controller class, and autoloading finds it without an import. TypeScript rejects a controller that does not exist and an action that the controller does not define.
+Each verb method (`r.get`, `r.post`, `r.put`, `r.patch`, `r.delete`) accepts either a path with a Hono handler or a path with a controller class and action name. `r.root` maps `GET /` to a controller action. Autoloading finds controller classes without imports, and TypeScript rejects an unknown controller or an action that the controller does not define.
 
-`resources` maps each action that the controller defines.
+## Resource routes
 
-| Action    | Request             | Status |
-| --------- | ------------------- | ------ |
-| `index`   | `GET /feeds`        | 200    |
-| `show`    | `GET /feeds/:id`    | 200    |
-| `create`  | `POST /feeds`       | 201    |
-| `update`  | `PATCH /feeds/:id`  | 200    |
-| `destroy` | `DELETE /feeds/:id` | 204    |
+`r.resources` draws only the standard resource actions that the controller defines. If the controller defines none of them, `routes()` throws an error.
 
-`resources` takes its path from the class name, so `FeedsController` answers at `/feeds`.
+| Action    | Request                                 | Default status |
+| --------- | --------------------------------------- | -------------- |
+| `index`   | `GET /posts`                            | 200            |
+| `new`     | `GET /posts/new`                        | 200            |
+| `create`  | `POST /posts`                           | 201            |
+| `show`    | `GET /posts/:id`                        | 200            |
+| `edit`    | `GET /posts/:id/edit`                   | 200            |
+| `update`  | `PATCH /posts/:id` and `PUT /posts/:id` | 200            |
+| `destroy` | `DELETE /posts/:id`                     | 204            |
+
+`r.resources` strips `Controller` from the class name and converts it to snake case, so `PostsController` answers at `/posts` and `BlogPostsController` answers at `/blog_posts`.
+
+A resource `create` action answers with status 201 when it returns data without setting a status on `this.c`. Any action that returns nothing answers with status 204, unless it sets a status other than 200.
+
+## Nested resources
+
+Pass a callback to `r.resources` to draw routes under the parent resource. Piston derives the parent parameter name by singularizing the parent resource name in camel case and adding `Id`, so `PostsController` gives `:postId` and `BlogPostsController` gives `:blogPostId`. An action that reads a name that the route does not have gets an error that shows the route with its real names.
+
+```ts title="config/routes.ts"
+export default routes((r) => {
+  r.resources(PostsController, (child) => {
+    child.resources(CommentsController)
+  })
+})
+```
+
+In this example, `CommentsController.create` answers `POST /posts/:postId/comments` and `CommentsController.show` answers `GET /posts/:postId/comments/:id`.
+
+Keep nesting one level deep. Deeper paths make URLs and parameter lists harder to follow than flat routes for deeper resources.
+
+## Hono middleware
 
 The builder wraps a Hono app, so any Hono middleware works with `r.use()`.
 
-An action that returns nothing answers with status 204, unless it sets a status other than 200.
+```ts title="config/routes.ts"
+export default routes((r) => {
+  r.use('/health', async (c, next) => {
+    await next()
+    c.header('x-checked', '1')
+  })
+
+  r.get('/health', (c) => c.text('ok'))
+})
+```
+
+Calling `r.use(handler)` without a path applies the middleware to `*` at the top level or to the current prefix inside a nested resource callback.
+
+## HTML form methods
+
+HTML forms send only `GET` and `POST`. A `POST` form with a hidden `_method` field of `PATCH`, `PUT` or `DELETE` runs that route.
+
+```tsx
+<form action={pathTo(PostsController, 'update', post.id)} method="post">
+  <input type="hidden" name="_method" value="PATCH" />
+  <input name="title" value={post.title} />
+  <button type="submit">Save</button>
+</form>
+```
+
+A form that sends files (`multipart/form-data`) names its method in the address instead. Finding a field in such a form would hold the whole upload in the memory of the Worker before any action runs.
+
+```tsx
+<form
+  action={`${pathTo(PostsController, 'update', post.id)}?_method=PATCH`}
+  method="post"
+  enctype="multipart/form-data"
+>
+```
+
+Piston ignores any other value of `_method`, and ignores `_method` in JSON and in requests that are not a `POST`. It blocks form posts from other sites before it reads the field. See [Blocked form posts](/docs/design/controllers/middleware#blocked-form-posts).
+
+## Building paths with pathTo
+
+`pathTo` is autoloaded from `@pistonjs/core` and builds the first registered path for a controller action. Pass path parameter values (`string` or `number`) in the order that they appear in the path.
+
+```ts
+pathTo(PostsController, 'index') // '/posts'
+pathTo(PostsController, 'show', 5) // '/posts/5'
+pathTo(CommentsController, 'show', 5, 8) // '/posts/5/comments/8'
+```
+
+`pathTo` encodes each value with `encodeURIComponent` and supports Hono path constraints such as `/quotes/:id{[0-9]{2}}`. TypeScript checks that the controller defines the action, and `pathTo` throws at runtime when the action has no route or receives the wrong number of values. It also refuses an empty value, `.` and `..`, because a browser turns a path with one of them into another path.
+
+The first route drawn for an action wins. A controller that is nested under two parents therefore gets the path below the first parent. Write the other path yourself.
 
 ## Open questions
 
-- How do nested resources, name prefixes and extra actions look?
+- How do standalone path prefixes and extra resource actions look?
 - How does a route match a subdomain or a custom domain?
-- How does code build the URL of a route without repeating the path?
