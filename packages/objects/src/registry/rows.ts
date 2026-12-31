@@ -3,9 +3,16 @@ import { registryTable } from './model.js'
 
 type RegistryState = 'pending' | 'ready' | 'deleting'
 
-interface RegistryRow {
+/**
+ * Every write names the class. After a class is renamed, an old Worker version
+ * then leaves the renamed rows alone.
+ */
+interface RowId {
   readonly objectClass: string
   readonly uuid: string
+}
+
+interface RegistryRow extends RowId {
   readonly lookup: string
   readonly lookupKey: string
 }
@@ -43,17 +50,19 @@ export async function reserve(row: RegistryRow): Promise<boolean> {
 }
 
 export async function transition(
-  uuid: string,
+  { objectClass, uuid }: RowId,
   from: RegistryState,
   to: RegistryState,
   olderThan?: number,
 ): Promise<boolean> {
   const result = await statement(
-    `UPDATE ${registryTable} SET state = ?, updated_at = ? WHERE uuid = ? AND state = ?
+    `UPDATE ${registryTable} SET state = ?, updated_at = ?
+     WHERE uuid = ? AND object_class = ? AND state = ?
      ${olderThan === undefined ? '' : 'AND updated_at < ?'}`,
     to,
     Date.now(),
     uuid,
+    objectClass,
     from,
     ...(olderThan === undefined ? [] : [olderThan]),
   ).run()
@@ -62,25 +71,31 @@ export async function transition(
 }
 
 export async function updateLookup({
+  objectClass,
   uuid,
   lookup,
   lookupKey,
-}: Omit<RegistryRow, 'objectClass'>): Promise<boolean> {
+}: RegistryRow): Promise<boolean> {
   const result = await statement(
     `UPDATE OR IGNORE ${registryTable} SET lookup = ?, lookup_key = ?, updated_at = ?
-     WHERE uuid = ? AND state = 'ready'`,
+     WHERE uuid = ? AND object_class = ? AND state = 'ready'`,
     lookup,
     lookupKey,
     Date.now(),
     uuid,
+    objectClass,
   ).run()
 
   return result.meta.changes === 1
 }
 
-export async function removeDeleting(uuid: string): Promise<void> {
+export async function removeDeleting({
+  objectClass,
+  uuid,
+}: RowId): Promise<void> {
   await statement(
-    `DELETE FROM ${registryTable} WHERE uuid = ? AND state = 'deleting'`,
+    `DELETE FROM ${registryTable} WHERE uuid = ? AND object_class = ? AND state = 'deleting'`,
     uuid,
+    objectClass,
   ).run()
 }

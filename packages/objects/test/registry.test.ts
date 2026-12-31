@@ -137,9 +137,11 @@ test('uses the whole lookup as a unique key and validates fields before writing'
 
   expect((await findStore('available.test')).id).toBe(available.id)
 
-  await expect(createStore('')).rejects.toMatchObject({
-    errors: { domain: ['Enter a non-empty string.'] },
-  })
+  for (const blank of ['', '   ']) {
+    await expect(createStore(blank)).rejects.toMatchObject({
+      errors: { domain: ['Enter a non-empty string.'] },
+    })
+  }
 
   const input = { ...lookup('extra.test'), extra: 'x' }
 
@@ -217,6 +219,43 @@ test('sweeps old pending and deleting rows while keeping current pending rows', 
 
   await expectEmpty(durableObjectStub(RegistryStore, pending))
   await expectEmpty(durableObjectStub(RegistryStore, deleting))
+})
+
+test('renames onto a key that an interrupted create held for ten minutes', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(old.getTime())
+  const store = await createStore('live.example')
+  const pending = await staleRow('pending', 'wanted.example')
+
+  await expect(store.rename(lookup('wanted.example'))).rejects.toBeInstanceOf(
+    RecordInvalid,
+  )
+
+  clock.mockReturnValue(old.getTime() + 10 * 60_000 + 1)
+  await store.rename(lookup('wanted.example'))
+
+  expect((await findStore('wanted.example')).id).toBe(store.id)
+  await expectEmpty(durableObjectStub(RegistryStore, pending))
+})
+
+test('leaves a row alone once a migration gave it to a renamed class', async () => {
+  const store = await createStore('moved.example')
+  await store.add('kept')
+
+  await env.DB.prepare(
+    "UPDATE registered_objects SET object_class = 'Shop', lookup_key = json_set(lookup_key, '$[0]', 'Shop')",
+  ).run()
+
+  const moved = await RegisteredObject.where({ uuid: store.id }).first()
+
+  await expect(store.rename(lookup('old.example'))).rejects.toBeInstanceOf(
+    RecordNotFound,
+  )
+
+  await store.destroy()
+
+  const after = await RegisteredObject.where({ uuid: store.id }).first()
+  expect(after).toEqual(moved)
+  expect(await store.titles()).toEqual(['kept'])
 })
 
 test('clears storage and its reservation when the object fails to wake', async () => {

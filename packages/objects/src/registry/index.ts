@@ -58,26 +58,36 @@ function newRegistry(
 
   async function erase(owner: ObjectClass, uuid: string): Promise<void> {
     await eraseObject(owner, uuid)
-    await removeDeleting(uuid)
+    await removeDeleting({ objectClass: owner.name, uuid })
   }
 
   async function clearStale(
     row: RegisteredObject,
     cutoff: number,
   ): Promise<void> {
-    if (row.updatedAt.getTime() >= cutoff) return
+    const { state } = row
+
+    if (state !== 'pending' && state !== 'deleting') return
 
     const owner = registered.get(row.objectClass)
 
     if (owner === undefined) return
 
-    if (row.state === 'pending') {
-      if (!(await transition(row.uuid, 'pending', 'deleting', cutoff))) return
-    } else if (row.state !== 'deleting') {
-      return
+    // This also claims the row and moves one that keeps failing behind others.
+    if (await transition(row, state, 'deleting', cutoff)) {
+      await erase(owner, row.uuid)
     }
+  }
 
-    await erase(owner, row.uuid)
+  /** Frees a key that an interrupted create or destroy still holds. */
+  async function clearStaleKey(key: string): Promise<void> {
+    const holding = await records.where({ lookupKey: key }).first()
+
+    if (holding === null) return
+
+    await clearStale(holding, Date.now() - staleAfter).catch(
+      reportCleanupFailure,
+    )
   }
 
   async function sweep(): Promise<void> {
@@ -119,15 +129,7 @@ function newRegistry(
 
       try {
         if (!(await reserve(row))) {
-          const holding = await records
-            .where({ lookupKey: row.lookupKey })
-            .first()
-
-          if (holding !== null) {
-            await clearStale(holding, Date.now() - staleAfter).catch(
-              reportCleanupFailure,
-            )
-          }
+          await clearStaleKey(row.lookupKey)
 
           if (!(await reserve(row))) throw lookupTaken(name, keys)
         }
@@ -136,7 +138,7 @@ function newRegistry(
           await wakeObject(object, uuid)
         } catch (error) {
           try {
-            await transition(uuid, 'pending', 'deleting')
+            await transition(row, 'pending', 'deleting')
             await erase(object, uuid)
           } catch (cleanupError) {
             reportCleanupFailure(cleanupError)
@@ -145,7 +147,7 @@ function newRegistry(
           throw error
         }
 
-        if (!(await transition(uuid, 'pending', 'ready'))) {
+        if (!(await transition(row, 'pending', 'ready'))) {
           await erase(object, uuid)
 
           throw notFound(uuid)
@@ -198,24 +200,31 @@ function newRegistry(
       requireLookup()
       const lookup = readLookup(name, keys, input)
 
-      const changed = await updateLookup({
+      const row = {
+        objectClass: name,
         uuid: id,
         lookup: JSON.stringify(lookup),
         lookupKey: lookupKey(name, lookup),
-      })
+      }
 
-      if (!changed) {
+      if (!(await updateLookup(row))) {
         if ((await ready.where({ uuid: id }).first()) === null)
           throw notFound(id)
 
-        throw lookupTaken(name, keys)
+        await clearStaleKey(row.lookupKey)
+
+        if (!(await updateLookup(row))) throw lookupTaken(name, keys)
       }
 
       return { id, lookup }
     },
     async destroy(id) {
       try {
-        const changed = await transition(id, 'ready', 'deleting')
+        const changed = await transition(
+          { objectClass: name, uuid: id },
+          'ready',
+          'deleting',
+        )
 
         const deleting =
           changed ||

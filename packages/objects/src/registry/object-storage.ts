@@ -27,8 +27,12 @@ async function markObject(storage: DurableObjectStorage): Promise<boolean> {
 
 async function retireObjectInstance(ctx: DurableObjectState): Promise<void> {
   await ctx.blockConcurrencyWhile(async () => {
-    ctx.storage.kv.put(marker, 'deleting')
-    await ctx.storage.sync()
+    // A second destroy can arrive after the first one cleared the storage.
+    if (ctx.storage.kv.get(marker) !== undefined) {
+      ctx.storage.kv.put(marker, 'deleting')
+      await ctx.storage.sync()
+    }
+
     ctx.abort(retiredObjectMessage, { retryAlarm: false })
   })
 }

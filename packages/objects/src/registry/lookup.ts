@@ -1,6 +1,4 @@
-import { RecordInvalid, string } from '@pistonjs/database'
-
-const valueSchema = string().min(1).toZod()
+import { RecordInvalid } from '@pistonjs/database'
 
 export function lookupKeys(name: string, keys: readonly string[]): string[] {
   if (
@@ -45,7 +43,7 @@ export function readLookup(
       ? Reflect.get(record, key)
       : undefined
 
-    if (typeof value === 'string' && valueSchema.safeParse(value).success) {
+    if (typeof value === 'string' && value.trim() !== '') {
       values.push([key, value])
     } else {
       errors.set(key, ['Enter a non-empty string.'])

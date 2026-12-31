@@ -57,7 +57,7 @@ D1 and the object commit separately. Every registry row has a state.
 
 Each registered object checks its storage for a creation marker before it runs application code. Calling an unknown ID leaves its storage empty. Deletion saves a marker and stops the running instance before a second call clears its tables, keys and alarm. Calls between those steps throw `RecordNotFound`.
 
-At the end of `create` and `destroy`, Piston tries to clear a few entries across the registered classes that have been pending or deleting for more than ten minutes. A taken key also triggers that check for its row. If creation resumes after a sweep removed its row, it clears the object and throws.
+At the end of `create` and `destroy`, Piston tries to clear a few entries across the registered classes that have been pending or deleting for more than ten minutes. A taken key also triggers that check for its row. If creation resumes after a sweep removed its row, it clears the object and throws. If that clearing fails too, the object's storage stays without an entry, and nothing removes it later.
 
 ## Objects without a lookup key
 

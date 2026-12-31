@@ -1,6 +1,6 @@
 import { RecordNotFound } from '@pistonjs/database'
 import { runInDurableObject } from 'cloudflare:test'
-import { env } from 'cloudflare:workers'
+import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { RegistryOutlet, RegistryStore } from './registry-store.js'
 import {
@@ -126,6 +126,70 @@ test.each([
     await expectEmpty(durableObjectStub(RegistryStore, store.id))
   },
 )
+
+test('a second destroy that arrives late leaves the cleared object empty', async () => {
+  const store = await create('twice.example')
+  const namespace = exports.RegistryStore
+
+  await interceptStore(
+    '~piston:clear',
+    async () => {
+      throw new Error('Interrupted RPC.')
+    },
+    async () => {
+      await expect(store.destroy()).rejects.toThrow('Interrupted RPC.')
+
+      await interceptStore(
+        '~piston:retire',
+        async (_id, retire) => {
+          // The first destroy finishes before this call reaches the object.
+          await runInDurableObject(
+            namespace.getByName(store.id),
+            (_wrapper, { storage }) => storage.deleteAll(),
+          )
+
+          return retire()
+        },
+        async () => {
+          await expect(store.destroy()).rejects.toThrow('Interrupted RPC.')
+        },
+      )
+    },
+  )
+
+  await expectEmpty(durableObjectStub(RegistryStore, store.id))
+})
+
+test('a row that cannot be cleaned up moves behind the other old rows', async () => {
+  const now = Date.parse('2026-01-01T00:00:00Z')
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const stores = []
+
+  for (let index = 0; index < 6; index++) {
+    stores.push(await create(`stuck${index}.example`))
+  }
+
+  await env.DB.prepare("UPDATE registered_objects SET state = 'deleting'").run()
+
+  clock.mockReturnValue(now + 10 * 60_000 + 1)
+  const last = stores[5]?.id ?? ''
+
+  await interceptStore(
+    '~piston:retire',
+    async (id, call) => {
+      if (id !== last) throw new Error('Interrupted RPC.')
+
+      return call()
+    },
+    async () => {
+      await RegistryOutlet.create()
+      expect(await RegisteredObject.where({ uuid: last }).count()).toBe(1)
+      await RegistryOutlet.create()
+      expect(await RegisteredObject.where({ uuid: last }).count()).toBe(0)
+    },
+  )
+})
 
 test('a create that wakes after its row was swept clears its object again', async () => {
   const now = Date.parse('2026-01-01T00:00:00Z')
