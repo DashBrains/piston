@@ -10,7 +10,7 @@ import { RouteNotFound, runRescue } from '../errors/index.js'
 import { parentId, resourceName } from '../names/index.js'
 import { formMethod } from './form-method.js'
 import { type ActionRoute, rememberPaths } from './path-to.js'
-import { resourcePath, scopePath } from './paths.js'
+import { requireUniqueParameters, resourcePath, scopePath } from './paths.js'
 
 interface RouteMethod {
   <P extends string>(
@@ -101,6 +101,7 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
       action: PropertyKey,
       create = false,
     ): void {
+      requireUniqueParameters(path)
       const handler = runAction(controller, action, create)
       app[method](path, handler)
 

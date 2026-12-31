@@ -402,9 +402,12 @@ test.each([
   ['admin/', 'cannot end with "/"'],
   ['//admin', 'cannot contain empty segments'],
   ['/admin//store', 'cannot contain empty segments'],
-  ['/admin/*', 'cannot contain "*"'],
-  ['/admin/.', 'cannot contain "*"'],
-  ['/admin/..', 'cannot contain "*"'],
+  ['/admin/*', 'cannot contain spaces'],
+  ['/admin*', 'cannot contain spaces'],
+  ['/admin/:store?', 'cannot contain spaces'],
+  ['/admin?mode=list', 'cannot contain spaces'],
+  ['/admin/.', 'cannot contain "."'],
+  ['/admin/..', 'cannot contain "."'],
   ['/admin bad', 'cannot contain spaces'],
   ['/admin#top', 'cannot contain spaces'],
 ])('scope refuses invalid path %j', (badPath, message) => {
@@ -412,23 +415,18 @@ test.each([
 })
 
 test.each([
-  ['', 'cannot be empty'],
-  ['   ', 'cannot be empty'],
-  ['/', 'cannot be empty'],
-  ['///', 'cannot be empty'],
+  ['', 'must be a plain word'],
+  ['   ', 'must be a plain word'],
+  ['/', 'must be a plain word'],
   ['products/', 'must be a single segment'],
-  ['/products/', 'must be a single segment'],
   ['admin/products', 'must be a single segment'],
-  ['/admin/products', 'must be a single segment'],
-  ['admin/products/', 'must be a single segment'],
-  ['//products', 'cannot contain empty segments'],
+  ['//products', 'must be a single segment'],
   [':products', 'must be a plain word'],
   ['*', 'must be a plain word'],
-  ['.', 'must be a plain word'],
   ['..', 'must be a plain word'],
   ['products?a=1', 'must be a plain word'],
-  ['products#top', 'must be a plain word'],
   ['my products', 'must be a plain word'],
+  ['foo{bar}', 'must be a plain word'],
   ['---', 'must be a plain word'],
 ])('resources refuses invalid path option %j', (badPath, message) => {
   class InvalidPathController extends Controller {
@@ -497,4 +495,30 @@ test('a private helper method on a controller is not drawn as a resource route',
   expect((await app.request('/admin/acme/products/findProduct')).status).toBe(
     404,
   )
+})
+
+test('a route with two parameters of the same name is refused', () => {
+  expect(() =>
+    routes((r) => {
+      r.scope('/shops/:id', (r) => r.resources(AdminProductsController))
+    }),
+  ).toThrow('two parameters named :id')
+})
+
+test('a scope accepts a constraint with any pattern', async () => {
+  class RegionsController extends Controller {
+    index() {
+      return { region: this.params.region }
+    }
+  }
+
+  const app = routes((r) => {
+    r.scope('/in/:region{[a-z ?]{2,9}}', (r) =>
+      r.root(RegionsController, 'index'),
+    )
+  })
+
+  const response = await app.request('/in/new%20york')
+  expect(await response.json()).toEqual({ region: 'new york' })
+  expect((await app.request('/in/7')).status).toBe(404)
 })

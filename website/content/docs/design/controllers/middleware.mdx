@@ -82,7 +82,10 @@ export class AdminProductsController extends ApplicationController {
   async archive() {
     const { store, product } = await this.findProduct()
     await product.update({ status: 'archived' })
-    return this.redirect(pathTo(AdminProductsController, 'index', store.id))
+
+    return this.redirect(
+      pathTo(AdminProductsController, 'edit', store.id, product.id),
+    )
   }
 
   private async findProduct() {
@@ -96,7 +99,7 @@ export class AdminProductsController extends ApplicationController {
 }
 ```
 
-Piston has no hook that loads a record. An action that calls a method shows where its record comes from and which store it belongs to. A `private` method is not part of the controller's public action type, so TypeScript rejects routing to it and `r.resources` never draws a route for it.
+Piston has no hook that loads a record. An action that calls a method shows where its record comes from and which store it belongs to. TypeScript refuses a route to a `private` method. `r.resources` draws routes only for its own action names, such as `show`, so `findProduct` never gets one.
 
 ## Blocked form posts
 
