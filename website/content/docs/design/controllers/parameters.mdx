@@ -1,19 +1,18 @@
 ---
 title: Parameters and validation
-description: Request input that Zod checks and TypeScript knows, with planned form classes.
+description: Request input and form classes that Zod checks and TypeScript knows.
 features:
-  Forms: designed
+  Forms: built
   permit for models: built
   Text converted to the field type: built
-  A form shown again with its errors: designed
+  A form shown again with its errors: built
 ---
 
 <Callout title="Draft">
   Path parameters (`this.params.id`), `this.params.parse` with a Zod object
-  schema, `this.params.permit` with a model class or record, `this.params.raw`,
-  text conversion and `InvalidInput` (mapped to 422 JSON) are agreed and built
-  in `@pistonjs/core`. Form classes (`ApplicationForm`) and rendering a form
-  again with its errors remain planned.
+  schema or `ApplicationForm` subclass, `this.params.permit` with a model class
+  or record, `this.params.raw`, text conversion, `InvalidInput` and showing a
+  failed form again with its errors are agreed and built in `@pistonjs/core`.
 </Callout>
 
 An action reads request input through `this.params`. Path parameters are read directly by name, `parse` and `permit` check and type input with Zod, and `raw` returns unchecked data that TypeScript rejects in model queries and writes.
@@ -52,13 +51,14 @@ export class PostsController extends ApplicationController {
 
 ## Forms
 
-Form classes (`ApplicationForm`) are planned and not built yet. In the planned design, a form class describes one kind of input with Zod and adds methods on the parsed instance.
+`ApplicationForm` (exported by `@pistonjs/core` and autoloaded) describes input that is not a model and adds methods on the parsed instance.
 
 ```ts title="app/forms/login_form.ts"
+import * as z from 'zod'
+
 export class LoginForm extends ApplicationForm.fields({
   email: z.email(),
   password: z.string().min(8),
-  phone: phoneNumber.optional(),
   remember: z.boolean().default(false),
 }) {
   get domain() {
@@ -69,10 +69,14 @@ export class LoginForm extends ApplicationForm.fields({
 
 ```ts
 async create() {
-  const input = await this.params.parse(LoginForm)
-  // Planned: input is a LoginForm, with typed fields and its own methods
+  const login = await this.params.parse(LoginForm)
+  // login is a LoginForm with typed fields and its own methods
 }
 ```
+
+`ApplicationForm.fields()` accepts either a Zod shape or a Zod object schema, so `z.object({ ... }).refine(...)` can compare two fields. `this.params.parse()` accepts a form class alongside a plain Zod object schema and returns an instance of that class. `new LoginForm(values)` also works with typed values.
+
+A field whose name a form method or `ApplicationForm` already uses fails with a clear error or fails to compile.
 
 ## Text from HTML forms
 
@@ -130,27 +134,61 @@ The returned `UncheckedInput` is assignable to `Record<string, unknown>`, but ca
 
 ## Invalid input
 
-A failed `parse`, `permit` or malformed JSON or multipart body throws `InvalidInput` (autoloaded from `@pistonjs/core`), and Piston answers with a 422 JSON response that names each invalid field. The [errors page](/docs/design/foundations/errors) shows the response shape.
+A failed `parse`, `permit` or malformed JSON or multipart body throws `InvalidInput` (autoloaded from `@pistonjs/core`), using Piston's [short validation messages](/docs/design/models/validations#validation-messages) unless a Zod type sets its own message. Non-browser clients receive a 422 JSON response that names each invalid field. The [errors page](/docs/design/foundations/errors) shows the response shape.
 
 `error.errors` maps each failing field name to a list of messages. Nested object fields use dotted keys such as `'address.city'`, array items use indexed keys such as `'tags.0'`, and errors on the whole input or body use `'base'`.
 
-Showing an HTML form again with its errors via an `invalid` option is planned and not built yet.
+## When a form fails
 
-```ts
-async create() {
-  // Planned
-  const input = await this.params.parse(LoginForm, {
-    invalid: (form) => this.render(LoginPage, { form }),
-  })
+`this.params.permit()` and `this.params.parse(FormClass)` remember the submission of the current request: its subject, its field names and the values as sent. A plain Zod object schema has no subject. `InvalidInput` from that call, or a `RecordInvalid` thrown later when saving the same model (such as `Already taken`), attaches its errors to that submission before `rescue` runs. A `RecordInvalid` from another model does not belong to the form.
+
+Inside the default `Controller.rescue`, Piston runs `new` in place of `create`, or `edit` in place of `update`, on the same controller instance and answers with status 422 when all of these hold:
+
+- The error is `InvalidInput` or `RecordInvalid` and belongs to the request's submission.
+- The request prefers HTML (`Accept` picks `text/html`).
+- The failing action is `create` or `update`, and the controller defines `new` or `edit`.
+- At least one failing field is `'base'` or a field that the action permitted. Otherwise the visitor cannot fix the mistake because the action failed to set a field itself.
+
+Before hooks (`static before`) that apply to `new` or `edit` and have not run for this request run first, and a `Response` from one of them becomes the answer. If `new` or `edit` never calls `this.form()` for that subject, the errors would be lost, so Piston falls back to the error page as if no form action existed. A redirect or an error thrown by `new` or `edit` keeps its own answer, and an error while rendering the page does not loop.
+
+The returned page gets status 422 unless the action sets another status, so a 200 or 201 does not leak into it. `cache-control` is dropped and `Vary: Accept` is added, as for other errors. Nothing is stored in a session, and a JSON client still receives the 422 JSON response.
+
+See [Form helpers](/docs/design/controllers/views#form-helpers) for how a view uses `this.form()` to render inputs, typed values and errors, including a full `new` and `create` example.
+
+### Forms without a `new` page
+
+When a form lives on another resource's page, such as a comment form on a post's page, the controller has no `new` action of its own. Because Piston records the submission and errors before `rescue` runs, override `rescue` to render that page with `this.form()` and status 422.
+
+```ts title="app/controllers/comments_controller.ts"
+export class CommentsController extends ApplicationController {
+  async create() {
+    const post = await Post.find(this.params.postId)
+    const input = await this.params.permit(Comment, 'body')
+    await Comment.create({ ...input, postId: post.id })
+
+    return this.redirect(pathTo(PostsController, 'show', post.id))
+  }
+
+  async rescue(error: unknown) {
+    if (error instanceof InvalidInput || error instanceof RecordInvalid) {
+      const post = await Post.include('comments').find(this.params.postId)
+
+      return this.render(
+        PostsShow,
+        { post, comments: post.comments, commentForm: this.form(Comment) },
+        { status: 422 },
+      )
+    }
+
+    return super.rescue(error)
+  }
 }
 ```
 
-In that planned design, `form` holds the errors and the values that the visitor typed, Piston sends the page with status 422 and stops the action, a request that asks for JSON gets JSON errors in either case, and nothing is stored in a session.
+`this.form(Comment)` carries the visitor's submitted text and validation errors back into `PostsShow`, while any other error (such as `RecordNotFound` for a missing post) passes through `super.rescue(error)`. An action can also catch the error itself and pass it on, as in `this.form(Comment, error)`.
 
 ## Open questions
 
-- How does a view read one field's error and typed value from `form`?
-- Does `permit` take `invalid` too?
 - How does a form take fields from a model and add its own?
 
 ## References

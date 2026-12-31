@@ -89,7 +89,7 @@ After you change `comment.postId`, an included `comment.post` is no longer loade
 
 ## Deleting child records
 
-Calling `destroy()` on a record that still has children, without `onDelete`, throws `RecordHasChildren` (with `model` and `id`) and leaves the database unchanged.
+Calling `destroy()` on a record that still has children, without `onDelete`, throws `RecordHasChildren` (with `model` and `id`) and leaves the database unchanged. Controllers turn `RecordHasChildren` into a 409 response (see [Errors](/docs/design/foundations/errors)).
 
 Adding `{ onDelete: 'delete' }` to `hasMany()` deletes those children and their parent in one `db().batch()` call. Deletes continue through child models that also set `{ onDelete: 'delete' }`, including self-referential trees such as `replies` through a recursive SQL query. If any grandchild without `{ onDelete: 'delete' }` still points to a row being deleted, D1 rolls back the batch and throws `RecordHasChildren`.
 

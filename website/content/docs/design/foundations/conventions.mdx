@@ -14,12 +14,14 @@ features:
   The packages, autoloading, project layout and file names are agreed.
   Autoloading (including views in `app/views/`), routing (`routes`, `r.root`,
   `r.resources`, `r.use`, `pathTo`), controller responses (`render`, `redirect`,
-  `json`, 404, 422 and 500 JSON error answers), `this.params`, `static before`
-  and `static skipBefore`, models on D1 (with queries, associations, Zod
-  validations and `hidden()`), automatic `DB` binding, table and column names
-  with `static tableName`, `Post.table`, `db()`, `db/migrate/` and
-  `db/schema.json` work in the repository and have no release yet. Everything
-  else on this page is planned.
+  `json`, `this.form()`, `rescue`, `static errorPage`, JSON and HTML error
+  answers), `this.params`, `ApplicationForm`, `ApplicationError`,
+  `RouteNotFound`, `static before` and `static skipBefore`, models on D1 (with
+  queries, associations, Zod validations, short validation messages and
+  `hidden()`), automatic `DB` binding, table and column names with `static
+  tableName`, `Post.table`, `db()`, `db/migrate/` and `db/schema.json` work in
+  the repository and have no release yet. Everything else on this page is
+  planned.
 </Callout>
 
 Every class works with only its name and its body. You add an option only when an application needs a different value.
@@ -57,7 +59,7 @@ db/
   objects.json
 ```
 
-`app/controllers/`, `app/models/`, `app/views/`, `config/routes.ts`, `db/migrate/` and `db/schema.json` are built. Jobs, objects, channels, forms, errors, services, `config/schedule.ts`, `db/objects/` and `piston.config.ts` are planned.
+`app/controllers/`, `app/models/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `db/migrate/` and `db/schema.json` are built. Jobs, objects, channels, services, `config/schedule.ts`, `db/objects/` and `piston.config.ts` are planned.
 
 For `.ts` files outside `app/views/`, the file name is the class name in snake case, so `posts_controller.ts` holds `PostsController`. Subfolders only group those files and are not part of the class name.
 
@@ -88,6 +90,11 @@ Piston is split into packages that share one version number. `@pistonjs/core`, `
 
 Application code uses its own classes, its views in `app/views/` and Piston's names without importing them. A Worker cannot look up files while it runs, so Piston adds the imports at build time. A base class and its subclass can use each other.
 
+| Package              | Autoloaded values                                                                                                                                          | Autoloaded types   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                   | `Before`, `Form`   |
+| `@pistonjs/database` | `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates` |
+
 Piston also writes `.piston/names.ts`, which lists the names for the editor and `tsc`. Git ignores the `.piston` folder, and running, building or testing the application writes it again. The list holds no column or argument types, because TypeScript works those out from the classes and views.
 
 Cloudflare's types declare about a thousand global names, such as `Message` and `Comment`. Piston writes its own copy of them to `.piston/runtime.d.ts` and renames the ones that your classes use, so `Comment` means your model and `CloudflareComment` means Cloudflare's type.
@@ -113,19 +120,19 @@ The same applies to code in another file that runs at that moment, such as the c
 
 ## Defaults
 
-In the table below, the model defaults on D1 (`static tableName`, `posts`, `id`, `created_at` and `updated_at`), JSON controller responses and turning missing records or invalid input into 404 and 422 JSON responses are built. Postgres, jobs and Durable Objects are planned.
+In the table below, the model defaults on D1 (`static tableName`, `posts`, `id`, `created_at` and `updated_at`), JSON controller responses, turning errors into JSON or HTML responses (404, 409, 422, 500 and custom `ApplicationError` statuses) and showing failed browser forms again are built. Postgres, jobs and Durable Objects are planned.
 
-| You write                                           | Piston assumes                                                                    | Change it with                                          |
-| --------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `class Post extends ApplicationModel.fields({ … })` | A `posts` table in D1, plus `id`, `created_at` and `updated_at` columns           | `static tableName`, or a Hyperdrive ID for Postgres     |
-| `class FetchFeedJob extends ApplicationJob`         | The `default` queue, five retries, growing delays and a record of each failed job | `static queue`, `retries`                               |
-| `extends ApplicationObject`                         | SQLite storage near the first caller, a binding and a class export                | `static location`                                       |
-| `Store.create()`                                    | An entry in the registry, so `Store.find` and `Store.all` reach the object        | `static lookup` adds a unique key                       |
-| `extends ApplicationController`                     | JSON responses, a 404 for missing records and a 422 for invalid input             | `this.render()`, `this.redirect()` or a Hono `Response` |
+| You write                                           | Piston assumes                                                                    | Change it with                                             |
+| --------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `class Post extends ApplicationModel.fields({ … })` | A `posts` table in D1, plus `id`, `created_at` and `updated_at` columns           | `static tableName`, or a Hyperdrive ID for Postgres        |
+| `class FetchFeedJob extends ApplicationJob`         | The `default` queue, five retries, growing delays and a record of each failed job | `static queue`, `retries`                                  |
+| `extends ApplicationObject`                         | SQLite storage near the first caller, a binding and a class export                | `static location`                                          |
+| `Store.create()`                                    | An entry in the registry, so `Store.find` and `Store.all` reach the object        | `static lookup` adds a unique key                          |
+| `extends ApplicationController`                     | JSON responses, status-mapped JSON or HTML error answers and form re-rendering    | `this.render()`, `this.redirect()`, `rescue` or `Response` |
 
 ## No decorators
 
-A class names its data in the call that it extends, as in `ApplicationModel.fields({ … })` (built, with runtime Zod validation on save), `ApplicationJob.args({ … })` (planned) and `ApplicationForm.fields({ … })` (planned). TypeScript reads the types from there. Decorators cannot add types to the class they decorate, so `post.title` would need a second declaration.
+A class names its data in the call that it extends, as in `ApplicationModel.fields({ … })` (built, with runtime Zod validation on save), `ApplicationForm.fields({ … })` (built) and `ApplicationJob.args({ … })` (planned). TypeScript reads the types from there. Decorators cannot add types to the class they decorate, so `post.title` would need a second declaration.
 
 ## Bindings without passing `env`
 

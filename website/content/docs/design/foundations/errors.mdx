@@ -1,27 +1,28 @@
 ---
 title: Errors
-description: Default JSON error answers and planned error classes with one rescue method.
+description: Error classes with a status, one rescue method, and JSON or HTML error pages.
 features:
-  Error classes with a status: designed
-  One rescue method for every error: designed
+  Error classes with a status: built
+  One rescue method for every error: built
   JSON error answers: built
-  Error pages: designed
+  Error pages: built
   Errors that cross a Durable Object call: designed
 ---
 
 <Callout title="Draft">
-  One global place that catches errors is agreed. `RecordNotFound`,
-  `RecordInvalid` and `RecordHasChildren` are built in `@pistonjs/database`, and
-  `InvalidInput` plus the default 404, 422, 500 and `HTTPException` responses
-  are built in `@pistonjs/core`. `ApplicationError`, `rescue`, HTML error pages
-  and Durable Object error reconstruction remain planned.
+  `ApplicationError`, `RouteNotFound`, `InvalidInput`, `rescue`, `static
+  errorPage`, JSON and HTML error responses (including development details) and
+  the default 404, 409, 422, 500 and `HTTPException` responses are agreed and
+  built in `@pistonjs/core`. `RecordNotFound`, `RecordInvalid` and
+  `RecordHasChildren` are built in `@pistonjs/database`. Rebuilding errors that
+  cross a Durable Object call remains planned.
 </Callout>
 
-An action does not catch routine errors to build a response. It throws, and Piston's error handler turns known errors into JSON responses. Overriding that handling with `rescue` in `ApplicationController` is planned.
+An action does not catch routine errors to build a response. It throws, and `rescue` turns the error into a JSON response or an HTML error page based on the request's `Accept` header.
 
 ## Error classes
 
-Custom error classes extending `ApplicationError` are planned and not built yet. In the planned design, an application gives its own errors a status code.
+An application gives its own errors a status code by extending `ApplicationError`, exported by `@pistonjs/core` and autoloaded.
 
 ```ts title="app/errors/plan_limit_reached.ts"
 export class PlanLimitReached extends ApplicationError {
@@ -33,11 +34,13 @@ export class PlanLimitReached extends ApplicationError {
 }
 ```
 
-Throwing it from a controller, a model or a service will end the request with a 402. Its message is public, so write it for the visitor.
+Throwing `PlanLimitReached` from a controller, a model or a service ends the request with status 402. `static status` defaults to `422`, and a subclass or a subclass of a subclass can set another status without a type annotation.
+
+`error.message` is public, so write it for the visitor. `error.name` is the class name, and the JSON error `code` is the class name in snake case (`plan_limit_reached`). The build keeps class names. An `ApplicationError` with a status of 500 or more is logged with `console.error`; lower statuses are not logged.
 
 ## One place for every error
 
-Overriding `rescue` on `ApplicationController` is planned and not built yet.
+`Controller.rescue(error: unknown)` handles every error in the application. Override it in `ApplicationController` to change how specific errors respond, and pass the rest to `super.rescue(error)`.
 
 ```ts title="app/controllers/application_controller.ts"
 export class ApplicationController extends Controller {
@@ -51,26 +54,32 @@ export class ApplicationController extends Controller {
 }
 ```
 
-Every controller will inherit it, and one controller can add its own `rescue`. TypeScript knows the fields of each error after `instanceof`. A `rescue` that forgets `super.rescue(error)` will not compile. Piston will also call it when no route matches the request.
+Every controller inherits `ApplicationController.rescue`, and an individual controller can add its own `rescue`. Errors thrown by hooks (`static before`), actions and views go to `rescue` on their own controller.
 
-Rails uses a `rescue_from` list for this. Piston plans to use a method because TypeScript can check it.
+Everything else goes to `rescue` on `ApplicationController`: an unmatched route (as `RouteNotFound`), middleware, a plain Hono handler in `config/routes.ts` and cross-site form posts blocked by CSRF protection. If the application does not define `ApplicationController`, Piston uses `Controller`. Before hooks (`static before`) do not run for these errors.
+
+TypeScript knows the fields of each error after `instanceof`. An override that forgets `return super.rescue(error)` does not compile. Because `error` is `unknown`, thrown values that are not an `Error` instance are also logged and answered with 500. If `rescue` itself throws, Piston logs that error and answers with the built-in 500 response instead of looping.
+
+Rails uses a `rescue_from` list for this. Piston uses a method because TypeScript can check it.
 
 ## Default answers
 
-`routes()` registers default handlers on the Hono app for unmatched routes and thrown errors.
+`super.rescue(error)` chooses JSON or HTML from the request's `Accept` header. A browser request that prefers `text/html` receives an HTML page; other clients (such as `Accept: application/json` or `Accept: */*`) receive JSON. For a failed browser form submission in `create` or `update`, `super.rescue(error)` first renders `new` or `edit` again with status 422 before falling back to an error answer (see [When a form fails](/docs/design/controllers/parameters#when-a-form-fails)).
 
-| Failure              | Status                 | Code               | Logged |
-| -------------------- | ---------------------- | ------------------ | ------ |
-| Unmatched route      | 404                    | `route_not_found`  | No     |
-| `RecordNotFound`     | 404                    | `record_not_found` | No     |
-| `InvalidInput`       | 422                    | `invalid_input`    | No     |
-| `RecordInvalid`      | 422                    | `record_invalid`   | No     |
-| Hono `HTTPException` | The exception's status | Custom response    | No     |
-| Anything else        | 500                    | `internal_error`   | Yes    |
+| Failure                     | Status                        | Code                     | Logged         |
+| --------------------------- | ----------------------------- | ------------------------ | -------------- |
+| `RouteNotFound`             | 404                           | `route_not_found`        | No             |
+| `RecordNotFound`            | 404                           | `record_not_found`       | No             |
+| `RecordHasChildren`         | 409                           | `record_has_children`    | No             |
+| `InvalidInput`              | 422                           | `invalid_input`          | No             |
+| `RecordInvalid`             | 422                           | `record_invalid`         | No             |
+| `ApplicationError` subclass | `static status` (default 422) | Class name in snake case | If 500 or more |
+| Hono `HTTPException`        | The exception's status        | Custom response          | No             |
+| Anything else               | 500                           | `internal_error`         | Yes            |
 
-These JSON answers drop a `cache-control` header that was set on `this.c`, so a cache does not keep an error in place of a public page.
+Error answers drop any `cache-control` header set on `this.c`, so a cache does not store an error in place of a public page. They also add `Vary: Accept` without removing other `Vary` values, because one address can answer in two formats. `HEAD` requests and 404 responses for missing static files keep working as expected.
 
-Unmatched routes and `RecordNotFound` answer with 404 JSON and omit the model name and ID.
+An unmatched route throws `RouteNotFound` (exported by `@pistonjs/core` and autoloaded). Both `RouteNotFound` and `RecordNotFound` answer with 404 and omit the model name and ID.
 
 ```json
 {
@@ -81,21 +90,32 @@ Unmatched routes and `RecordNotFound` answer with 404 JSON and omit the model na
 }
 ```
 
-`InvalidInput` and `RecordInvalid` answer with 422 JSON and include the `fields` map.
+`RecordHasChildren` answers with 409.
+
+```json
+{
+  "error": {
+    "code": "record_has_children",
+    "message": "Other records still depend on this one."
+  }
+}
+```
+
+`InvalidInput` and `RecordInvalid` answer with 422 and include the `fields` map.
 
 ```json
 {
   "error": {
     "code": "invalid_input",
     "message": "Some fields are not valid.",
-    "fields": { "email": ["Invalid email address"] }
+    "fields": { "email": ["Must be an email address"] }
   }
 }
 ```
 
-A Hono `HTTPException` keeps its own status, headers and body.
+A Hono `HTTPException` keeps its own status, headers and body for non-browser clients, along with headers set on `this.c`. For a browser request, Piston renders the error page with the exception's status and message (or a short text for the status when the exception has no message), unless the exception carries its own `res`, which is sent as it is.
 
-Any other error is written to the Worker log with `console.error` and answers with 500 JSON without the original error message.
+Any other error is written to the Worker log with `console.error` and answers with 500 without exposing the original error message.
 
 ```json
 {
@@ -106,7 +126,42 @@ Any other error is written to the Worker log with `console.error` and answers wi
 }
 ```
 
-Today even requests with `Accept: text/html` receive these JSON responses. HTML error pages (such as `app/views/errors/404.tsx` for 404, 422 and 500, and detailed error pages in development) and custom `ApplicationError` statuses remain planned.
+## HTML error pages
+
+For browser requests that prefer HTML, Piston renders an error page with the error's status and public message (such as `Some fields are not valid.` for `InvalidInput` or `RecordInvalid` when no form page handles it).
+
+Set `static errorPage` on `ApplicationController` the same way as `static layout`. The view receives `{ status: number; message: string }` and renders inside the controller's layout with the error's status.
+
+```tsx title="app/views/error_page.tsx"
+export function ErrorPage({
+  status,
+  message,
+}: {
+  status: number
+  message: string
+}) {
+  return (
+    <>
+      <title>{status}</title>
+      <h1>{status}</h1>
+      <p>{message}</p>
+    </>
+  )
+}
+```
+
+```ts title="app/controllers/application_controller.ts"
+export class ApplicationController extends Controller {
+  static layout: typeof Controller.layout = ApplicationLayout
+  static errorPage: typeof Controller.errorPage = ErrorPage
+}
+```
+
+`Controller` sets `static errorPage = null` by default. A subclass can replace `static errorPage` with another view or set it back to `null`.
+
+Without an `errorPage`, Piston answers with a small built-in HTML page that displays the status and the escaped message without the application's layout. If the application's `errorPage` or its `layout` throws while rendering an error, Piston logs that failure and sends the built-in page with the original status. Applications that only serve JSON do not bundle JSX runtime code for error pages.
+
+While `vite dev` runs, a 500 error for a browser shows the built-in page with the error's name, message, stack and cause in place of the application's `errorPage`. Production builds, previews, tests and any unknown environment never show these details, enforced at compile time. JSON answers never contain them.
 
 ## Errors from a Durable Object
 
