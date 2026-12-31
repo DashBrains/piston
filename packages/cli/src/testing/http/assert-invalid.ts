@@ -35,10 +35,14 @@ export async function assertInvalid(
 
   const html = type.trim() === 'text/html'
   const fields = html ? await htmlFields(body) : jsonFields(body)
-  const messages = fields.get(field)
+
+  // JSON names an invalid item of a list, as in `tags.1`. A page has one control.
+  const messages = [...fields]
+    .filter(([name]) => name === field || name.startsWith(`${field}.`))
+    .flatMap(([, texts]) => texts)
 
   if (
-    messages?.some(
+    messages.some(
       (text) =>
         message === undefined ||
         (html ? text.includes(message) : text === message),
@@ -94,7 +98,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function bodyPreview(body: string): string {
-  const text = body.trim()
+  // The head of a page often starts with a long style sheet.
+  const text = body.replace(/^[^]*<body[^>]*>/i, '').trim()
   const preview = text.split('\n', 3).join('\n').slice(0, 240)
 
   if (preview === '') return 'The response body was empty.'

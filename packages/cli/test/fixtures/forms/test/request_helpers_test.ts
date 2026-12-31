@@ -193,6 +193,18 @@ test('assertInvalid checks the JSON fields and keeps the body readable', async (
   })
 })
 
+test('assertInvalid finds an error on an item of a list', async () => {
+  const response = await request.json.post('/sessions', {
+    email: 'ada@example.test',
+    password: 'something else',
+    groups: ['staff', 'nobody'],
+  })
+
+  await assertInvalid(response, 'groups', 'Must be one of: staff, guests')
+  await assertInvalid(response, 'groups.1')
+  await expect(assertInvalid(response, 'group')).rejects.toThrow('groups.1')
+})
+
 test('assertInvalid follows descriptions and reads escaped text across tags', async () => {
   const response = await request.get('/request-errors')
 

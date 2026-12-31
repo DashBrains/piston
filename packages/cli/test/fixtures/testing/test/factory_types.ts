@@ -1,3 +1,5 @@
+import { type Factory } from '../../../../dist/testing/index.js'
+
 export async function checkFactoryTypes(): Promise<void> {
   const record: Post = await PostFactory.create({ body: null })
   const summary: string = record.summary()
@@ -16,3 +18,13 @@ export async function checkFactoryTypes(): Promise<void> {
 
   void [summary, records]
 }
+
+// Without its type on one of them, TypeScript cannot infer either factory.
+const FirstPost: Factory<typeof Post> = factory(Post, async () => ({
+  title: (await FirstComment.create()).body,
+}))
+
+const FirstComment = factory(Comment, async ({ values }) => ({
+  body: 'A comment',
+  postId: values.postId ?? (await FirstPost.create()).id,
+}))
