@@ -190,6 +190,9 @@ importers:
       '@pistonjs/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@pistonjs/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261217.1)
