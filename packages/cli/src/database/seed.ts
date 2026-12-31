@@ -1,10 +1,15 @@
-import { realpathSync, statSync } from 'node:fs'
+import {
+  existsSync,
+  globSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from 'node:fs'
 import path from 'node:path'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import {
   type DevEnvironment,
   type Plugin,
-  type ViteDevServer,
   createServer,
   normalizePath,
 } from 'vite'
@@ -82,11 +87,15 @@ async function openSeedServer(
 ): Promise<SeedServer & { readonly preparedPackages: boolean }> {
   const resolvedRoot = normalizePath(realpathSync(root))
   const options = await loadViteOptions(root)
+  // A cache of its own keeps the seeds from replacing the dev server's packages.
+  const cacheDir = path.join(resolvedRoot, 'node_modules/.vite/piston-seeds')
+  const cached = readPackageCache(cacheDir)
 
   const server = await createServer({
     root,
     configFile: false,
     logLevel: 'silent',
+    cacheDir,
     ...options,
     server: { host: '127.0.0.1', port: 0, watch: null, ws: false },
     plugins: [
@@ -123,7 +132,16 @@ async function openSeedServer(
 
   try {
     await server.listen()
-    const preparedPackages = await loadSeeds(server)
+
+    for (const environment of Object.values(server.environments)) {
+      if (environment.name === 'client') continue
+
+      const loaded = new Set<string>()
+      await loadImports(environment, `/${classesFile}`, loaded)
+      await loadImports(environment, `/${seedFile}`, loaded)
+    }
+
+    const preparedPackages = readPackageCache(cacheDir) !== cached
     const url = server.resolvedUrls?.local[0]
 
     if (url === undefined) {
@@ -142,23 +160,14 @@ async function openSeedServer(
   }
 }
 
-/** Loads every file that the seeds need and tells whether Vite prepared a package. */
-async function loadSeeds(server: ViteDevServer): Promise<boolean> {
-  let preparedPackages = false
+/** Reads which packages Vite has prepared for the Worker. */
+function readPackageCache(cacheDir: string): string {
+  if (!existsSync(cacheDir)) return ''
 
-  const workers = Object.values(server.environments).filter(
-    ({ name }) => name !== 'client',
-  )
-
-  for (const environment of workers) {
-    const before = environment.depsOptimizer?.metadata
-    const loaded = new Set<string>()
-    await loadImports(environment, `/${classesFile}`, loaded)
-    await loadImports(environment, `/${seedFile}`, loaded)
-    preparedPackages ||= environment.depsOptimizer?.metadata !== before
-  }
-
-  return preparedPackages
+  return globSync('deps_*/_metadata.json', { cwd: cacheDir })
+    .sort()
+    .map((file) => readFileSync(path.join(cacheDir, file), 'utf8'))
+    .join('\n')
 }
 
 /** Loads a file and its imports. A package loads once Vite has prepared it. */
