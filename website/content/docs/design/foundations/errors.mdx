@@ -10,8 +10,10 @@ features:
 ---
 
 <Callout title="Draft">
-  One global place that catches errors is agreed. The rest is a proposal.
-  Nothing on this page is built.
+  One global place that catches errors is agreed. `RecordNotFound`,
+  `RecordInvalid` and `RecordHasChildren` are built in `@pistonjs/database`.
+  `ApplicationError`, `rescue` and mapping `RecordNotFound` to 404 or
+  `RecordInvalid` to 422 in controllers are planned proposals.
 </Callout>
 
 An action does not catch errors to build a response. It throws, and `rescue` in `ApplicationController` answers.
@@ -57,7 +59,7 @@ Rails uses a `rescue_from` list for this. Piston uses a method because TypeScrip
 | Error                                   | Status             | Reported |
 | --------------------------------------- | ------------------ | -------- |
 | `RouteNotFound`, `RecordNotFound`       | 404                | No       |
-| `InvalidInput`                          | 422                | No       |
+| `InvalidInput`, `RecordInvalid`         | 422                | No       |
 | An `ApplicationError` with a 4xx status | The error's status | No       |
 | Anything else                           | 500                | Yes      |
 

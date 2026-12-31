@@ -11,8 +11,7 @@ features:
 <Callout title="Draft">
   D1 batches through `db().batch()` and removing `transaction()` from the D1
   client type are agreed and built. Postgres transactions and Durable Object
-  transactions are planned proposals and are not built yet. Record locking is
-  not designed yet.
+  transactions are planned proposals. Record locking is not designed yet.
 </Callout>
 
 The three databases differ, and Piston does not hide it.
@@ -23,7 +22,7 @@ The three databases differ, and Piston does not hide it.
 | Postgres (planned)               | `transaction()`                        |
 | Durable Object storage (planned) | `this.transaction()` inside the object |
 
-D1 [rejects `BEGIN` and `COMMIT`](https://developers.cloudflare.com/d1/sql-api/sql-statements/), and commits several statements together only through a batch. Drizzle's D1 client still has a `transaction()` method that fails when it runs, so `db()` removes `transaction()` from the type it returns.
+D1 [rejects `BEGIN` and `COMMIT`](https://developers.cloudflare.com/d1/sql-api/sql-statements/), and commits several statements together only through a batch. Drizzle's D1 client still has a `transaction()` method that fails when it runs, so `db()` removes `transaction()` from the type it returns. `destroy()` uses `db().batch()` to delete `onDelete: 'delete'` children with their parent (see [Associations](/docs/design/models/associations)).
 
 ```ts
 await db().batch([
@@ -32,9 +31,7 @@ await db().batch([
 ])
 ```
 
-Both `db()` and `Post.table` in this sample are built.
-
-Postgres transactions and Durable Object storage are planned and not built yet. Inside a Durable Object, Piston will call [`ctx.storage.transaction()`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#transaction), which accepts an async callback. The Drizzle driver's own `transaction()` accepts only a synchronous one, so model calls that you `await` do not work inside it.
+Inside a Durable Object, Piston will call [`ctx.storage.transaction()`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#transaction), which accepts an async callback. The Drizzle driver's own `transaction()` accepts only a synchronous one, so model calls that you `await` do not work inside it.
 
 ## Open questions
 

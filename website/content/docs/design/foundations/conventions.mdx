@@ -12,10 +12,11 @@ features:
 
 <Callout title="Draft">
   The packages, autoloading, project layout and file names are agreed.
-  Autoloading, one route, JSON responses, models on D1, automatic `DB` binding,
-  table and column names with `static tableName`, `Post.table`, `db()`,
-  `db/migrate/` and `db/schema.json` work in the repository and have no release
-  yet. Everything else on this page is planned.
+  Autoloading, one route, JSON responses, models on D1 (with queries,
+  associations and Zod validations), automatic `DB` binding, table and column
+  names with `static tableName`, `Post.table`, `db()`, `db/migrate/` and
+  `db/schema.json` work in the repository and have no release yet. Everything
+  else on this page is planned.
 </Callout>
 
 Every class works with only its name and its body. You add an option only when an application needs a different value.
@@ -119,7 +120,7 @@ In the table below, the model defaults on D1 (`static tableName`, `posts`, `id`,
 
 ## No decorators
 
-A class names its data in the call that it extends, as in `ApplicationModel.fields({ … })` (built), `ApplicationJob.args({ … })` (planned) and `ApplicationForm.fields({ … })` (planned). TypeScript reads the types from there. Runtime Zod checks on those rules are planned. Decorators cannot add types to the class they decorate, so `post.title` would need a second declaration.
+A class names its data in the call that it extends, as in `ApplicationModel.fields({ … })` (built, with runtime Zod validation on save), `ApplicationJob.args({ … })` (planned) and `ApplicationForm.fields({ … })` (planned). TypeScript reads the types from there. Decorators cannot add types to the class they decorate, so `post.title` would need a second declaration.
 
 ## Bindings without passing `env`
 

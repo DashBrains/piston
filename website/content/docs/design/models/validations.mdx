@@ -1,22 +1,66 @@
 ---
 title: Validations
-description: Rules that a record must pass before it is saved.
+description: Field rules, Zod checks and database constraint errors on every save.
 features:
-  Throwing RecordInvalid on invalid save: designed
-  Rules on the model: not designed
-  Readable errors for unique fields: designed
+  Throwing RecordInvalid on invalid save: built
+  Rules on the model: built
+  Readable errors for unique fields: built
   Saving without validation: not designed
 ---
 
 <Callout title="Draft">
-  Throwing `RecordInvalid` when an application saves an invalid record is agreed
-  and planned, and so is reporting a value that is already taken as an error of
-  its field. The rest of this page remains to settle. Nothing on it is built.
+  Field rules (`required`, `min`, `max` and `check`), runtime type checks,
+  `RecordInvalid` with per-field errors and constraint errors for `unique()` and
+  `belongsTo()` are agreed and built on D1. Turning `RecordInvalid` into a 422
+  response in controllers is designed and planned. Saving without validation is
+  not designed yet.
 </Callout>
 
-A rule on the model applies to every write, from a controller, a job or the console.
+A rule on a model applies to every write, from a controller, a job or the console.
 
-Today, model fields support database rules (`required()`, `unique()` and `default()`). Validation rules such as `max` and `check` are not built yet. Once validation is built, saving an invalid record will throw `RecordInvalid`.
+```ts title="app/models/user.ts"
+import * as z from 'zod'
+
+export class User extends ApplicationModel.fields({
+  name: string().required().min(1).max(80),
+  email: string().required().unique().check(z.email().toLowerCase()),
+  role: string()
+    .check(z.enum(['member', 'admin']))
+    .default('member'),
+}) {}
+```
+
+Applications install `zod` in their own `package.json`. Write `import * as z from 'zod'` rather than `import { z } from 'zod'`, because the named import makes the Worker's bundle about four times larger for that library.
+
+## Field rules
+
+Every save checks the whole record before writing, across `create()`, `save()` and `update()`. Each field checks its runtime type (`string`, whole number for `integer`, finite number for `float`, `boolean` and `Date` for `datetime`). Optional fields accept `null` and skip `min()`, `max()` and `check()` when `null`.
+
+- `required()` rejects `null` and omitted fields with `'Required'` and adds `NOT NULL` in D1. `required()` accepts an empty text `''`, so add `.min(1)` when a text must not be empty.
+- `min(limit)` and `max(limit)` check character count on `string()` and `text()` and numeric bounds on `integer()` and `float()`. Calling them on `boolean()` or `datetime()` fails to compile.
+- `check(type)` accepts any Zod type whose output fits the field's column type, including async refinements. It narrows the field's TypeScript type to what Zod returns, so `z.enum(['member', 'admin'])` gives `user.role` the type `'member' | 'admin'`. It also saves what Zod returns, so `z.email().toLowerCase()` stores lower case and updates `user.email` in memory. Multiple `.check()` calls run in order and stop at the first failure.
+
+Every save checks the whole record, but only an edited field gets the output of its `check()`. The output must therefore pass the same `check()`, `min()` and `max()` again. A password hash often does not, so check the plain text and hash it in a method of the model, and store the hash in a field without those rules.
+
+If a `check()` transforms an edited value back into the already-saved value, `save()` skips the `UPDATE` query.
+
+## Errors and database constraints
+
+When any field fails, nothing is written and Piston throws `RecordInvalid`. `error.model` holds the class name, and `error.errors` maps each failing field name to a list of messages in the shape of Zod's `fieldErrors` (`Readonly<Record<string, readonly string[]>>`).
+
+```ts
+try {
+  await User.create({ name: '', email: 'not-an-email' })
+} catch (error) {
+  if (error instanceof RecordInvalid) {
+    // error.errors has a list of messages per field, such as { name: [...], email: [...] }
+  }
+}
+```
+
+SQLite enforces `unique()` and `belongsTo()` foreign keys during the write so concurrent requests cannot slip past a pre-check. When a write breaks one of those constraints, Piston turns it into `RecordInvalid` with `'Already taken'` for a duplicate unique field or `'Does not exist'` for a missing parent foreign key. For a missing parent, Piston queries only the written parent IDs after the write fails so valid writes add no extra query.
+
+Controllers do not yet turn `RecordInvalid` into a 422 response (see [Errors](/docs/design/foundations/errors)), and there is no option to skip validation on save.
 
 ## To settle
 

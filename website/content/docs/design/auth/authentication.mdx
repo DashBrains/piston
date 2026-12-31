@@ -12,8 +12,8 @@ features:
 
 <Callout title="Draft">
   Generated code that you own, small building blocks in Piston and Better Auth
-  as an optional add-on are agreed. The rest is a proposal. Nothing on this page
-  is built.
+  as an optional add-on are agreed. The authentication parts on this page are
+  planned proposals.
 </Callout>
 
 Piston does not include a complete sign-in system. It provides the parts that are easy to get wrong, and a generator writes the rest into your application.
@@ -40,6 +40,8 @@ A fix to one of these parts arrives with a Piston update. A fix to generated cod
 ## What the generator writes
 
 ```ts title="app/models/user.ts"
+import * as z from 'zod'
+
 export class User extends ApplicationModel.fields({
   email: string().required().unique().check(z.email()),
   password: password().required(),
