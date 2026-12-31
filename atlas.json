@@ -1,0 +1,23 @@
+{
+  "schema": 2,
+  "packs": {
+    "core": "1.2.0",
+    "git-hygiene": "1.0.0",
+    "typescript": "1.1.0",
+    "cloudflare-workers": "1.0.0"
+  },
+  "disabled": {
+    "core": ["Spacing within functions", "Copy and design work"]
+  },
+  "scopes": {
+    "website": {
+      "packs": {
+        "docs-writing": "1.0.0",
+        "react": "1.0.0"
+      },
+      "disabled": {
+        "react": ["Remote data"]
+      }
+    }
+  }
+}

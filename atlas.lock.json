@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "packs": {
+    "cloudflare-workers": {
+      "version": "1.0.0",
+      "sha256": "b5583bc6d92f4dd876aceed41b0ea3de6402c76b148e84da46f718c849f4bf37",
+      "source": "atlas"
+    },
+    "core": {
+      "version": "1.2.0",
+      "sha256": "fccc961e9005b4ee559c750916d415b0eb2a331ab6b91916d4eafe4d1e348b68",
+      "source": "atlas"
+    },
+    "git-hygiene": {
+      "version": "1.0.0",
+      "sha256": "d502c41b117e62690fafc50c61cf20a19035e5d2f8be118349dbea59e84b5eca",
+      "source": "atlas"
+    },
+    "typescript": {
+      "version": "1.1.0",
+      "sha256": "d0e4dbfa07678ddff0ed6b0069e09752a1402c9c9bf6a51c9de8172fc5133843",
+      "source": "atlas"
+    }
+  },
+  "scopes": {
+    "website": {
+      "packs": {
+        "docs-writing": {
+          "version": "1.0.0",
+          "sha256": "daf39cdbd6162918fbcdebb8f08061e8ad0543e082062104412c2e1de221d8e9",
+          "source": "atlas"
+        },
+        "react": {
+          "version": "1.0.0",
+          "sha256": "c08e7fbaa48ccc961e0047872f0ec0278bbf4bb27953705470811fd43661ad3b",
+          "source": "atlas"
+        }
+      }
+    }
+  }
+}

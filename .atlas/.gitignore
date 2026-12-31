@@ -1,0 +1,11 @@
+/cache/
+/skill-cache/
+/.write-lock/
+/.skill-write-lock/
+/.atlas-write-*/
+/skill-transactions/
+/skill-removals/
+/skill-installs.json
+/mcp-installs.json
+/proposals/
+/scope-installs.json

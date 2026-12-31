@@ -1,0 +1,12 @@
+pnpm-lock.yaml
+.vercel
+.output
+.source
+dist
+**/routeTree.gen.ts
+
+# Rendered by Atlas
+AGENTS.md
+CLAUDE.md
+atlas.json
+atlas.lock.json

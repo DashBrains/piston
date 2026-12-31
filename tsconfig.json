@@ -1,28 +1,4 @@
 {
-  "compilerOptions": {
-    "sourceMap": false,
-    "removeComments": true,
-
-    "strict": true,
-    "noImplicitAny": true,
-    "strictNullChecks": true,
-    "strictFunctionTypes": true,
-    "noImplicitThis": true,
-    "alwaysStrict": true,
-
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true,
-
-    "resolveJsonModule": true,
-
-    "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
-
-    "allowSyntheticDefaultImports": true,
-
-    "strictPropertyInitialization": false
-
-  }
+  "files": [],
+  "references": [{ "path": "./website" }]
 }

@@ -1,0 +1,62 @@
+---
+title: Controllers
+description: Planned controller classes that answer HTTP requests, and the single file that routes to them.
+---
+
+In this planned API, a controller groups the actions for one resource. Returning a value from an action sends it as JSON.
+
+```ts title="app/controllers/feeds.ts"
+import { Controller } from 'pistonjs'
+import { Feed } from '../models/feed'
+import { feedInput } from '../inputs/feed'
+
+export class FeedsController extends Controller {
+  index() {
+    return Feed.all()
+  }
+
+  show() {
+    return Feed.find(this.params.id)
+  }
+
+  async create() {
+    return Feed.create(await this.body(feedInput))
+  }
+}
+```
+
+`feedInput` is a Zod schema. `this.body()` parses the body and returns 422 with the invalid field names when the body does not match the schema.
+
+## Routes
+
+```ts title="app/routes.ts"
+import { routes } from 'pistonjs'
+import { FeedsController } from './controllers/feeds'
+
+export default routes((r) => {
+  r.resources(FeedsController)
+  r.get('/health', (c) => c.text('ok'))
+})
+```
+
+`resources` maps each action that the controller defines.
+
+| Action    | Request             | Status |
+| --------- | ------------------- | ------ |
+| `index`   | `GET /feeds`        | 200    |
+| `show`    | `GET /feeds/:id`    | 200    |
+| `create`  | `POST /feeds`       | 201    |
+| `update`  | `PATCH /feeds/:id`  | 200    |
+| `destroy` | `DELETE /feeds/:id` | 204    |
+
+`resources` takes its path from the class name, so `FeedsController` answers at `/feeds`.
+
+The builder wraps a Hono app, so any Hono middleware works with `r.use()`.
+
+## Before actions
+
+A `before` method runs before every action in the class. Returning a `Response` from it stops the request.
+
+## Open questions
+
+- How should a controller type `this.params` when another file declares the route?

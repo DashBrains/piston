@@ -1,9 +1,0 @@
-{
-  "packages": [
-    "packages/*",
-    "examples/*"
-  ],
-  "version": "0.0.3",
-  "npmClient": "yarn",
-  "useWorkspaces": false
-}

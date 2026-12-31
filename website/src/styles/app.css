@@ -1,0 +1,91 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* Machine-tool green, after the enamel on lathes and presses. */
+@theme {
+  --font-sans: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  --color-enamel: #1b4537;
+  --color-enamel-line: #35614f;
+  --color-enamel-text: #eaf1eb;
+  --color-enamel-soft: #b3cbbd;
+  --color-marker: #f2b705;
+
+  --color-fd-background: #f3f6f2;
+  --color-fd-foreground: #14211c;
+  --color-fd-muted: #e6ece5;
+  --color-fd-muted-foreground: #4b5d54;
+  --color-fd-popover: #fafcf9;
+  --color-fd-popover-foreground: #14211c;
+  --color-fd-card: #ffffff;
+  --color-fd-card-foreground: #14211c;
+  --color-fd-border: #cdd8ce;
+  --color-fd-primary: #1f5a47;
+  --color-fd-primary-foreground: #f3f6f2;
+  --color-fd-secondary: #e0e8df;
+  --color-fd-secondary-foreground: #14211c;
+  --color-fd-accent: #dce6dc;
+  --color-fd-accent-foreground: #14211c;
+  --color-fd-ring: #1f5a47;
+}
+
+.dark {
+  --color-fd-background: #101a16;
+  --color-fd-foreground: #e3ebe5;
+  --color-fd-muted: #18251f;
+  --color-fd-muted-foreground: #9db3a7;
+  --color-fd-popover: #16221d;
+  --color-fd-popover-foreground: #e3ebe5;
+  --color-fd-card: #16221d;
+  --color-fd-card-foreground: #e3ebe5;
+  --color-fd-border: #2a3b33;
+  --color-fd-primary: #8cc7ae;
+  --color-fd-primary-foreground: #101a16;
+  --color-fd-secondary: #1d2c25;
+  --color-fd-secondary-foreground: #e3ebe5;
+  --color-fd-accent: #22332b;
+  --color-fd-accent-foreground: #e3ebe5;
+  --color-fd-ring: #8cc7ae;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
+@utility nameplate {
+  font-stretch: 125%;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.sample-code pre {
+  background: transparent !important;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  tab-size: 2;
+}
+
+.sample-code {
+  --shiki-foreground: #eaf1eb;
+  --shiki-background: transparent;
+  --shiki-token-keyword: #9fd3bb;
+  --shiki-token-string: #f5d67a;
+  --shiki-token-string-expression: #f5d67a;
+  --shiki-token-function: #ffffff;
+  --shiki-token-constant: #f7c9a0;
+  --shiki-token-parameter: #eaf1eb;
+  --shiki-token-comment: #a3bfb1;
+  --shiki-token-punctuation: #b3cbbd;
+  --shiki-token-link: #f5d67a;
+}
