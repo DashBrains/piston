@@ -14,8 +14,15 @@ export function piston(): PluginOption[] {
 
   const packages: Plugin = {
     name: 'piston:packages',
-    config: ({ root = process.cwd() }) => {
+    config: ({ root = process.cwd() }, { command, isPreview, mode }) => {
       database = applicationPackages(root).has(databasePackage)
+
+      return {
+        define: {
+          'import.meta.PISTON_DEV_ERROR_PAGES':
+            command === 'serve' && isPreview === false && mode !== 'test',
+        },
+      }
     },
   }
 

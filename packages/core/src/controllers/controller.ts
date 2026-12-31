@@ -3,12 +3,12 @@ import {
   type ContentfulStatusCode,
   type RedirectStatusCode,
 } from 'hono/utils/http-status'
+import { type ErrorPage, answerError } from '../errors/index.js'
 import { type Params, paramsOf } from '../params/index.js'
 import {
   type Layout,
   type RenderOptions,
   type View,
-  answerError,
   json,
   render,
 } from '../responses/index.js'
@@ -17,10 +17,11 @@ import { type Before } from './before.js'
 type ControllerContext = Context<{ Bindings: Cloudflare.Env }>
 
 /** Answers HTTP requests. Each public method without arguments is an action. */
-export abstract class Controller {
+export class Controller {
   declare static before?: Before
   declare static skipBefore?: Before
   static layout: Layout | null = null
+  static errorPage: ErrorPage | null = null
 
   /** The Hono context of the current request. */
   readonly c: ControllerContext
@@ -72,11 +73,13 @@ export abstract class Controller {
   }
 
   /**
-   * Answers an error that a hook, an action or a view threw. Override it in
+   * Answers a request's error. Override it in
    * `ApplicationController` and return `super.rescue(error)` for the rest.
    */
   rescue(error: unknown): Response | Promise<Response> {
-    return answerError(error, this.c)
+    const { errorPage, layout } = this.constructor as typeof Controller
+
+    return answerError(error, this.c, { errorPage, layout })
   }
 }
 

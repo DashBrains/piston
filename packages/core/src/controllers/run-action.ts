@@ -1,4 +1,5 @@
 import { type Handler } from 'hono'
+import { runRescue } from '../errors/index.js'
 import { toResponse } from '../responses/index.js'
 import { beforeHooks } from './before.js'
 import { type Controller, type ControllerClass } from './controller.js'
@@ -19,7 +20,7 @@ export function runAction(
 
       return toResponse(c, result, create ? 201 : 200)
     } catch (error) {
-      return controller.rescue(error)
+      return runRescue(c, error, () => controller)
     }
   }
 }
