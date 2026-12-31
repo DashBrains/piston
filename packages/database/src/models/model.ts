@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm'
+import { type ZodObject } from 'zod'
 import {
   type Definitions,
   type FieldsOf,
@@ -23,7 +24,7 @@ import {
   ownFields,
   tableOf,
 } from '../records/index.js'
-import { validate } from '../validations/index.js'
+import { inputSchema, validate } from '../validations/index.js'
 import { changesBetween, editsToSave } from './changes.js'
 import {
   type BaseClass,
@@ -98,6 +99,14 @@ export abstract class Model extends Queryable {
     return tableOf(this)
   }
 
+  /**
+   * The rules of a new record for `permit()` in controllers. The two packages
+   * do not import each other, so they agree on this name.
+   */
+  static '~input'(fields: readonly string[]): ZodObject {
+    return inputSchema(this, fields, 'new')
+  }
+
   static async create(values: object): Promise<Model> {
     const record = new (this as unknown as new (values: object) => Model)(
       values,
@@ -119,6 +128,11 @@ export abstract class Model extends Queryable {
     record.#load(row)
 
     return record
+  }
+
+  /** The rules of a change to this record. See the static method. */
+  '~input'(fields: readonly string[]): ZodObject {
+    return inputSchema(this.constructor as AnyModel, fields, 'change')
   }
 
   /**

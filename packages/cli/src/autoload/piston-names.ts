@@ -1,6 +1,6 @@
-/** The names that applications use without an import, by package. */
+/** The values that applications use without an import, by package. */
 export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
-  '@pistonjs/core': ['Controller', 'routes'],
+  '@pistonjs/core': ['Controller', 'InvalidInput', 'pathTo', 'routes'],
   '@pistonjs/database': [
     'Model',
     'RecordHasChildren',
@@ -18,8 +18,29 @@ export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
   ],
 }
 
+interface TypeParameters {
+  readonly parameters: string
+  readonly arguments: string
+}
+
+/** A global type alias forwards the package type's parameters and defaults. */
+const typesByPackage: Readonly<
+  Record<string, Readonly<Record<string, TypeParameters>>>
+> = {
+  '@pistonjs/core': {
+    Before: { parameters: '<C extends Controller = never>', arguments: '<C>' },
+  },
+  '@pistonjs/database': {
+    Query: { parameters: '<M, Row = M>', arguments: '<M, Row>' },
+    Updates: { parameters: '<M extends Model>', arguments: '<M>' },
+  },
+}
+
 /** Reserved in every application, so adding a package breaks no class name. */
-export const reservedPistonNames = new Set(Object.values(namesByPackage).flat())
+export const reservedPistonNames = new Set([
+  ...Object.values(namesByPackage).flat(),
+  ...Object.values(typesByPackage).flatMap((types) => Object.keys(types)),
+])
 
 export function namesFor(
   packages: ReadonlySet<string>,
@@ -29,4 +50,15 @@ export function namesFor(
       .filter(([name]) => packages.has(name))
       .flatMap(([from, names]) => names.map((name) => [name, from])),
   )
+}
+
+export function typeDeclarationsFor(packages: ReadonlySet<string>): string[] {
+  return Object.entries(typesByPackage)
+    .filter(([from]) => packages.has(from))
+    .flatMap(([from, types]) =>
+      Object.entries(types).map(
+        ([name, type]) =>
+          `  type ${name}${type.parameters} = import('${from}').${name}${type.arguments}`,
+      ),
+    )
 }

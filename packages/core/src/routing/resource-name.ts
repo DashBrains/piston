@@ -1,0 +1,87 @@
+const unchanged = new Set([
+  'equipment',
+  'fish',
+  'information',
+  'money',
+  'news',
+  'police',
+  'rice',
+  'series',
+  'sheep',
+  'species',
+])
+
+const singulars = new Map(
+  Object.entries({
+    aliases: 'alias',
+    analyses: 'analysis',
+    bonuses: 'bonus',
+    buses: 'bus',
+    caches: 'cache',
+    calories: 'calorie',
+    campuses: 'campus',
+    children: 'child',
+    cookies: 'cookie',
+    crises: 'crisis',
+    data: 'datum',
+    feet: 'foot',
+    halves: 'half',
+    heroes: 'hero',
+    indices: 'index',
+    knives: 'knife',
+    leaves: 'leaf',
+    lives: 'life',
+    matrices: 'matrix',
+    media: 'medium',
+    men: 'man',
+    mice: 'mouse',
+    movies: 'movie',
+    people: 'person',
+    pies: 'pie',
+    potatoes: 'potato',
+    quizzes: 'quiz',
+    shelves: 'shelf',
+    statuses: 'status',
+    teeth: 'tooth',
+    ties: 'tie',
+    tomatoes: 'tomato',
+    viruses: 'virus',
+    wives: 'wife',
+    wolves: 'wolf',
+    women: 'woman',
+    zombies: 'zombie',
+  }),
+)
+
+export function resourceName(className: string): string {
+  return className
+    .replace(/Controller$/, '')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+}
+
+export function parentId(name: string): string {
+  const words = name.split('_')
+  const last = words.pop() ?? ''
+  const parts = [...words, singular(last)]
+
+  const camel = parts.map((word, i) =>
+    i === 0 ? word : word.charAt(0).toUpperCase() + word.slice(1),
+  )
+
+  return `${camel.join('')}Id`
+}
+
+function singular(word: string): string {
+  if (unchanged.has(word)) return word
+
+  const irregular = singulars.get(word)
+
+  if (irregular) return irregular
+  if (/[^aeiou]ies$/.test(word)) return `${word.slice(0, -3)}y`
+  if (/(ss|x|zz|ch|sh)es$/.test(word)) return word.slice(0, -2)
+  if (/[^s]s$/.test(word) && !/(us|is)$/.test(word)) return word.slice(0, -1)
+
+  return word
+}

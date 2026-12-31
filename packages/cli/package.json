@@ -32,7 +32,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "test": "vitest run && tsc --noEmit -p test/fixtures/app && tsc --noEmit -p test/fixtures/models",
+    "test": "vitest run && tsc --noEmit -p test/fixtures/app && tsc --noEmit -p test/fixtures/models && tsc --noEmit -p test/fixtures/params && tsc --noEmit -p test/fixtures/routing",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

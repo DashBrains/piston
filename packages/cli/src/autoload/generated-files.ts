@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { databasePackage } from '../application-packages.js'
 import { type AppClasses } from './app-classes.js'
+import { typeDeclarationsFor } from './piston-names.js'
 import { renderRuntimeTypes } from './runtime-types.js'
 
 const folder = '.piston'
@@ -89,7 +90,7 @@ function renderNames(
   packages: ReadonlySet<string>,
   pistonNames: ReadonlyMap<string, string>,
 ): string {
-  const sources = new Map<string, string>(pistonNames)
+  const sources = new Map(pistonNames)
   for (const [name, file] of classes) sources.set(name, importPath(file))
 
   const modules = [...new Set(sources.values())]
@@ -109,6 +110,7 @@ function renderNames(
       ([name, from]) =>
         `  export import ${name} = module${modules.indexOf(from)}.${name}`,
     ),
+    ...typeDeclarationsFor(packages),
     '  namespace Cloudflare {',
     ...(packages.has(databasePackage)
       ? ['    interface Env {', `      DB: ${databaseType}`, '    }']
