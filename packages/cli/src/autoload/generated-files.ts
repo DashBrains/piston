@@ -146,21 +146,13 @@ function renderNames(
   const omit = frameworkBindings.join(' | ') || 'never'
 
   return [
-    ...globalNames(
-      sources,
-      hasCloudflareConfig
-        ? [
-            `type WorkerConfig = typeof import('${importPath(cloudflareConfigFile)}').default`,
-            `type AppBindings = import('@pistonjs/cli/config').ConfigEnv<WorkerConfig>`,
-          ]
-        : [],
-    ),
+    ...globalNames(sources),
     ...typeDeclarationsFor(packages),
     '  namespace Cloudflare {',
     ...(hasCloudflareConfig || bindings.length > 0
       ? [
           hasCloudflareConfig
-            ? `    interface Env extends Omit<AppBindings, ${omit}> {`
+            ? `    interface Env extends Omit<import('@pistonjs/cli/config').ConfigEnv<typeof import('${importPath(cloudflareConfigFile)}').default>, ${omit}> {`
             : '    interface Env {',
           ...bindings,
           '    }',
@@ -175,10 +167,7 @@ function renderNames(
   ].join('\n')
 }
 
-export function globalNames(
-  sources: ReadonlyMap<string, string>,
-  localTypes: readonly string[] = [],
-): string[] {
+export function globalNames(sources: ReadonlyMap<string, string>): string[] {
   const modules = [...new Set(sources.values())]
 
   return [
@@ -187,8 +176,6 @@ export function globalNames(
       (from, index) => `import * as module${index} from '${from}'`,
     ),
     '',
-    ...localTypes,
-    ...(localTypes.length > 0 ? [''] : []),
     'declare global {',
     ...[...sources].map(
       ([name, from]) =>

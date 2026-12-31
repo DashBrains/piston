@@ -31,7 +31,7 @@ export default {
 
 Use `bindings.text()` for a string and `bindings.json()` for a JSON value. A text setting of `'false'` is a string, so compare it with `'true'` to check whether the setting is on. `bindings.secret()` declares the name without a value. The same `bindings` export also has Cloudflare's service bindings, such as `bindings.kv()`.
 
-`defineWorker()` fills in Piston's compatibility date and flags. Set the Worker name when you add the config file. With no file, Cloudflare derives the name from the project. If you write the Worker config as a plain object, set `name` and `compatibilityDate` yourself and use `as const` on the binding declarations so TypeScript preserves their types.
+`defineWorker()` fills in Piston's compatibility date and flags. Set the Worker name when you add the config file. With no file, Cloudflare derives the name from the project. If you write the Worker config as a plain object, set `name` and `compatibilityDate` yourself. Keep using `bindings`, which gives each value its type.
 
 ## Read bindings in code
 
@@ -58,5 +58,7 @@ const response = await app.fetch(new Request('https://app.test/checkout'), {
   STRIPE_KEY: 'test-key',
 })
 ```
+
+`piston test --watch` reads `cloudflare.config.ts` when it starts, so restart it after you change the file.
 
 Piston has no design for values per environment, a `piston secrets` command or Secrets Store integration.

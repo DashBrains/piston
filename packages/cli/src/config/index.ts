@@ -21,4 +21,4 @@ export function defineWorker<const Options extends WorkerOptions>(
 export type ConfigEnv<Config> =
   UnwrapConfig<Config> extends { worker?: infer Worker }
     ? InferEnv<UnwrapConfig<Worker>>
-    : never
+    : Record<never, never>

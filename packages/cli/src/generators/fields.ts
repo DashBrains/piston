@@ -210,6 +210,14 @@ function parseField(
   const defaultValue =
     rawDefault === undefined ? undefined : parseDefault(scalar, rawDefault)
 
+  if (
+    common.required &&
+    typeof defaultValue === 'string' &&
+    defaultValue.trim() === ''
+  ) {
+    throw new Error('A required field cannot have a blank default.')
+  }
+
   const comparable =
     typeof defaultValue === 'string' ? defaultValue.length : defaultValue
 
