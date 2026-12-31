@@ -54,6 +54,8 @@ piston generate error PlanLimitReached --status 402
 
 The model command creates `app/models/post.ts`, `test/models/post_test.ts`, and a test factory at `test/factories/post_factory.ts`. It generates SQL in `db/migrate/` and updates `db/schema.json`. Use `--no-migration` to create the source files alone. Run `piston db migrate` to apply the SQL.
 
+The generated factory creates records through `factory()` with defaults that vary by `index` and stay within each field's `min`, `max` and `unique` rules so `createMany()` works immediately. Required references create their parent through the parent's factory unless the caller supplies an ID, and optional references stay out of the factory. Generating a model with a required reference fails before writing files if the parent's factory does not exist in `test/factories/`.
+
 The form command creates `app/forms/login_form.ts` and a test. The error command creates `app/errors/plan_limit_reached.ts` and a test. Omit `--status` to inherit status 422.
 
 Use a class name such as `BlogPost` or a file name such as `blog_post`. The generator accepts `blog_posts` for the same model. It rejects names that conflict with Piston, TypeScript or the Workers runtime.

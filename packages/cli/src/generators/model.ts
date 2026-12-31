@@ -1,7 +1,12 @@
-import { findAppClasses } from '../autoload/app-classes.js'
+import { snakeCase } from '@pistonjs/core/names'
+import {
+  factoriesDirectory,
+  findAppClasses,
+  findFactories,
+} from '../autoload/app-classes.js'
 import { planMigration } from '../migrations/generate.js'
 import { modelFactory } from './factory.js'
-import { parseFields } from './fields.js'
+import { parseFields, type ReferenceField } from './fields.js'
 import { modelTest } from './model-test.js'
 import { generatorName, requireAvailable } from './names.js'
 import { fieldClass } from './templates.js'
@@ -37,6 +42,27 @@ export async function generateModelFiles(
     throw new Error(
       `${JSON.stringify(field.argument)}: Define the parent model ${field.parent} in app/models first.`,
     )
+  }
+
+  const requiredReferences = fields.filter(
+    (field): field is ReferenceField =>
+      field.type === 'references' && field.required,
+  )
+
+  if (requiredReferences.length > 0) {
+    const factories = findFactories(root, classes)
+
+    for (const field of requiredReferences) {
+      const factoryName = `${field.parent}Factory`
+
+      if (factories.has(factoryName)) continue
+
+      const file = `${factoriesDirectory}/${snakeCase(field.parent)}_factory.ts`
+
+      throw new Error(
+        `${JSON.stringify(field.argument)}: Define ${factoryName} in ${file} first.`,
+      )
+    }
   }
 
   const model = {

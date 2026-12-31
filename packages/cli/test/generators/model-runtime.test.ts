@@ -53,30 +53,122 @@ async function expectFormat(...files: string[]): Promise<void> {
   expect(result.stderr).toBe('')
 }
 
-test('the CLI generates a model, factory and migration and the model runs in workerd', async () => {
+test('the CLI generates models, factories and migrations that run in workerd', async () => {
   const result = await run(
     'generate',
     'model',
     'BlogPost',
     'title:string:required:min=5:max=120',
-    'body:text',
+    'slug:string:required:unique:max=4',
+    'code:string:unique:min=4:max=4',
+    'tagline:string:min=20:max=40',
+    'body:text:unique',
     'views:integer:default=0',
-    'published_at:datetime:default=2026-01-01T12:30:00Z',
+    'rank:integer:unique:min=5:max=12',
+    'offset:integer:unique:max=-1',
+    'ratio:float:unique:min=0:max=1',
+    'score:float:unique:min=-0.5:max=0.5',
+    'published_at:datetime:unique',
     'published:boolean:default=false',
+    'featured:boolean:unique',
+    'post:references=Post',
   )
 
   expect(result).toMatchObject({ status: 0, stderr: '' })
   expect(result.stdout).toContain('Run piston db migrate')
-  const [migration] = readdirSync(path.join(root, 'db/migrate'))
-  expect(read(`db/migrate/${migration}`)).toContain('CREATE TABLE `blog_posts`')
+  const migrations = readdirSync(path.join(root, 'db/migrate'))
+
+  expect(read(`db/migrate/${migrations[0]}`)).toContain(
+    'CREATE TABLE `blog_posts`',
+  )
+
   expect(read('db/schema.json')).toContain('"blog_posts"')
 
   expect(read(factory)).toContain(
     'export const BlogPostFactory = factory(BlogPost',
   )
 
-  await expectFormat(model, modelTest, factory)
+  expect(read(factory)).not.toContain('postId')
+  expect(read(factory)).not.toContain('featured')
+
+  const review = await run(
+    'generate',
+    'model',
+    'Review',
+    'primary:references=BlogPost:required',
+    'secondary:references=BlogPost:required:unique',
+    'post:references=Post',
+    'notes:text',
+  )
+
+  expect(review).toMatchObject({ status: 0, stderr: '' })
+
+  const reviewFactory = read('test/factories/review_factory.ts')
+
+  expect(reviewFactory).toContain(
+    'primaryId: values.primaryId ?? (await BlogPostFactory.create()).id,',
+  )
+
+  expect(reviewFactory).toContain(
+    'secondaryId: values.secondaryId ?? (await BlogPostFactory.create()).id,',
+  )
+
+  expect(reviewFactory).not.toContain('postId')
+
+  const reviewTest = read('test/models/review_test.ts')
+  expect(reviewTest).not.toContain('test.todo')
+
+  const emptyTag = await run('generate', 'model', 'EmptyTag')
+  expect(emptyTag).toMatchObject({ status: 0, stderr: '' })
+
+  await expectFormat(
+    model,
+    modelTest,
+    factory,
+    'app/models/review.ts',
+    'test/models/review_test.ts',
+    'test/factories/review_factory.ts',
+    'app/models/empty_tag.ts',
+    'test/models/empty_tag_test.ts',
+    'test/factories/empty_tag_factory.ts',
+  )
+
   expect(await run('db', 'migrate')).toMatchObject({ status: 0, stderr: '' })
+
+  write(
+    'test/models/generated_factories_test.ts',
+    [
+      "import { expect, test } from 'vitest'",
+      '',
+      "test('BlogPostFactory creates three unique records', async () => {",
+      '  const posts = await BlogPostFactory.createMany(3)',
+      '  expect(posts).toHaveLength(3)',
+      '  expect(new Set(posts.map(({ slug }) => slug)).size).toBe(3)',
+      '  expect(new Set(posts.map(({ code }) => code)).size).toBe(3)',
+      '  expect(new Set(posts.map(({ rank }) => rank)).size).toBe(3)',
+      '  expect(new Set(posts.map(({ ratio }) => ratio)).size).toBe(3)',
+      '  expect(',
+      '    new Set(posts.map(({ publishedAt }) => publishedAt?.getTime())).size,',
+      '  ).toBe(3)',
+      '})',
+      '',
+      "test('ReviewFactory and EmptyTagFactory support createMany(3) and overrides', async () => {",
+      '  const reviews = await ReviewFactory.createMany(3)',
+      '  expect(reviews).toHaveLength(3)',
+      '  expect(await BlogPost.count()).toBe(6)',
+      '',
+      '  const reused = await ReviewFactory.create({',
+      '    primaryId: reviews[0]?.primaryId,',
+      '  })',
+      '  expect(reused.primaryId).toBe(reviews[0]?.primaryId)',
+      '  expect(await BlogPost.count()).toBe(7)',
+      '',
+      '  const tags = await EmptyTagFactory.createMany(3)',
+      '  expect(tags).toHaveLength(3)',
+      '})',
+      '',
+    ].join('\n'),
+  )
 
   write(
     'vitest.config.ts',
@@ -85,17 +177,34 @@ test('the CLI generates a model, factory and migration and the model runs in wor
         path.join(cli, 'dist/vitest/index.js') +
         "'",
       '',
-      'export default { plugins: [pistonTest()] }',
+      'export default {',
+      '  plugins: [pistonTest()],',
+      '  resolve: {',
+      '    alias: {',
+      `      '@pistonjs/cli/testing': ${JSON.stringify(path.join(cli, 'dist/testing/index.js'))},`,
+      '    },',
+      '  },',
+      '}',
       '',
     ].join('\n'),
   )
 
-  // Factories join the application's generated types when the testing API lands.
+  const tsconfig = JSON.parse(read('tsconfig.json')) as {
+    include: string[]
+    compilerOptions?: Record<string, unknown>
+  }
+
   write(
     'tsconfig.json',
     JSON.stringify({
-      ...JSON.parse(read('tsconfig.json')),
-      exclude: ['test/factories'],
+      ...tsconfig,
+      compilerOptions: {
+        ...tsconfig.compilerOptions,
+        paths: {
+          '@pistonjs/cli/testing': ['../../../dist/testing/index.d.ts'],
+        },
+      },
+      include: [...tsconfig.include, 'test/.piston/names.ts'],
     }),
   )
 
@@ -103,17 +212,30 @@ test('the CLI generates a model, factory and migration and the model runs in wor
 
   const tested = await exec(process.execPath, [vitest, 'run'], {
     cwd: root,
-    timeout: 20_000,
+    timeout: 30_000,
   })
 
-  expect(tested.stdout).toMatch(/2 passed/)
+  expect(tested.stdout).toMatch(/7 passed/)
 
   const tsc = path.join(cli, 'node_modules/typescript/bin/tsc')
 
   await exec(process.execPath, [tsc, '--noEmit', '-p', root], {
     cwd: cli,
-    timeout: 10_000,
+    timeout: 15_000,
   })
+
+  // Dropping a field from a model must cause its generated test to fail.
+  write(
+    'app/models/review.ts',
+    read('app/models/review.ts').replace('  notes: text(),\n', ''),
+  )
+
+  await expect(
+    exec(process.execPath, [vitest, 'run', 'test/models/review_test.ts'], {
+      cwd: root,
+      timeout: 20_000,
+    }),
+  ).rejects.toThrow()
 
   write(
     'vite.config.ts',

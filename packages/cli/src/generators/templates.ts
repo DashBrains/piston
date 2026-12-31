@@ -50,7 +50,8 @@ function fieldDefinition(field: ParsedField, kind: 'model' | 'form'): string {
 
   const line = `${prefix}${kind === 'form' ? 'z.' : ''}${chain},`
 
-  if (line.length <= 80) return line
+  if (line.length <= 80 && !(field.type === 'references' && methods.length > 1))
+    return line
 
   if (kind === 'form') {
     const [method, ...rest] = [base, ...methods]
@@ -73,7 +74,12 @@ function fieldDefinition(field: ParsedField, kind: 'model' | 'form'): string {
   const [only] = methods
 
   if (methods.length === 1 && only !== undefined && only[1] === undefined) {
-    return `${first}.${only[0]}(),`
+    const wrapped =
+      base[1] === undefined
+        ? first
+        : `${prefix}${base[0]}(\n    ${base[1]},\n  )`
+
+    return `${wrapped}.${only[0]}(),`
   }
 
   return renderChain(first, methods, '    ')

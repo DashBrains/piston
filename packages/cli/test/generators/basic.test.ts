@@ -85,6 +85,11 @@ test('a dry run plans the model and migration without changing the fixture', asy
 })
 
 test('uses the existing parent and emits the association and foreign key', async () => {
+  write(
+    'test/factories/post_factory.ts',
+    'export const PostFactory = factory(Post, ({ index }) => ({\n  title: `Post ${index}`,\n}))\n',
+  )
+
   const result = await run(
     'g',
     'model',
@@ -98,11 +103,62 @@ test('uses the existing parent and emits the association and foreign key', async
     'parent: belongsTo(() => Post).required()',
   )
 
+  expect(read('test/factories/article_factory.ts')).toContain(
+    'parentId: values.parentId ?? (await PostFactory.create()).id,',
+  )
+
+  expect(read('test/models/article_test.ts')).not.toContain('test.todo')
+
   const [migration] = readdirSync(path.join(root, 'db/migrate'))
 
   expect(read(`db/migrate/${migration}`)).toContain(
     'FOREIGN KEY (`parent_id`) REFERENCES `posts`(`id`)',
   )
+
+  await expectFormat(
+    'app/models/article.ts',
+    'test/models/article_test.ts',
+    'test/factories/article_factory.ts',
+  )
+})
+
+test('rejects a required reference when the parent has no factory', async () => {
+  const result = await run(
+    'g',
+    'model',
+    'Article',
+    'parent:references=Post:required',
+    '--no-migration',
+  )
+
+  expect(result).toMatchObject({ status: 1, stdout: '' })
+
+  expect(result.stderr).toContain(
+    '"parent:references=Post:required": Define PostFactory in test/factories/post_factory.ts first.',
+  )
+
+  expect(has('app/models/article.ts')).toBe(false)
+  expect(has('test/factories/article_factory.ts')).toBe(false)
+  expect(has('test/models/article_test.ts')).toBe(false)
+  expect(has('db')).toBe(false)
+})
+
+test('leaves an optional reference out of the factory without requiring a parent factory', async () => {
+  const result = await run(
+    'g',
+    'model',
+    'Article',
+    'parent:references=Post',
+    '--no-migration',
+  )
+
+  expect(result).toMatchObject({ status: 0, stderr: '' })
+
+  expect(read('test/factories/article_factory.ts')).toBe(
+    'export const ArticleFactory = factory(Article, () => ({}))\n',
+  )
+
+  expect(read('test/models/article_test.ts')).toContain('parentId: null,')
 
   await expectFormat(
     'app/models/article.ts',
@@ -253,6 +309,17 @@ test('wraps long class names and default values with the project formatter', asy
   ).toMatchObject({ status: 0, stderr: '' })
 
   expect(
+    await run(
+      'g',
+      'model',
+      'RecommendationReview',
+      'publishing_recommendation:references:required',
+      'very_long_required_summary_headline_for_testing_wrapping:string:required',
+      '--no-migration',
+    ),
+  ).toMatchObject({ status: 0, stderr: '' })
+
+  expect(
     await run('g', 'form', 'PublishingRecommendation', defaultTitle),
   ).toMatchObject({ status: 0, stderr: '' })
 
@@ -260,6 +327,9 @@ test('wraps long class names and default values with the project formatter', asy
     'app/models/publishing_recommendation.ts',
     'test/models/publishing_recommendation_test.ts',
     'test/factories/publishing_recommendation_factory.ts',
+    'app/models/recommendation_review.ts',
+    'test/models/recommendation_review_test.ts',
+    'test/factories/recommendation_review_factory.ts',
     'app/forms/publishing_recommendation_form.ts',
     'test/forms/publishing_recommendation_form_test.ts',
   )

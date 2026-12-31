@@ -1,67 +1,100 @@
 import { type ParsedField } from './fields.js'
 import { literal } from './field-values.js'
-import { propertyLines, sample } from './templates.js'
+import { sample } from './templates.js'
 
 export function modelTest(
   className: string,
   fields: readonly ParsedField[],
 ): string {
   const title = literal(`${className} stores its fields`)
+  const factoryName = `${className}Factory`
 
-  const requiredParent = fields.find(
-    (field) => field.required && field.type === 'references',
-  )
+  const required =
+    fields.find((field) => field.required && field.type !== 'references') ??
+    fields.find((field) => field.required)
 
-  const required = fields.find((field) => field.required)
+  const header = `test(${title}, async () => {`
+  const longHeader = header.length > 80
+  const bodyIndent = longHeader ? '  ' : ''
 
-  const values = propertyLines(fields, (field) =>
-    field.type === 'references' ? 'null' : sample(field),
-  )
+  const valueIndent = `${bodyIndent}    `
+
+  const values = fields.map((field) => {
+    const key = `${valueIndent}${field.inputName}:`
+
+    if (field.type === 'references' && field.required) {
+      const parent = `(await ${field.parent}Factory.create())`
+      const inline = `${key} ${parent}.id,`
+
+      if (inline.length <= 80) return inline
+
+      return `${key} ${parent}\n${valueIndent}  .id,`
+    }
+
+    const expression = field.type === 'references' ? 'null' : sample(field)
+    const inline = `${key} ${expression},`
+
+    if (inline.length <= 80) return inline
+
+    return `${key}\n${valueIndent}  ${expression},`
+  })
 
   const code = ["import { expect, test } from 'vitest'", '']
+  const argument = values.length === 0 ? '' : 'values'
+  const createLine = `${bodyIndent}  const record = await ${factoryName}.create(${argument})`
 
-  const testBody = [
-    ...(values.length === 0
-      ? ['  const values = {}']
-      : ['  const values = {', ...values, '  }']),
-    `  const record = await ${className}.create(values)`,
-    `  const found = await ${className}.find(record.id)`,
-    '',
+  const create =
+    createLine.length <= 80
+      ? [createLine]
+      : [
+          `${bodyIndent}  const record =`,
+          `${bodyIndent}    await ${factoryName}.create(${argument})`,
+        ]
+
+  const body =
     values.length === 0
-      ? '  expect(found.id).toBe(record.id)'
-      : '  expect(found).toMatchObject(values)',
-  ]
+      ? [
+          ...create,
+          `${bodyIndent}  const found = await ${className}.find(record.id)`,
+          '',
+          `${bodyIndent}  expect(found.id).toBe(record.id)`,
+        ]
+      : [
+          `${bodyIndent}  const values = {`,
+          ...values,
+          `${bodyIndent}  }`,
+          ...create,
+          `${bodyIndent}  const found = await ${className}.find(record.id)`,
+          '',
+          `${bodyIndent}  expect(found).toMatchObject(values)`,
+        ]
 
-  if (requiredParent === undefined) {
-    code.push(`test(${title}, async () => {`, ...testBody, '})', '')
-  } else {
-    code[0] = "import { test } from 'vitest'"
+  code.push(
+    ...(longHeader ? ['test(', `  ${title},`, '  async () => {'] : [header]),
+    ...body,
+    ...(longHeader ? ['  },', ')'] : ['})']),
+    '',
+  )
 
-    code.push(
-      '// Create the required parents and pass their IDs to create().',
-      `test.todo(${title})`,
-      '',
-    )
-  }
+  if (required !== undefined) {
+    const comment = '// @ts-expect-error This test clears a required field.'
+    const inline = `    ${factoryName}.create({ ${required.inputName}: null }),`
 
-  if (required !== undefined && requiredParent === undefined) {
-    const omitted = propertyLines(
-      fields.filter((field) => field !== required),
-      (field) => (field.type === 'references' ? 'null' : sample(field)),
-    )
-
-    const expectation = `  await expect(${className}.create(values)).rejects.toThrow`
+    const call =
+      inline.length <= 80
+        ? [`    ${comment}`, inline]
+        : [
+            `    ${factoryName}.create({`,
+            `      ${comment}`,
+            `      ${required.inputName}: null,`,
+            '    }),',
+          ]
 
     code.push(
       `test('rejects a record without a required field', async () => {`,
-      ...(omitted.length === 0
-        ? ['  const values = {}']
-        : ['  const values = {', ...omitted, '  }']),
-      '',
-      '  // @ts-expect-error This test omits a required field.',
-      ...(`${expectation}(RecordInvalid)`.length <= 80
-        ? [`${expectation}(RecordInvalid)`]
-        : [`${expectation}(`, '    RecordInvalid,', '  )']),
+      '  await expect(',
+      ...call,
+      '  ).rejects.toThrow(RecordInvalid)',
       '})',
       '',
     )
