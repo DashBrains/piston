@@ -167,6 +167,26 @@
   pointer-events: none;
 }
 
+/* The piston rises to the top of its stroke as the footer scrolls in. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .site-footer {
+      view-timeline: --footer;
+    }
+    .footer-piston {
+      animation: footer-stroke linear both;
+      animation-timeline: --footer;
+      animation-range: entry;
+    }
+  }
+}
+
+@keyframes footer-stroke {
+  from {
+    transform: translateY(240px);
+  }
+}
+
 @media (max-width: 640px) {
   .public-site {
     --site-header-height: 108px;
