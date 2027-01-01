@@ -97,6 +97,33 @@ test('rejects references and model-only modifiers on jobs', () => {
   ])
 })
 
+test('rejects references and model-only modifiers on channels', () => {
+  expect(() => parseFields(['room:references'], 'channel')).toThrow(
+    "Pass the record's id instead, as in roomId:integer.",
+  )
+
+  expect(() => parseFields(['room:belongs_to=Room'], 'channel')).toThrow(
+    'roomId:integer',
+  )
+
+  expect(() => parseFields(['slug:string:unique'], 'channel')).toThrow(
+    'Channels do not accept the unique modifier.',
+  )
+
+  expect(() => parseFields(['secret:string:hidden'], 'channel')).toThrow(
+    'Channels do not accept the hidden modifier.',
+  )
+
+  expect(() => parseFields(['toString:string'], 'channel')).toThrow('reserved')
+
+  expect(
+    parseFields(['id:integer', 'sent_at:datetime'], 'channel'),
+  ).toMatchObject([
+    { name: 'id', type: 'integer' },
+    { name: 'sentAt', type: 'datetime' },
+  ])
+})
+
 test.each([
   ['author:references', 'author_id:integer'],
   ['author_id:integer', 'author:references'],

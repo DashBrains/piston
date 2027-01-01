@@ -6,6 +6,7 @@ interface GeneratorArgs {
   readonly rest: readonly string[]
   readonly values: WriteOptions & {
     readonly status: string | undefined
+    readonly object: string | undefined
     readonly 'no-migration': boolean
     readonly 'force-plural': boolean
   }
@@ -13,7 +14,8 @@ interface GeneratorArgs {
 
 export function generatorArgs(
   args: string[],
-  kind: 'model' | 'error' | 'form' | 'controller' | 'job' | 'object',
+  kind:
+    'model' | 'error' | 'form' | 'controller' | 'job' | 'object' | 'channel',
 ): GeneratorArgs | undefined {
   try {
     const { positionals, values } = parseArgs({
@@ -27,6 +29,7 @@ export function generatorArgs(
           'force-plural': { type: 'boolean' as const },
         }),
         ...(kind === 'error' && { status: { type: 'string' as const } }),
+        ...(kind === 'channel' && { object: { type: 'string' as const } }),
       },
       allowPositionals: true,
     })
@@ -41,6 +44,7 @@ export function generatorArgs(
       values: {
         ...values,
         status: typeof values.status === 'string' ? values.status : undefined,
+        object: typeof values.object === 'string' ? values.object : undefined,
         'no-migration': values['no-migration'] === true,
         'force-plural': values['force-plural'] === true,
       },

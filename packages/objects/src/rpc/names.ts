@@ -13,6 +13,8 @@ const internalNames = [
   'constructor',
   'cached',
   'laterIn',
+  'broadcast',
+  'connections',
   'ctx',
   'env',
 ] as const

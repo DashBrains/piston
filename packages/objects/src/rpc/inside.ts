@@ -2,6 +2,26 @@ import { type ObjectClass } from '../durable-object.js'
 
 /** `@pistonjs/core` reads this property without importing this package. */
 const insideRequest = Symbol.for('piston.object.request')
+const upgradeKey = '~piston:channel'
+
+type ForwardedUpgrade = Pick<ForwardedRequest, 'route' | 'name'>
+
+export function forwardedUpgrade(
+  request: Request,
+): ForwardedUpgrade | undefined {
+  const forwarded: unknown = request.cf?.[upgradeKey]
+
+  if (
+    forwarded !== null &&
+    typeof forwarded === 'object' &&
+    'route' in forwarded &&
+    typeof forwarded.route === 'string' &&
+    'name' in forwarded &&
+    typeof forwarded.name === 'string'
+  ) {
+    return { route: forwarded.route, name: forwarded.name }
+  }
+}
 
 /** What travels beside a request, because RPC does not carry it. */
 export interface ForwardedRequest {
@@ -30,6 +50,14 @@ export function addInsideRequest(
   Object.defineProperty(client, insideRequest, {
     value: {
       owner: object,
+      upgrade: (route: string, request: Request): Promise<Response> =>
+        call((stub) =>
+          stub.fetch(
+            new Request(request, {
+              cf: { ...request.cf, [upgradeKey]: { route, name } },
+            }),
+          ),
+        ),
       request: (
         route: string,
         request: Request,

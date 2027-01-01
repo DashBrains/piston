@@ -1,83 +1,29 @@
 import { type Context, type Handler, Hono, type MiddlewareHandler } from 'hono'
 import { csrf } from 'hono/csrf'
 import {
-  type ActionName,
   Controller,
   type ControllerClass,
   runAction,
 } from '../controllers/index.js'
 import { RouteNotFound, runRescue } from '../errors/index.js'
 import { parentId, resourceName } from '../names/index.js'
+import { createChannelHandler } from './channel.js'
 import { formMethod } from './form-method.js'
 import {
   type InsideObjectClass,
-  type InsideSelector,
   createInsideForwarder,
   createInsideSelector,
   registerInsideApp,
   requireDurableObjectClass,
 } from './inside.js'
 import { type ActionRoute, rememberPaths } from './path-to.js'
+import {
+  type InsideRouteBuilder,
+  type ResourceOptions,
+  type RouteBuilder,
+  type RouteMethod,
+} from './route-builder.js'
 import { requireUniqueParameters, resourcePath, scopePath } from './paths.js'
-
-type JoinPath<Prefix extends string, Path extends string> = Path extends
-  '/' | ''
-  ? Prefix extends ''
-    ? '/'
-    : Prefix
-  : Path extends `/${infer Rest}`
-    ? `${Prefix}/${Rest}`
-    : `${Prefix}/${Path}`
-
-interface RouteMethod<Prefix extends string = ''> {
-  <P extends string>(
-    path: P,
-    handler: Handler<{ Bindings: Cloudflare.Env }, JoinPath<Prefix, P>>,
-  ): void
-  <C extends Controller>(
-    path: string,
-    controllerClass: ControllerClass<C>,
-    action: ActionName<NoInfer<C>>,
-  ): void
-}
-
-export interface ResourceOptions {
-  readonly path?: string | undefined
-}
-
-export interface RouteBuilder<Prefix extends string = ''> {
-  /** Answers `GET /` (or the current prefix) with an action. */
-  root<C extends Controller>(
-    controllerClass: ControllerClass<C>,
-    action: ActionName<NoInfer<C>>,
-  ): void
-  get: RouteMethod<Prefix>
-  post: RouteMethod<Prefix>
-  put: RouteMethod<Prefix>
-  patch: RouteMethod<Prefix>
-  delete: RouteMethod<Prefix>
-  use(...handlers: MiddlewareHandler[]): void
-  use(path: string, ...handlers: MiddlewareHandler[]): void
-  scope<S extends string>(
-    path: S,
-    draw: (r: RouteBuilder<JoinPath<Prefix, S>>) => void,
-  ): void
-  /** Runs the routes inside the selected Durable Object instance. */
-  inside<O extends InsideObjectClass>(
-    objectClass: O,
-    selector: InsideSelector<O, Prefix>,
-    draw: (r: RouteBuilder<Prefix>) => void,
-  ): void
-  resources(
-    controllerClass: ControllerClass<Controller>,
-    nested?: (r: RouteBuilder) => void,
-  ): void
-  resources(
-    controllerClass: ControllerClass<Controller>,
-    options: ResourceOptions,
-    nested?: (r: RouteBuilder) => void,
-  ): void
-}
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete'
 
@@ -92,6 +38,7 @@ type DrawnInsideRoute =
       readonly method: Method
       readonly path: string
       readonly handlerName: string | null
+      readonly channel?: true
     }
 
 interface InsideBlock {
@@ -141,8 +88,13 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
   function builder(
     targetApp: Hono,
     prefix: string,
-    insideRoutes?: DrawnInsideRoute[],
-  ): RouteBuilder {
+    inside?: {
+      readonly object: InsideObjectClass
+      readonly routes: DrawnInsideRoute[]
+    },
+  ): RouteBuilder & { channel(path: string, channel: unknown): void } {
+    const insideRoutes = inside?.routes
+
     // Hono accepts paths with or without a leading slash.
     const fullPath = (path: string): string =>
       path === '/' || path === ''
@@ -213,9 +165,29 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
           builder(
             targetApp,
             fullPath(scopePath(path)),
-            insideRoutes,
+            inside,
           ) as RouteBuilder<never>,
         )
+      },
+      channel(path, channel) {
+        if (inside === undefined) {
+          throw new Error(
+            'r.channel() must be drawn inside an r.inside() block.',
+          )
+        }
+
+        const resolved = fullPath(path)
+        requireUniqueParameters(resolved)
+        const { name, handler } = createChannelHandler(inside.object, channel)
+
+        targetApp.get(resolved, handler)
+
+        inside.routes.push({
+          method: 'get',
+          path: resolved,
+          handlerName: name,
+          channel: true,
+        })
       },
       inside(objectClass, selector, drawInside) {
         if (insideRoutes !== undefined) {
@@ -229,7 +201,12 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
         const innerApp = new Hono()
         const collected: DrawnInsideRoute[] = []
 
-        drawInside(builder(innerApp, prefix, collected) as RouteBuilder<never>)
+        drawInside(
+          builder(innerApp, prefix, {
+            object: objectClass,
+            routes: collected,
+          }) as InsideRouteBuilder<typeof objectClass, never>,
+        )
 
         insideBlocks.push({
           objectClass,
@@ -242,6 +219,7 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
             objectClass,
             selectClient,
             insideRouteName(route),
+            'channel' in route,
           )
 
           app[route.method](route.path, outerHandler)
@@ -298,7 +276,7 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
           }
         }
 
-        nested?.(builder(targetApp, `${path}/:${parentId(name)}`, insideRoutes))
+        nested?.(builder(targetApp, `${path}/:${parentId(name)}`, inside))
       },
     }
   }

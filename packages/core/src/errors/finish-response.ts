@@ -77,6 +77,7 @@ function replaceResponse(
   c.res = new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
+    webSocket: response.webSocket,
     headers,
   })
 

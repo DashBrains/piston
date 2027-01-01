@@ -1,8 +1,9 @@
 import * as core from '@pistonjs/core'
-import { answerInside } from '@pistonjs/core/routing'
+import { answerInside, channelErrors } from '@pistonjs/core/routing'
 import * as database from '@pistonjs/database'
 import { objectTables } from '@pistonjs/database/objects'
 import {
+  InsideDenied,
   TenantStore as TenantStoreClass,
   drawInsideRoutes,
   tenantStoreMigrations,
@@ -14,6 +15,11 @@ import {
   storeMigrations,
 } from './store.js'
 import { WakeStore as WakeStoreClass, wakeTables } from './wake-store.js'
+import {
+  ChannelRoom as ChannelRoomClass,
+  channelClasses,
+  drawChannelRoutes,
+} from './channel-fixture.js'
 import { Counter as CounterClass } from './counter.js'
 import {
   Library as LibraryClass,
@@ -52,11 +58,21 @@ registerObjects(
 )
 
 registerObjectErrors(core, database, {
+  InsideDenied,
   LimitReached,
   ImportFailed,
   PlainFailure,
 })
 
+const channels = {
+  ...channelErrors,
+  byName: (name: string) => channelClasses[name],
+}
+
+export const ChannelRoom = exportDurableObject(ChannelRoomClass, {
+  answer: answerInside,
+  channels,
+})
 export const Counter = exportDurableObject(CounterClass)
 export const Library = exportDurableObject(LibraryClass)
 export const Empty = exportDurableObject(EmptyClass, {
@@ -72,6 +88,7 @@ export const Store = exportDurableObject(StoreClass, {
 export const TenantStore = exportDurableObject(TenantStoreClass, {
   answer: answerInside,
   tables: objectTables(TenantStoreClass, tenantStoreMigrations),
+  channels,
 })
 export const WakeStore = exportDurableObject(WakeStoreClass, {
   tables: wakeTables,
@@ -110,6 +127,7 @@ const app = core.routes((r) => {
   r.get('/local/:kind', (c) => fail(c.req.param('kind')))
 
   drawInsideRoutes(r)
+  drawChannelRoutes(r)
 })
 
 export default {

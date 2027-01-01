@@ -1,4 +1,4 @@
-import { type ObjectClass } from '../durable-object.js'
+import { type DurableObject, type ObjectClass } from '../durable-object.js'
 import { callerError, objectStubForName } from '../rpc/client.js'
 import {
   type ObjectReference,
@@ -86,7 +86,7 @@ export function jobObjects(...exported: readonly ObjectClass[]): {
   }
 }
 
-interface InsideExport<Wrapper> {
+export interface InsideExport<Wrapper> {
   readonly object: ObjectClass
   readonly handlers: InsideHandlers
   readonly state: (wrapper: Wrapper) => DurableObjectState
@@ -94,27 +94,39 @@ interface InsideExport<Wrapper> {
   /** Runs code in the scope of the application's instance, once it exists. */
   readonly run: <Result>(
     wrapper: Wrapper,
-    callback: () => Promise<Result>,
+    callback: (instance: DurableObject<unknown>) => Promise<Result>,
   ) => Promise<Result>
+}
+
+/** Opens the instance and gives requests, jobs and channels its address. */
+export function runInNamedObject<Wrapper, Result>(
+  { object, state, run }: InsideExport<Wrapper>,
+  wrapper: Wrapper,
+  name: string,
+  callback: (instance: DurableObject<unknown>) => Promise<Result>,
+): Promise<Result> {
+  const { id } = state(wrapper)
+  const jobObject = { class: object.name, name }
+
+  return run(wrapper, (instance) =>
+    runInCurrentObject({ id, jobObject }, () => callback(instance)),
+  )
 }
 
 /** Adds the entrypoints for requests and jobs that run inside the object. */
 export function addInsideMethods<Wrapper extends object>(
   prototype: Wrapper,
-  { object, handlers, state, env, run }: InsideExport<Wrapper>,
+  entry: InsideExport<Wrapper>,
 ): void {
+  const { object, handlers, state, env } = entry
+
   async function enter<Result>(
     wrapper: Wrapper,
     name: string,
     callback: () => Promise<Result>,
   ): Promise<Result> {
-    const { id } = state(wrapper)
-    const jobObject = { class: object.name, name }
-
     try {
-      return await run(wrapper, () =>
-        runInCurrentObject({ id, jobObject }, callback),
-      )
+      return await runInNamedObject(entry, wrapper, name, callback)
     } catch (error) {
       throw outgoingObjectError(error)
     }
@@ -175,7 +187,9 @@ function withCf(request: Request, cf: unknown): Request {
   })
 }
 
-function executionContext(ctx: DurableObjectState): InsideExecutionContext {
+export function executionContext(
+  ctx: DurableObjectState,
+): InsideExecutionContext {
   return {
     waitUntil(promise) {
       ctx.waitUntil(promise)

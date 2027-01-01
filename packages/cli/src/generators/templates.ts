@@ -11,10 +11,11 @@ const zod = {
 } as const
 
 type Method = readonly [name: string, argument?: string]
-type FieldKind = 'model' | 'form' | 'job'
+type FieldKind = 'model' | 'form' | 'job' | 'channel'
 
 function fieldDefinition(field: ParsedField, kind: FieldKind): string {
-  const isZod = kind === 'form' || kind === 'job'
+  const isZod = kind === 'form' || kind === 'job' || kind === 'channel'
+  const isJson = kind === 'job' || kind === 'channel'
   const methods: Method[] = []
 
   if (kind === 'model' && field.required) methods.push(['required'])
@@ -33,7 +34,7 @@ function fieldDefinition(field: ParsedField, kind: FieldKind): string {
 
     if (field.defaultValue !== undefined) {
       const value =
-        kind === 'job' && field.defaultValue instanceof Date
+        isJson && field.defaultValue instanceof Date
           ? field.defaultValue.toISOString()
           : field.defaultValue
 
@@ -59,20 +60,27 @@ function fieldDefinition(field: ParsedField, kind: FieldKind): string {
 function baseMethod(field: ParsedField, kind: FieldKind): Method {
   if (field.type === 'references') return ['belongsTo', `() => ${field.parent}`]
   if (kind === 'model') return [field.type]
-  if (kind === 'job' && field.type === 'datetime') return ['iso.datetime']
+  if ((kind === 'job' || kind === 'channel') && field.type === 'datetime')
+    return ['iso.datetime']
 
   return [zod[field.type]]
 }
 
-export function fieldClass(
-  name: string,
+export function fieldShape(
   kind: FieldKind,
   fields: readonly ParsedField[],
 ): string {
   const properties = fields.map((field) => fieldDefinition(field, kind))
 
-  const shape =
-    properties.length === 0 ? '{}' : `{\n${properties.join('\n')}\n}`
+  return properties.length === 0 ? '{}' : `{\n${properties.join('\n')}\n}`
+}
+
+export function fieldClass(
+  name: string,
+  kind: 'model' | 'form' | 'job',
+  fields: readonly ParsedField[],
+): string {
+  const shape = fieldShape(kind, fields)
 
   if (kind === 'job') {
     const base =
@@ -88,10 +96,11 @@ export function fieldClass(
 
 export function sample(field: ScalarField, kind: FieldKind = 'form'): string {
   const { type, name, min, max, defaultValue } = field
+  const isJson = kind === 'job' || kind === 'channel'
 
   if (defaultValue !== undefined) {
     return literal(
-      kind === 'job' && defaultValue instanceof Date
+      isJson && defaultValue instanceof Date
         ? defaultValue.toISOString()
         : defaultValue,
     )
@@ -112,7 +121,7 @@ export function sample(field: ScalarField, kind: FieldKind = 'form'): string {
     case 'boolean':
       return 'true'
     case 'datetime':
-      return kind === 'job'
+      return isJson
         ? "'2026-01-01T00:00:00.000Z'"
         : "new Date('2026-01-01T00:00:00.000Z')"
   }

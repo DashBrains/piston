@@ -619,7 +619,7 @@ test('rejects WebSocket upgrades through r.inside with a message naming channels
 
   expect(await response.json()).toMatchObject({
     error: {
-      message: expect.stringMatching(/WebSocket.*r\.inside.*channels/i),
+      message: expect.stringMatching(/WebSocket.*r\.inside.*r\.channel/i),
     },
   })
 })

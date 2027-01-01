@@ -1,6 +1,6 @@
 ---
 title: Generators
-description: Add models, controllers, views, forms, errors, jobs and Durable Objects to a Piston application.
+description: Add models, controllers, views, forms, errors, jobs, Durable Objects and channels to a Piston application.
 features:
   New application: built
   Model generator: built
@@ -11,6 +11,7 @@ features:
   Job generator: built
   Failed jobs generator: built
   Object generator: built
+  Channel generator: built
   Protecting changed files: built
 ---
 
@@ -46,7 +47,7 @@ A new application contains:
 - `app/controllers/application_controller.ts`, `app/controllers/home_controller.ts`, `app/jobs/application_job.ts`, `app/models/application_model.ts`, `app/objects/application_object.ts`, `app/views/application_layout.tsx` and `app/views/home/index.tsx`
 - `db/seeds.ts` and `test/controllers/home_controller_test.ts`
 
-## Models, forms, errors, jobs and objects
+## Models, forms, errors, jobs, objects and channels
 
 Run these commands from the application's root. `piston g` is short for `piston generate`.
 
@@ -57,6 +58,7 @@ piston generate error PlanLimitReached --status 402
 piston generate job FetchFeed feedId:integer url:string:max=500
 piston generate failed-jobs
 piston generate object LiveScores today refresh
+piston generate channel Room body:string:required:max=2000
 ```
 
 The model command creates `app/models/post.ts`, `test/models/post_test.ts`, and a test factory at `test/factories/post_factory.ts`. It generates SQL in `db/migrate/` and updates `db/schema.json`. Use `--no-migration` to create the source files alone. Run `piston db migrate` to apply the SQL. For a model that belongs inside a Durable Object, generate it with `--no-migration`, add it to `static models`, then run `piston generate migration`.
@@ -69,7 +71,9 @@ The job command requires `@pistonjs/jobs` in `package.json`. It creates `app/job
 
 The failed-jobs command requires `@pistonjs/database` and `@pistonjs/jobs` in `package.json`. It writes `app/models/failed_job.ts`, its migration, `test/factories/failed_job_factory.ts` and `test/models/failed_job_test.ts`. It supports `--no-migration`, `--force`, `--skip` and `--dry-run`. Run `piston db migrate` to apply the migration. See [Failed jobs](/docs/design/jobs/failed-jobs).
 
-The object command requires `@pistonjs/objects` in `package.json`. It creates `app/objects/live_scores.ts` with the named async methods, `test/objects/live_scores_test.ts`, and `app/objects/application_object.ts` when it is missing. The generated test passes as written. It refuses Cloudflare handler names (`fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`) and reserved names (`name`, `id`, `dup`, `then`, `constructor`, `cached`, `ctx`, `env`).
+The object command requires `@pistonjs/objects` in `package.json`. It creates `app/objects/live_scores.ts` with the named async methods, `test/objects/live_scores_test.ts`, and `app/objects/application_object.ts` when it is missing. The generated test passes as written. It refuses Cloudflare handler names (`fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`) and reserved names (`name`, `id`, `dup`, `then`, `constructor`, `cached`, `laterIn`, `broadcast`, `connections`, `ctx`, `env`).
+
+The channel command requires `@pistonjs/objects` in `package.json` and a concrete Durable Object class in `app/objects/`. It creates `app/channels/room_channel.ts`, `test/channels/room_channel_test.ts`, and `app/channels/application_channel.ts` when it is missing. `Room` and `RoomChannel` name the same class. The object defaults to the channel name without `Channel`, or pass `--object <Name>` to choose another object. The generated `authorize()` returns `false` so nobody can connect until you allow them. Without fields, the command leaves out `.message()` and `received()`. It prints the `r.inside` block with `r.channel` to add to `config/routes.ts` and does not edit that file.
 
 Use a class name such as `BlogPost` or a file name such as `blog_post`. If the model generator changes a name to its singular form, it prints the class name it used. Pass `--force-plural` to keep a name such as `Lens`. The generator rejects names that conflict with Piston, TypeScript or the Workers runtime.
 
@@ -91,19 +95,19 @@ Both commands accept the model generator's field syntax, `--no-migration` and `-
 
 Each field is a separate argument of the form `name:type:modifier`. A bare name means `string`. Write `published_at` or `publishedAt` to generate the field `publishedAt`.
 
-| Type                         | Model                     | Form          | Job                |
-| ---------------------------- | ------------------------- | ------------- | ------------------ |
-| `string`                     | `string()`                | `z.string()`  | `z.string()`       |
-| `text`                       | `text()`                  | `z.string()`  | `z.string()`       |
-| `integer`                    | `integer()`               | `z.int()`     | `z.int()`          |
-| `float`                      | `float()`                 | `z.number()`  | `z.number()`       |
-| `boolean`                    | `boolean()`               | `z.boolean()` | `z.boolean()`      |
-| `datetime`                   | `datetime()`              | `z.date()`    | `z.iso.datetime()` |
-| `references` or `belongs_to` | `belongsTo(() => Parent)` |               |                    |
+| Type                         | Model                     | Form          | Job                | Channel            |
+| ---------------------------- | ------------------------- | ------------- | ------------------ | ------------------ |
+| `string`                     | `string()`                | `z.string()`  | `z.string()`       | `z.string()`       |
+| `text`                       | `text()`                  | `z.string()`  | `z.string()`       | `z.string()`       |
+| `integer`                    | `integer()`               | `z.int()`     | `z.int()`          | `z.int()`          |
+| `float`                      | `float()`                 | `z.number()`  | `z.number()`       | `z.number()`       |
+| `boolean`                    | `boolean()`               | `z.boolean()` | `z.boolean()`      | `z.boolean()`      |
+| `datetime`                   | `datetime()`              | `z.date()`    | `z.iso.datetime()` | `z.iso.datetime()` |
+| `references` or `belongs_to` | `belongsTo(() => Parent)` |               |                    |                    |
 
-Use `author:references=User` to refer to the existing `User` model through `author` and its `authorId` field. `post:references` takes the parent name from the field. Forms and jobs refuse references. For a job, pass the record's ID instead, such as `feedId:integer`.
+Use `author:references=User` to refer to the existing `User` model through `author` and its `authorId` field. `post:references` takes the parent name from the field. Forms, jobs and channels refuse references. For a job or channel, pass the record's ID instead, such as `feedId:integer`.
 
-Use `required` for a field that cannot be left out. `min=<number>` and `max=<number>` constrain numbers and text lengths. For `string` and `text`, the maximum length must be at least 1. `default=<value>` sets a default and can stand on its own. On a model, you can combine `required` and `default`, as in `status:string:required:default=draft`. The default fills an omitted value, and a blank status fails validation. Put a text default with spaces in quotes, as in `'title:string:default=Draft post'`. Models also accept `unique` and `hidden`. Forms and jobs refuse `unique` and `hidden`. References accept `required` and `unique`.
+Use `required` for a field that cannot be left out. `min=<number>` and `max=<number>` constrain numbers and text lengths. For `string` and `text`, the maximum length must be at least 1. `default=<value>` sets a default and can stand on its own. On a model, you can combine `required` and `default`, as in `status:string:required:default=draft`. The default fills an omitted value, and a blank status fails validation. Put a text default with spaces in quotes, as in `'title:string:default=Draft post'`. Models also accept `unique` and `hidden`. Forms, jobs and channels refuse `unique` and `hidden`. References accept `required` and `unique`.
 
 ## Existing files
 
