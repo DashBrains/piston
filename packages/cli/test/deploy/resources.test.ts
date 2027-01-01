@@ -464,6 +464,7 @@ test('asks about a queue that Piston named, and not about a declared or a live o
 
 test('asks about a database of another project before reading it', async () => {
   app.useDatabase()
+  app.build({ DB: { type: 'd1' } })
   app.prepare({ d1: [database], applied: ['0001_other_project.sql'] })
 
   const result = await app.deploy({ args: ['--create-resources'] })

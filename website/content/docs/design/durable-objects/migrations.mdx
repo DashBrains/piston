@@ -66,6 +66,8 @@ Each object has its own database, so no single command migrates them all at once
 
 Each migration runs in one `transactionSync` together with its record under `~piston:migrations` in the object's synchronous KV storage. Because existing objects wake at different times and hold different data, every migration must be able to run on every existing object.
 
+On deploy, Piston records which migration files each class has in a reserved `PISTON_OBJECT_MIGRATIONS` binding on the Worker so later deploys can stop when a new object migration drops or renames a table or column. See [Destructive changes](/docs/design/operations/deployment#destructive-changes).
+
 If a migration fails, the object stays at its last good version and throws `MigrationFailed`. Every call to that object stops with `MigrationFailed` until a deploy fixes the SQL, and HTTP requests in production answer 500 without details. The development error page names the file and shows SQLite's error. An alarm that comes due in the meantime logs the error and tries again every minute, because Cloudflare [gives up on a failing alarm after six retries](https://developers.cloudflare.com/durable-objects/api/alarms/).
 
 Calling `this.ctx.storage.deleteAll()` also removes the object's tables and its migration record. An object without a registry entry creates its tables again when it next wakes, and its model calls fail until then. Call `await this.ctx.storage.sync()` and `this.ctx.abort()` afterwards to end the running object at once. The caller of that method gets an error. For a registered object, call `destroy()` on its handle so Piston removes the D1 entry too.
@@ -119,7 +121,7 @@ From that migration until the deploy finishes, the old Worker finds none of thes
 
 Jobs that wait for a `Store` object name the old class. They go to the failed queue after the deploy. In `FailedJob`, change the class in the `object` field before you call `retry()`.
 
-To delete `OldStore` and permanently erase all of its data, remove `app/objects/old_store.ts`, delete `db/objects/old_store/` if it exists, and add a `deleted` entry in `cloudflare.config.ts`.
+To delete `OldStore` and permanently erase all of its data, remove `app/objects/old_store.ts`, delete `db/objects/old_store/` if it exists, and add a `deleted` entry in `cloudflare.config.ts`. Deploying that deletion for a live class stops until you pass `--allow-destructive` (see [Destructive changes](/docs/design/operations/deployment#destructive-changes)).
 
 ```ts title="cloudflare.config.ts"
 import { defineWorker } from '@pistonjs/cli/config'

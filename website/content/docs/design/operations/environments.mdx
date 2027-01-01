@@ -1,28 +1,81 @@
 ---
 title: Environments and previews
-description: Production deploys today, with staging copies planned and pull request previews left to documentation.
+description: Deploy separate staging and test copies with piston deploy, keep their data away from production and vary config by Vite mode.
 features:
   Production by default: built
-  Staging copy: designed
+  Staging copy: built
   Preview for each pull request: not designed
 ---
 
-<Callout title="Draft">
-  [`piston deploy`](/docs/design/operations/deployment) publishes production
-  today. Adding staging by name, running cron jobs in staging and stopping a
-  staging deploy that points at a production resource are agreed and not built
-  yet. Pull request previews stay outside Piston.
+<Callout title="Status">
+  [`piston deploy`](/docs/design/operations/deployment) publishes production by
+  default and deploys separate copies such as `staging`. Pull request previews
+  stay outside Piston.
 </Callout>
 
-A new application has one environment, which is production, and [`piston deploy`](/docs/design/operations/deployment) publishes it today.
+`piston deploy` publishes production by default. Pass an environment name to publish a separate copy:
 
-In the agreed staging design, `piston deploy staging` creates a second copy on its first run. The copy has its own database, queues, files, objects and secrets, and it never reads production data. Piston adds the environment to the name of each resource, as in `blog-staging`.
+```sh
+piston deploy staging --create-resources --secrets-file staging.secrets.json
+```
 
-Any name works, so a team can have more than one copy.
+Any name that starts with a lowercase letter and uses lowercase letters, digits and single hyphens works, except `development`, `test` and `local`. That name becomes the Vite mode of the build. `piston deploy production` targets production, the same as `piston deploy`.
 
-Cron jobs run in staging too. A staging deploy stops when one of its bindings points at a production resource.
+## Separate Worker and resources
 
-Previews for each pull request stay outside Piston, as documentation only.
+For a non-production environment, Piston appends `-<environment>` to the Worker name, unless the name already ends with it. For a Worker named `blog`, `piston deploy staging` publishes `blog-staging`.
+
+Default resource names follow the Worker name: `blog-staging-db` for `DB`, `blog-staging-bucket` for `BUCKET`, `blog-staging-cache` for `CACHE`, `blog-staging-jobs` for `JOBS` and `blog-staging-jobs-failed` for `FAILED_JOBS`. Durable Objects, Worker secrets and D1 migrations are separate too. Because staging is its own Worker, pass `--secrets-file` on its first deploy when `cloudflare.config.ts` declares secrets.
+
+Scheduled jobs from `config/schedule.ts` run in staging as well. See [Deployment](/docs/design/operations/deployment) for the deploy steps, flags and CI setup.
+
+## Settings that differ by environment
+
+Export `defineConfig` from `@pistonjs/cli/config` when an environment needs its own settings or resource names:
+
+```ts title="cloudflare.config.ts"
+import { bindings, defineConfig, defineWorker } from '@pistonjs/cli/config'
+
+export default defineConfig(({ mode }) => ({
+  worker: defineWorker({
+    name: 'blog',
+    env: {
+      SITE_URL: bindings.text(
+        mode === 'staging'
+          ? 'https://staging.example.com'
+          : 'https://example.com',
+      ),
+      CACHE: bindings.kv(),
+    },
+  }),
+}))
+```
+
+Leave resource names and IDs out when you want Piston to choose them for each environment. See [Configuration and secrets](/docs/design/foundations/configuration) for binding helpers and inferred types.
+
+## Keeping staging away from production data
+
+Before creating resources, migrating or publishing, a non-production deploy stops if it would overwrite the production Worker name or share data with production:
+
+```text
+Deployment stopped because staging would share these with production:
+  DB (d1 posts)
+  CACHE (kv 0123456789abcdef0123456789abcdef)
+Remove the name or ID in cloudflare.config.ts, so that Piston creates a resource for staging, or choose another one for this mode: defineConfig(({ mode }) => ({ worker: defineWorker({ … }) })).
+```
+
+Piston checks data bindings (D1, R2, KV, queues and queue triggers, Hyperdrive, Vectorize, Pipelines, Analytics Engine datasets, AI Search, Agent Memory, Artifacts and K2) and bindings that target the production Worker (Durable Objects, workflows and service bindings). It compares them against three sources:
+
+- What production declares in `cloudflare.config.ts`
+- Production's default resource names
+- The live production Worker's D1, R2, KV and queue bindings
+
+This check does not compare flags, rate limits, secrets, VPC or other settings, and it does not inspect API keys or addresses stored inside secrets.
+
+## Limits
+
+- Two non-production environments, such as `staging` and `qa`, can share resources because Piston compares each non-production deploy only against production.
+- A Worker per pull request is not built into Piston and stays outside the framework.
 
 ## Open questions
 
