@@ -4,6 +4,7 @@ export interface PeerVersions {
   readonly hono: string
   readonly zod: string
   readonly 'drizzle-orm': string
+  readonly cf: string
   readonly vite: string
   readonly vitest: string
   readonly typescript: string

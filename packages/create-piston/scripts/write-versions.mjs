@@ -38,6 +38,7 @@ const versions = {
   hono: requireVersion(core, 'peerDependencies', 'hono'),
   zod: requireVersion(core, 'peerDependencies', 'zod'),
   'drizzle-orm': requireVersion(database, 'peerDependencies', 'drizzle-orm'),
+  cf: requireVersion(cli, 'peerDependencies', 'cf'),
   vite: requireVersion(cli, 'peerDependencies', 'vite'),
   vitest: requireVersion(cli, 'peerDependencies', 'vitest'),
   typescript: toRange(requireVersion(root, 'devDependencies', 'typescript')),

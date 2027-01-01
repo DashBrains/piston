@@ -85,6 +85,7 @@ function renderPackageJson(options: TemplateOptions): string {
 
   const devDependencies = sortObject({
     '@pistonjs/cli': piston.cli,
+    cf: peers.cf,
     typescript: peers.typescript,
     vite: peers.vite,
     vitest: peers.vitest,
