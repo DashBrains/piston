@@ -109,7 +109,7 @@ Application code uses its own classes, its views in `app/views/` and Piston's na
 
 | Package              | Autoloaded values                                                                                                                                                                         | Autoloaded types                                           |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                                                  | `Before`, `Form`                                           |
+| `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                                                  | `Before`, `Cookies`, `Form`                                |
 | `@pistonjs/database` | `MigrationFailed`, `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `password`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates`                                         |
 | `@pistonjs/jobs`     | `Job`, `enqueueJob`, `schedule`                                                                                                                                                           | `JobFailure`                                               |
 | `@pistonjs/objects`  | `Channel`, `DurableObject`, and `RegisteredObject` with `@pistonjs/database`                                                                                                              |                                                            |
@@ -123,7 +123,7 @@ Explicit imports still work. The build fails in these cases:
 
 - Two files produce the same autoloaded name, such as two class files with the same name in different folders or two view paths like `app/views/posts/form.tsx` and `app/views/posts_form.tsx`.
 - A class file name, or any folder or file name under `app/views/`, is not in snake case.
-- A class or view has a name that the Workers runtime or Piston already uses, such as `Event` or `Controller`, or a TypeScript type such as `Record`.
+- A class or view has a name that the Workers runtime or Piston already uses, such as `Event`, `Controller` or `Cookies`, or a TypeScript type such as `Record`.
 - A file does not export the class or view that its name promises.
 
 One case needs an explicit import. A function that runs while its file loads, such as a callback in a static field, can run before the class it uses exists. Import the class in the file that uses it.

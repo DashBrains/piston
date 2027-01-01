@@ -5,7 +5,7 @@ features:
   Typed settings: built
   Local Worker secrets: built
   Text and JSON settings in tests: built
-  KV and R2 bindings in tests: built
+  KV, R2 and rate limit bindings in tests: built
   Settings for each environment: built
   piston secrets: not designed
   Secrets Store integration: not designed
@@ -30,7 +30,7 @@ export default {
 }
 ```
 
-Use `bindings.text()` for a string and `bindings.json()` for a JSON value. A text setting of `'false'` is a string, so compare it with `'true'` to check whether the setting is on. `bindings.secret()` declares the name without a value. The same `bindings` export also has Cloudflare's service bindings, such as `bindings.kv()`, and [`piston deploy`](/docs/design/operations/deployment#resource-names) uses the resource names and IDs you declare there.
+Use `bindings.text()` for a string and `bindings.json()` for a JSON value. A text setting of `'false'` is a string, so compare it with `'true'` to check whether the setting is on. `bindings.secret()` declares the name without a value. The same `bindings` export also has Cloudflare's service bindings, such as `bindings.kv()` and `bindings.rateLimit()`, and [`piston deploy`](/docs/design/operations/deployment#resource-names) uses the resource names and IDs you declare there.
 
 `defineWorker()` fills in Piston's compatibility date and flags. Set the Worker name when you add the config file. With no file, Cloudflare derives the name from the project. If you write the Worker config as a plain object, set `name` and `compatibilityDate` yourself. Keep using `bindings`, which gives each value its type.
 
@@ -81,7 +81,7 @@ See [Secret key and rotation](/docs/design/controllers/sessions#secret-key-and-r
 
 ## Test settings and secrets
 
-The test Worker gets text and JSON values, KV namespaces and R2 buckets from `cloudflare.config.ts`, plus a fixed test `SECRET_KEY`. Tests use local storage for those KV and R2 bindings and ignore namespace IDs, bucket names and remote development options. Piston does not load secrets from `.dev.vars` or provision other custom service bindings for tests. To give a controller another fake secret for one request, call the Hono app directly with an environment that includes the fake value.
+The test Worker gets text and JSON values, KV namespaces, R2 buckets and rate limiters from `cloudflare.config.ts`, plus a fixed test `SECRET_KEY`. Tests use local storage for those KV and R2 bindings and ignore namespace IDs, bucket names and remote development options. Rate limiters start empty in each test and share counters when two bindings use the same namespace. Piston does not load secrets from `.dev.vars` or provision other custom service bindings for tests. To give a controller another fake secret for one request, call the Hono app directly with an environment that includes the fake value.
 
 ```ts
 import { env } from 'cloudflare:workers'

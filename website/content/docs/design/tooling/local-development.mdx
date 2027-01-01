@@ -20,7 +20,7 @@ When the application uses `@pistonjs/database`, `piston dev` checks the local D1
 
 When `cloudflare.config.ts` declares a secret that is missing from `.dev.vars` (such as `SECRET_KEY` in a fresh clone), `piston dev` still starts and prints a warning naming the secret and `.dev.vars`.
 
-Local data lives in `.cloudflare/state/v3`. [`piston db reset`](/docs/design/models/seeds) empties the database and leaves other storage alone.
+Local data lives in `.cloudflare/state/v3`. Rate limiter counters live there too and survive a restart within their window. [`piston db reset`](/docs/design/models/seeds) empties the database and leaves other storage alone.
 
 `piston dev` also runs the jobs that an application with `@pistonjs/jobs` enqueues, and delivers failed jobs to `FailedJob.record` when that model exists. Because the local queue lives in the memory of the `piston dev` process, `piston jobs failed` and `piston jobs retry` work against the local database directly, and `piston jobs retry` runs the jobs itself in workerd.
 
