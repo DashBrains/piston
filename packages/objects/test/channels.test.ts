@@ -262,9 +262,11 @@ test('answers unknown registered IDs with 404 and closes sockets on destroy', as
 })
 
 test('rejects unsafe channel declarations during route drawing', () => {
-  expect(() => Channel.in({ c: ChannelRoom } as never)).toThrow(
-    /channel property/,
-  )
+  for (const name of ['c', 'message', 'authorize', 'received']) {
+    expect(() => Channel.in({ [name]: ChannelRoom } as never)).toThrow(
+      /channel property/,
+    )
+  }
 
   expect(() => Channel.in({} as never)).toThrow(/exactly one/)
   expect(() => EchoChannel.in({ other: ChannelRoom })).toThrow(/only once/)

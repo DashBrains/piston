@@ -137,7 +137,7 @@ await Cart.named('guest-1').add(42)
 await runTimers(Cart, 'guest-1')
 ```
 
-Use `request.connect` to test a WebSocket channel. Send JSON messages with `send`, wait for answers with `receive` and close the socket with `close`.
+Use `request.connect` to test a WebSocket channel. Send JSON messages with `send`, wait for answers with `receive` and close the socket with `close`. A refused connection rejects with the status and body of the answer. `receive` waits up to two seconds and rejects when no message arrives or the connection closes.
 
 ```ts title="test/channels/room_channel_test.ts"
 const browser = await request.connect('/rooms/general/live', {

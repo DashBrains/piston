@@ -45,6 +45,16 @@ type ExactlyOne<Key extends string, All = Key> = Key extends All
     : never
   : never
 
+// The abstract and optional callbacks do not exist on the prototype.
+const reservedNames: ReadonlySet<string> = new Set([
+  'message',
+  '~channelObject',
+  'authorize',
+  'connected',
+  'received',
+  'disconnected',
+] satisfies Reserved[])
+
 type ObjectBinding = readonly [name: string, object: ObjectClass]
 
 /** Runs a browser connection's callbacks inside one Durable Object. */
@@ -97,7 +107,7 @@ export abstract class Channel {
   ): object {
     if (this[binding] !== undefined) {
       throw new TypeError(
-        `${this.name} already binds an object. Call in() only once.`,
+        'This channel already binds an object. Call in() only once.',
       )
     }
 
@@ -110,11 +120,7 @@ export abstract class Channel {
       )
     }
 
-    if (
-      name === 'message' ||
-      name === '~channelObject' ||
-      name in this.prototype
-    ) {
+    if (reservedNames.has(name) || name in this.prototype) {
       throw new TypeError(
         `${this.name}.in() cannot use the channel property "${name}".`,
       )
@@ -155,7 +161,7 @@ export abstract class Channel {
   ): object {
     if (this[messageSchema] !== undefined) {
       throw new TypeError(
-        `${this.name} already defines a message. Call message() only once.`,
+        'This channel already defines a message. Call message() only once.',
       )
     }
 

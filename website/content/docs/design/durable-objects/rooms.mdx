@@ -128,7 +128,20 @@ Define `connected()` to run code after a connection is accepted, and `disconnect
 
 ## Sessions and middleware
 
-Middleware registered with `r.use`, both outside and inside `r.inside`, runs before `authorize()`, just as it does for other routes. Sessions, headers and values placed on the Hono context by middleware are available on `this.c` inside `authorize()`.
+Middleware registered with `r.use`, both outside and inside `r.inside`, runs before `authorize()`, just as it does for other routes.
+
+A value that middleware sets with `c.set` stays on its side of the object. Register the middleware that reads the session inside `r.inside`, so that `authorize()` finds the value with `this.c.get`. Middleware outside the block can refuse the request or add response headers. Cookies and other request headers reach `this.c` either way.
+
+```ts title="config/routes.ts"
+r.inside(
+  Room,
+  (c) => Room.named(c.req.param('id')),
+  (r) => {
+    r.use(readSession)
+    r.channel('/live', RoomChannel)
+  },
+)
+```
 
 `this.c` exists only while `authorize()` runs. Reading `this.c` in `connected()`, `received()` or `disconnected()` throws an error telling you to return what you need from `authorize()`.
 
@@ -189,7 +202,7 @@ Reconnecting, backoff and catching up on missed messages after a disconnect are 
 
 ## Testing
 
-Use `request.connect` in tests to open a channel connection, send messages, read answers and close the socket.
+Use `request.connect` in tests to open a channel connection, send messages, read answers and close the socket. A refused connection rejects with the status and body of the answer. `receive` waits up to two seconds and rejects when no message arrives or the connection closes.
 
 ```ts title="test/channels/room_channel_test.ts"
 import { expect, test } from 'vitest'

@@ -37,6 +37,7 @@ export class ProductsController extends ApplicationController {
 
 - `{ by: 'domain' }` reads the request hostname and calls `Store.findBy({ domain: hostname })`. The class needs `static lookup = ['domain'] as const`, with that one key. A browser sends the hostname in lower case, so store it that way.
 - A selector function receives the Hono context and returns a client from `find()`, `findBy()`, `named()` or `get()`, or a promise of one. It can read path parameters, headers, cookies or tokens. TypeScript refuses a client with other methods, and Piston checks the class of the client on each request.
+- A value that middleware sets with `c.set` outside the block does not reach the code inside it, because the object handles the request with its own context. Register that middleware inside the block. Headers and cookies of the request do reach it.
 
 ```ts title="config/routes.ts"
 export default routes((r) => {
