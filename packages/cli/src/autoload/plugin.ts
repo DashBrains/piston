@@ -42,6 +42,8 @@ interface AutoloadOptions {
   readonly tests?: boolean
   /** Nothing is written to `.piston/` with a class that has no file yet. */
   readonly staged?: StagedClass | undefined
+  /** Skips writing `.piston/` when a check only reads application classes. */
+  readonly write?: boolean | undefined
 }
 
 /** Lets application code use its classes and Piston's without importing them. */
@@ -49,7 +51,9 @@ export function autoload({
   routes = true,
   tests = false,
   staged,
+  write = true,
 }: AutoloadOptions = {}): Plugin {
+  const virtual = staged !== undefined || !write
   let root = ''
   let classes: AppClasses = new Map()
   let pistonNames: ReadonlyMap<string, string> = new Map()
@@ -69,6 +73,8 @@ export function autoload({
 
       return
     }
+
+    if (!write) return
 
     await writeGeneratedFiles(root, classes, packages, pistonNames)
 
@@ -135,7 +141,7 @@ export function autoload({
     },
 
     resolveId(id, importer) {
-      if (staged === undefined) return
+      if (!virtual) return
 
       let file = id
 
@@ -145,10 +151,12 @@ export function autoload({
         file = root + id
       }
 
-      const candidate = `${root}/${staged.path}`
+      if (staged !== undefined) {
+        const candidate = `${root}/${staged.path}`
 
-      if (file === candidate || file.replace(/\.js$/, '.ts') === candidate) {
-        return candidate
+        if (file === candidate || file.replace(/\.js$/, '.ts') === candidate) {
+          return candidate
+        }
       }
 
       if (
@@ -160,9 +168,10 @@ export function autoload({
     },
 
     load(id) {
-      if (staged === undefined) return
+      if (!virtual) return
 
-      if (id === `${root}/${staged.path}`) return staged.content
+      if (staged !== undefined && id === `${root}/${staged.path}`)
+        return staged.content
       if (id === `${root}/${classesFile}`)
         return renderClasses(classes, pistonNames.has('file'))
       if (id === `${root}/${loadedClassesFile}`)

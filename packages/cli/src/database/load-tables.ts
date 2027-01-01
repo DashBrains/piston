@@ -10,6 +10,11 @@ export interface LoadedSchemas {
   readonly objects: Readonly<Record<string, Record<string, unknown>>>
 }
 
+export interface LoadSchemasOptions {
+  readonly staged?: StagedClass | undefined
+  readonly write?: boolean | undefined
+}
+
 /**
  * Runs the application's class files in Node.js and returns the tables for D1
  * and each exported Durable Object class with `static models`. The
@@ -17,9 +22,9 @@ export interface LoadedSchemas {
  */
 export function loadSchemas(
   root: string,
-  staged?: StagedClass,
+  { staged, write }: LoadSchemasOptions = {},
 ): Promise<LoadedSchemas> {
-  return runInNode(root, { routes: false, staged }, async (server) => {
+  return runInNode(root, { routes: false, staged, write }, async (server) => {
     const resolvedRoot = server.config.root
 
     const objectNames = [...readObjectClasses(resolvedRoot).keys()]

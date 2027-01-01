@@ -3,6 +3,7 @@ import { type Command } from './command.js'
 import { dbMigrate } from './db-migrate.js'
 import { dbReset } from './db-reset.js'
 import { dbSeed } from './db-seed.js'
+import { deploy } from './deploy.js'
 import { dev } from './dev.js'
 import { generateCache } from './generate-cache.js'
 import { generateChannel } from './generate-channel.js'
@@ -25,6 +26,7 @@ import { types } from './types.js'
 
 const commands: readonly Command[] = [
   dev,
+  deploy,
   test,
   routes,
   types,

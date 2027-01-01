@@ -15,6 +15,7 @@ import { type StagedClass, autoload } from './autoload/index.js'
 export interface NodeRunOptions {
   readonly routes: boolean
   readonly staged?: StagedClass | undefined
+  readonly write?: boolean | undefined
 }
 
 /** Reads what loading code needs from `vite.config.ts`, without its plugins. */
@@ -42,7 +43,7 @@ export async function loadViteOptions(
  */
 export async function runInNode<T>(
   root: string,
-  { routes, staged }: NodeRunOptions,
+  { routes, staged, write }: NodeRunOptions,
   task: (server: ViteDevServer) => Promise<T>,
 ): Promise<T> {
   const { resolve } = await loadViteOptions(root)
@@ -85,7 +86,7 @@ export async function runInNode<T>(
           },
         },
       },
-      plugins: [autoload({ routes, staged })],
+      plugins: [autoload({ routes, staged, write })],
     })
 
     try {

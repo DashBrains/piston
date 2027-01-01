@@ -1,20 +1,19 @@
 ---
 title: Migrations
-description: Commands that generate SQL migrations from models for D1 and Durable Objects, with deploy-time migrations planned.
+description: Commands that generate and apply SQL migrations from models for D1 and Durable Objects.
 features:
   Migrations generated from models: built
   Migrations written by hand: built
   Applying migrations locally and in tests: built
   Object migrations on wake: built
-  Applying migrations on deploy: designed
+  Applying migrations on deploy: built
 ---
 
 <Callout title="Draft">
   Generating migrations from models for D1 and Durable Objects, writing empty
-  migrations by hand, applying pending migrations to the local D1 database and
-  in tests, and applying object migrations on wake are agreed and built.
-  Applying D1 migrations on deploy is a proposal. Undoing a migration is not
-  designed yet.
+  migrations by hand, applying pending migrations locally, in tests and on
+  deploy, and applying object migrations on wake are agreed and built. Stopping
+  on unsafe migrations is in progress. Undoing a migration is not designed yet.
 </Callout>
 
 You can generate a migration from your models or write one by hand. D1 migrations are SQL files in `db/migrate/`, and Durable Object migrations are SQL files in `db/objects/<name>/`. Both use `<time>_<name>.sql` (for example, `20261231101500_create_posts.sql`), and Piston applies them in order.
@@ -57,7 +56,9 @@ The command refuses a change that would lose something, and says what to do inst
 
 `piston db migrate` applies pending files to the local D1 database and records them in `d1_migrations`, the table that Wrangler uses. Tests apply pending migrations on their own before each test file runs.
 
-Models listed in a Durable Object's `static models` get their own migrations in `db/objects/<name>/` and apply them when the object wakes. See [Object migrations](/docs/design/durable-objects/migrations). `piston deploy` will apply D1 migrations to production and [stop when one is unsafe](/docs/design/operations/deployment#unsafe-migrations), which is planned.
+Models listed in a Durable Object's `static models` get their own migrations in `db/objects/<name>/` and apply them when the object wakes. See [Object migrations](/docs/design/durable-objects/migrations).
+
+`piston deploy` applies pending SQL files from `db/migrate/` to the production D1 database before publishing the new Worker, and leaves the old code live when a file fails. Stopping on destructive migrations is planned. See [Deployment](/docs/design/operations/deployment).
 
 ## Open questions
 
