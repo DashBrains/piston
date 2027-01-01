@@ -5,10 +5,14 @@ type FileEvent = 'add' | 'change' | 'unlink'
 // An editor can write a file in several steps.
 const settleMilliseconds = 100
 
-/** Starts the server again for a file that decides the Worker's triggers. */
+/**
+ * Starts the server again for a file that decides how the Worker starts. A
+ * `check` that rejects keeps the running server and reports the mistake.
+ */
 export function restartOnChange(
   server: ViteDevServer,
   matters: (event: FileEvent, file: string) => boolean,
+  check?: () => Promise<unknown>,
 ): void {
   let timer: NodeJS.Timeout | undefined
   let failed = false
@@ -16,6 +20,14 @@ export function restartOnChange(
   // Vite logs a failed restart, keeps this server and does not reject.
   async function restart(): Promise<void> {
     const { config } = server
+
+    try {
+      await check?.()
+    } catch (error) {
+      failed = true
+      throw error
+    }
+
     await server.restart()
     failed = server.config === config
   }
@@ -30,7 +42,7 @@ export function restartOnChange(
 
     timer = setTimeout(() => {
       restart().catch((error: unknown) => {
-        server.config.logger.error(String(error))
+        server.config.logger.error(describe(error))
       })
     }, settleMilliseconds)
   }
@@ -46,4 +58,11 @@ export function restartOnChange(
 
     return close()
   }
+}
+
+// Node puts the file and line of a syntax error only at the top of the stack.
+function describe(error: unknown): string {
+  return error instanceof Error && error.stack !== undefined
+    ? error.stack.replace(/\n {4}at [\s\S]*$/, '')
+    : String(error)
 }

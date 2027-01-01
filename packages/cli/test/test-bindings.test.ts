@@ -285,7 +285,7 @@ test('second file passes without duplicating the startup warning', () => {
   expect(clean.stderr).not.toContain('Tests cannot provide')
 })
 
-test('watch mode restarts and sees new bindings after editing cloudflare.config.ts and an imported file', async () => {
+test('watch mode restarts for cloudflare.config.ts and its imports, and survives a mistake in them', async () => {
   const root = copyStorageFixture()
   const importedFile = path.join(root, 'config/extra_bindings.ts')
   const configFile = path.join(root, 'cloudflare.config.ts')
@@ -426,6 +426,16 @@ export default {
       'Waiting for file changes',
       afterFirst,
     )
+
+    // A mistake keeps the session open, and the next edit corrects it.
+    writeFileSync(importedFile, 'export const extraBindings = {')
+
+    await vi.waitFor(() => expect(stderr).toContain('extra_bindings.ts'), {
+      timeout: 25_000,
+      interval: 100,
+    })
+
+    expect(child.exitCode).toBeNull()
 
     writeFileSync(
       importedFile,

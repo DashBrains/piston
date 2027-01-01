@@ -42,6 +42,7 @@ export function pistonTest(): PluginOption[] {
   let jobs = false
   let objects = false
   let storage = false
+  let readBindings: () => ReturnType<typeof readTestBindings>
   let objectClasses: AppClasses = new Map()
   let testBindings: Awaited<ReturnType<typeof readTestBindings>>
 
@@ -60,12 +61,10 @@ export function pistonTest(): PluginOption[] {
         const failedJobs = jobs && classes.has('FailedJob')
         objectClasses = findObjectClasses(root, classes, dependencies)
 
-        testBindings = await readTestBindings(root, mode, {
-          database,
-          jobs,
-          failedJobs,
-          storage,
-        })
+        readBindings = () =>
+          readTestBindings(root, mode, { database, jobs, failedJobs, storage })
+
+        testBindings = await readBindings()
 
         await writeStorageSetup(root, { database, jobs, objects })
 
@@ -112,15 +111,20 @@ export function pistonTest(): PluginOption[] {
           const loaded = new Set(testBindings?.files)
           vitest.vite.watcher.add([config, ...loaded])
 
-          // Vitest restarts by itself only for its own config file.
-          restartOnChange(vitest.vite, (event, changed) => {
-            const file = normalizeFilePath(changed)
+          // Vitest restarts by itself only for its own config file. It stops
+          // when the new configuration is wrong, so read the bindings first.
+          restartOnChange(
+            vitest.vite,
+            (event, changed) => {
+              const file = normalizeFilePath(changed)
 
-            // The watcher also reports files that exist as added.
-            return loaded.has(file)
-              ? event !== 'add'
-              : file === config && event !== 'unlink'
-          })
+              // The watcher also reports files that exist as added.
+              return loaded.has(file)
+                ? event !== 'add'
+                : file === config && event !== 'unlink'
+            },
+            readBindings,
+          )
         }
       },
       configureServer(server) {
