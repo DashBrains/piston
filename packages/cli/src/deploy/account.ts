@@ -29,7 +29,7 @@ export async function selectAccount(
 
     if (accounts === undefined)
       throw new Error(
-        'Cloudflare sign-in did not complete. Run cf auth login, then deploy again.',
+        'Cloudflare sign-in did not complete. Run cf auth login, then try again.',
       )
   }
 
@@ -62,7 +62,7 @@ export async function selectAccount(
   const chosen = /^\d+$/.test(answer) ? accounts[Number(answer) - 1] : undefined
 
   if (chosen === undefined)
-    throw new Error('Deployment cancelled. Choose one of the listed accounts.')
+    throw new Error('Cancelled. Choose one of the listed accounts.')
 
   return chosen.id
 }

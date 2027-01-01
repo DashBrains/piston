@@ -23,7 +23,7 @@ export async function planObjectMigrations(
   live: LiveWorker | undefined,
 ): Promise<ObjectMigrations> {
   const liveNames = priorClassNames(output, live)
-  const record = readRecord(live)
+  const record = liveObjectMigrations(live)
   const shipped: [string, string[]][] = []
   const changes: string[] = []
 
@@ -83,7 +83,9 @@ function priorClassNames(
   )
 }
 
-function readRecord(live: LiveWorker | undefined): Map<string, string[]> {
+export function liveObjectMigrations(
+  live: LiveWorker | undefined,
+): ReadonlyMap<string, string[]> {
   const binding = live?.bindings.find(
     ({ name, type }) =>
       name === objectMigrationsBinding && type === 'plain_text',

@@ -1,7 +1,7 @@
 import { databaseBinding } from '../database/binding.js'
 import { modelsWithoutMigration } from '../migrations/unwritten-changes.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
-import { isSignedOut, selectAccount, signIn } from './account.js'
+import { selectAccount } from './account.js'
 import { buildOutput, unconfiguredBindings } from './build-output.js'
 import { type Cf, findCf } from './cf.js'
 import { checkDestructiveChanges } from './destructive.js'
@@ -10,7 +10,7 @@ import {
   productionEnvironment,
   resolveEnvironment,
 } from './environment.js'
-import { type LiveWorker, liveVersion, liveWorker } from './live-worker.js'
+import { liveVersion, readLiveWorker } from './live-worker.js'
 import { migrateDatabase } from './migrations.js'
 import { missingClassTransitions } from './object-classes.js'
 import { objectMigrationsBinding } from './object-migrations.js'
@@ -136,7 +136,12 @@ export async function deploy(
 
   await output.writeWorker()
 
-  const migrated = await migrateDatabase({ cf, output, live, pending })
+  const migrated = await migrateDatabase({
+    cf,
+    databaseId: output.worker.env[databaseBinding]?.id,
+    live,
+    pending,
+  })
 
   terminal.write('Publishing the Worker.')
 
@@ -148,21 +153,6 @@ export async function deploy(
     migrated,
     secretsFile,
   })
-}
-
-async function readLiveWorker(
-  cf: Cf,
-  name: string,
-): Promise<LiveWorker | undefined> {
-  try {
-    return await liveWorker(cf, name)
-  } catch (cause) {
-    if (!isSignedOut(cause)) throw cause
-
-    await signIn(cf)
-
-    return liveWorker(cf, name)
-  }
 }
 
 interface PublishOptions {

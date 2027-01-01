@@ -97,9 +97,42 @@ try {
   } else if (matches('kv', 'namespaces', 'list', '--page')) {
     numberPage(state.kv)
   } else if (matches('queues', 'list', '--name')) {
-    numberPage(
-      state.queues.filter(({ queue_name }) => queue_name === flag('--name')),
+    const queues = state.queues.filter(
+      ({ queue_name }) => queue_name === flag('--name'),
     )
+
+    if (flag('--page') === undefined) answer(queues)
+
+    numberPage(queues)
+  } else if (matches('queues', 'messages', 'bulk-push', '--queue-id')) {
+    const queue = flag('--queue-id')
+    const messages = JSON.parse(readFileSync(flag('--messages:file'), 'utf8'))
+
+    if (
+      !state.queues.some(({ queue_id }) => queue_id === queue) ||
+      messages.length === 0 ||
+      messages.length > 100 ||
+      messages.some(
+        ({ body, content_type }) =>
+          content_type !== 'json' || typeof body !== 'object',
+      )
+    ) {
+      fail('Invalid message batch.')
+    }
+
+    if (state.pushFailure === messages[0].body.job) fail('Queue push failed.')
+
+    state.sentBatches ??= []
+    state.sentBatches.push({ queue, messages })
+
+    if (state.jobsFailAgain) {
+      const id = Math.max(...state.failedJobs.map((row) => row.id)) + 1
+      state.failedJobs.push({ ...state.failedJobs[0], id })
+    }
+
+    save()
+
+    throw new AnswerSent()
   } else if (matches('d1', 'create', '--name')) {
     const name = flag('--name')
 
@@ -149,6 +182,66 @@ try {
 
     if (sql === 'SELECT name FROM d1_migrations ORDER BY id' && applied) {
       answer([{ success: true, results: applied.map((name) => ({ name })) }])
+    }
+
+    const registry =
+      /^SELECT id, uuid FROM registered_objects WHERE object_class = \? AND state = 'ready' AND id > \? ORDER BY id LIMIT (\d+)$/.exec(
+        sql,
+      )
+
+    if (registry !== null) {
+      if (state.registeredObjects === undefined) {
+        fail('no such table: registered_objects: SQLITE_ERROR')
+      }
+
+      const [objectClass, after] = args.slice(args.indexOf('--params') + 1)
+
+      const results = state.registeredObjects
+        .filter(
+          (row) =>
+            row.object_class === objectClass &&
+            row.state === 'ready' &&
+            row.id > Number(after),
+        )
+        .sort((left, right) => left.id - right.id)
+        .slice(0, Number(registry[1]))
+        .map(({ id, uuid }) => ({ id, uuid }))
+
+      answer([{ success: true, results }])
+    }
+
+    if (sql.includes('failed_jobs')) {
+      if (state.missingFailedJobsTable) {
+        fail('no such table: failed_jobs: SQLITE_ERROR', 400, 7500)
+      }
+
+      const rows = sortedFailedJobs(dbId)
+
+      if (sql === 'SELECT id FROM failed_jobs ORDER BY id') {
+        answer([{ success: true, results: rows.map(({ id }) => ({ id })) }])
+      }
+
+      const page =
+        /^SELECT \* FROM failed_jobs WHERE id IN \(([\d, ]+)\) ORDER BY id$/.exec(
+          sql,
+        )
+
+      if (page !== null) {
+        const ids = page[1].split(', ').map(Number)
+        const results = rows.filter(({ id }) => ids.includes(id))
+
+        answer([{ success: true, results }])
+      }
+
+      const id = Number(
+        /^DELETE FROM failed_jobs WHERE id = (\d+)$/.exec(sql)?.[1],
+      )
+
+      if (state.deleteFailure === id) fail('D1 delete failed.', 500)
+
+      removeFailedJob(dbId, id)
+      save()
+      answer([{ success: true, results: [] }])
     }
 
     fail('Unexpected SQL.')
@@ -293,6 +386,26 @@ function ensureApplied(id) {
   state.applied ??= []
 
   return state.applied
+}
+
+function sortedFailedJobs(id) {
+  const rows = state.failedJobsByDatabase
+    ? (state.failedJobsByDatabase[id] ?? [])
+    : (state.failedJobs ?? [])
+
+  return [...rows].sort((left, right) => left.id - right.id)
+}
+
+function removeFailedJob(dbId, rowId) {
+  if (state.failedJobsByDatabase) {
+    state.failedJobsByDatabase[dbId] = (
+      state.failedJobsByDatabase[dbId] ?? []
+    ).filter((row) => row.id !== rowId)
+
+    return
+  }
+
+  state.failedJobs = (state.failedJobs ?? []).filter((row) => row.id !== rowId)
 }
 
 function matches(...words) {

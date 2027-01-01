@@ -309,6 +309,7 @@ export const timerWakeTables: ObjectTables = {
   open(storage) {
     wakeVersions[timerWakeVersion].open(storage)
   },
+  appliedMigrations: wakeVersions.initial.appliedMigrations,
   run: wakeVersions.initial.run,
 }
 

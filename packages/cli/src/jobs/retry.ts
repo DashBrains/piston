@@ -7,14 +7,17 @@ import {
   startLocalWorker,
 } from '../local-worker.js'
 import { pendingMigrations } from '../migrations/pending.js'
+import { jobsNotFound } from './format.js'
+import { retryRemoteFailedJobs } from './remote.js'
 
 const retryEntry = '.piston/retry-worker.js'
 const selectEndpoint = '/__piston_retry_jobs__/select'
 const runEndpoint = '/__piston_retry_jobs__/run'
 
-export type RetryTarget =
+export type RetryTarget = { readonly environment?: string | undefined } & (
   | { readonly all: true }
   | { readonly all: false; readonly ids: readonly number[] }
+)
 
 interface Selected {
   readonly id: number
@@ -34,11 +37,15 @@ type SelectResponse =
 
 type RunResponse = { readonly status: 'ok' } | WorkerError
 
-/** Runs local failed jobs in workerd and removes records that succeed. */
+/** Runs local failed jobs in workerd, or sends deployed ones to their queue. */
 export async function retryFailedJobs(
   root: string,
   target: RetryTarget,
 ): Promise<number> {
+  if (target.environment !== undefined) {
+    return retryRemoteFailedJobs(root, target.environment, target)
+  }
+
   if (!findAppClasses(root).has('FailedJob')) {
     throw new Error(
       'FailedJob is not defined. Run piston generate failed-jobs and piston db migrate first.',
@@ -79,16 +86,7 @@ export async function retryFailedJobs(
   try {
     const selected = await send<SelectResponse>(selectEndpoint, target)
 
-    if (selected.status === 'missing') {
-      const list = selected.ids.join(', ')
-
-      const message =
-        selected.ids.length === 1
-          ? `Failed job ${list} was not found.`
-          : `Failed jobs ${list} were not found.`
-
-      throw new Error(message)
-    }
+    if (selected.status === 'missing') throw jobsNotFound(selected.ids)
 
     if (selected.status === 'error') {
       const { message, stack } = selected

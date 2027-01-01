@@ -180,7 +180,7 @@ Before creating resources, migrating D1 or publishing, `piston deploy` checks fo
 When it finds any of these, Piston prints the migration files and table, column or class names and stops before changing anything on Cloudflare:
 
 ```text
-Deployment stopped because it can lose data or break the live code.
+Stopped because these changes can lose data or break the live code.
   db/migrate/20270102090000_drop_draft.sql removes column "draft" from table "posts".
   db/objects/store/20270102090500_drop_products.sql removes table "products" in Durable Object class Store.
   Publishing deletes Durable Object class OldStore and permanently erases every instance and its data.

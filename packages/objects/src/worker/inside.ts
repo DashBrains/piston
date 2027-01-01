@@ -38,7 +38,11 @@ export interface InsideHandlers {
     | undefined
   /** Performs a job that the queue consumer sent to this object. */
   readonly runJob?:
-    | ((job: string, args: unknown) => Promise<InvalidArguments | undefined>)
+    | ((
+        job: string,
+        args: unknown,
+        appliedMigrations: () => readonly string[],
+      ) => Promise<InvalidArguments | undefined>)
     | undefined
 }
 
@@ -91,6 +95,7 @@ export interface InsideExport<Wrapper> {
   readonly handlers: InsideHandlers
   readonly state: (wrapper: Wrapper) => DurableObjectState
   readonly env: (wrapper: Wrapper) => unknown
+  readonly appliedMigrations: (wrapper: Wrapper) => readonly string[]
   /** Runs code in the scope of the application's instance, once it exists. */
   readonly run: <Result>(
     wrapper: Wrapper,
@@ -169,7 +174,7 @@ export function addInsideMethods<Wrapper extends object>(
             )
           }
 
-          return handlers.runJob(job, args)
+          return handlers.runJob(job, args, () => entry.appliedMigrations(this))
         })
       },
     },

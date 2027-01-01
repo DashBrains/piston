@@ -1,3 +1,4 @@
+import * as z from 'zod'
 import {
   Job,
   type JobClass,
@@ -26,6 +27,9 @@ interface JobBindings {
 }
 
 type QueueHandler = (batch: MessageBatch, env: JobBindings) => Promise<void>
+
+const migrateObjectJob = '~piston:migrate-object'
+const migrationArgs = z.object({ versions: z.array(z.string()) })
 
 export function createJobConsumer(
   classes: LoadedClasses,
@@ -96,13 +100,12 @@ async function consume(
   }
 
   const body = decoded.data
-  let job: JobClass
   let run: () => Promise<void>
   let retries: number
 
   try {
-    job = findJob(classes, body.job)
-    retries = retryLimit(job)
+    const job = findJob(classes, body.job)
+    retries = job === undefined ? 6 : retryLimit(job)
 
     if (attempts > retries + 1) {
       throw new Error(
@@ -152,9 +155,13 @@ async function consume(
  */
 async function jobRun(
   { object, ...body }: JobMessage,
-  job: JobClass,
+  job: JobClass | undefined,
 ): Promise<() => Promise<void>> {
   if (object === undefined) {
+    if (job === undefined) {
+      throw new Error(`${body.job} requires a Durable Object target.`)
+    }
+
     const args = await parseArgs(job, body.args)
 
     return () => performJob(job, args)
@@ -184,8 +191,38 @@ export async function runObjectJob(
   classes: LoadedClasses,
   jobName: string,
   rawArgs: unknown,
+  appliedMigrations?: () => readonly string[],
 ): Promise<InvalidArguments | undefined> {
   const job = findJob(classes, jobName)
+
+  if (job === undefined) {
+    if (appliedMigrations === undefined) {
+      throw new Error(`${jobName} requires a Durable Object target.`)
+    }
+
+    const parsed = migrationArgs.safeParse(rawArgs)
+
+    if (!parsed.success) {
+      const { name, message, stack } = parsed.error
+
+      return { name, message, stack }
+    }
+
+    const applied = new Set(appliedMigrations())
+
+    const missing = parsed.data.versions.find(
+      (version) => !applied.has(version),
+    )
+
+    if (missing !== undefined) {
+      throw new Error(
+        `The Durable Object is still running older code. Migration version ${missing} has not been applied.`,
+      )
+    }
+
+    return undefined
+  }
+
   let args: unknown
 
   try {
@@ -201,7 +238,9 @@ export async function runObjectJob(
   return undefined
 }
 
-function findJob(classes: LoadedClasses, name: string): JobClass {
+function findJob(classes: LoadedClasses, name: string): JobClass | undefined {
+  if (name === migrateObjectJob) return undefined
+
   // The class name survives the build even if an export uses another name.
   for (const value of Object.values(classes)) {
     if (

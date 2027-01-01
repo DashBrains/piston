@@ -11,7 +11,7 @@ const d1 = z.object({
 
 const r2 = z.object({ name: id })
 const kv = z.object({ id, title: id })
-const queue = z.object({ queue_name: id })
+const queue = z.object({ queue_id: id, queue_name: id })
 
 export const resourceKinds = ['d1', 'r2', 'kv', 'queue'] as const
 export type ResourceKind = (typeof resourceKinds)[number]
@@ -42,6 +42,12 @@ export async function findResource(
         item.queue_name === name ? item.queue_name : undefined,
       )
   }
+}
+
+export function findQueueId(cf: Cf, name: string): Promise<string | undefined> {
+  return findOnPages(cf, 'queues list', ['--name', name], queue, (item) =>
+    item.queue_name === name ? item.queue_id : undefined,
+  )
 }
 
 export async function databaseJurisdiction(

@@ -5,11 +5,11 @@ export class MigrationFailed extends Error {
   constructor(
     readonly object: string,
     readonly migration: string,
-    options?: ErrorOptions,
+    cause: unknown,
   ) {
     super(
-      `Could not migrate ${object} using ${migration}. Fix the migration and deploy again.`,
-      options,
+      `Could not migrate ${object} using ${migration}. Fix the migration and deploy again. ${cause instanceof Error ? cause.message : String(cause)}`,
+      { cause },
     )
   }
 }

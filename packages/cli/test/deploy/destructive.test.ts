@@ -18,7 +18,7 @@ const createProducts = 'CREATE TABLE products (id INTEGER);'
 const dropD1Migration = '0001_drop_draft.sql'
 
 const stopped =
-  'Deployment stopped because it can lose data or break the live code.'
+  'Stopped because these changes can lose data or break the live code.'
 
 const allowed = 'Continuing because --allow-destructive is set.'
 

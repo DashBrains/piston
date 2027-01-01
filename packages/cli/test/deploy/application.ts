@@ -38,11 +38,30 @@ interface AccountState {
   d1: { name: string; uuid: string; jurisdiction?: string }[]
   r2: { name: string }[]
   kv: { title: string; id: string }[]
-  queues: { queue_name: string; queue_id: string }[]
+  queues: {
+    queue_name: string
+    queue_id: string
+    consumers?: { script_name: string }[]
+  }[]
+  registeredObjects?:
+    | {
+        id: number
+        uuid: string
+        object_class: string
+        state: string
+      }[]
+    | undefined
+  sentBatches?: { queue: string; messages: unknown[] }[]
   secrets: string[]
   workerSecrets?: Record<string, string[]>
   applied?: string[]
   appliedByDatabase?: Record<string, string[]>
+  failedJobs?: Record<string, unknown>[]
+  failedJobsByDatabase?: Record<string, Record<string, unknown>[]>
+  missingFailedJobsTable?: boolean
+  jobsFailAgain?: boolean
+  pushFailure?: string | undefined
+  deleteFailure?: number
   signedOut?: boolean
   split?: boolean
   invalidDeployment?: boolean
@@ -290,7 +309,16 @@ export class Application {
     rmSync(path.join(this.root, file))
   }
 
-  async deploy({ args = [], env = {}, answers }: RunOptions = {}): Promise<{
+  deploy({ args = [], ...options }: RunOptions = {}): ReturnType<
+    Application['run']
+  > {
+    return this.run(['deploy', ...args], options)
+  }
+
+  async run(
+    args: readonly string[],
+    { env = {}, answers }: Omit<RunOptions, 'args'> = {},
+  ): Promise<{
     status: number | null
     stdout: string
     stderr: string
@@ -311,7 +339,6 @@ export class Application {
       [
         ...(answers === undefined ? [] : ['--import', `./${setup}`]),
         bin,
-        'deploy',
         ...args,
       ],
       {
