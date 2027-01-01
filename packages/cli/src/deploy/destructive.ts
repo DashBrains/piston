@@ -86,7 +86,7 @@ function reportDestructiveChanges({
     ),
     ...objects.map(
       (removal) =>
-        `  ${removal.directory}/${removal.migration} removes ${removedName(removal)} from Durable Object class ${removal.object}.`,
+        `  ${removal.directory}/${removal.migration} removes ${removedName(removal)} in Durable Object class ${removal.object}.`,
     ),
     ...deleted.map(
       (name) =>
@@ -95,20 +95,6 @@ function reportDestructiveChanges({
   ]
 
   if (changes.length === 0) return
-
-  if (database.length > 0) {
-    changes.push(
-      'The live Worker still uses the old D1 tables and columns until the publish step.',
-      'First deploy code that stops using the old table or column. Make a required column optional in that deploy if it has no default.',
-      'Then deploy the drop. For a rename, add the new name and copy the data before dropping the old one.',
-    )
-  }
-
-  if (objects.length > 0) {
-    changes.push(
-      'Durable Objects apply these migrations when they wake and cannot undo them. Other instances may still be running the old code.',
-    )
-  }
 
   if (allowDestructive) {
     terminal.write(
@@ -121,10 +107,27 @@ function reportDestructiveChanges({
     return
   }
 
+  const advice: string[] = []
+
+  if (database.length > 0) {
+    advice.push(
+      'The live Worker still uses the old D1 tables and columns until the publish step.',
+      'First deploy code that stops using the old table or column. Make a required column optional in that deploy if it has no default.',
+      'Then deploy the drop. For a rename, add the new name and copy the data before dropping the old one.',
+    )
+  }
+
+  if (objects.length > 0) {
+    advice.push(
+      'Durable Objects apply these migrations when they wake and cannot undo them. Other instances may still be running the old code.',
+    )
+  }
+
   throw new Error(
     [
       'Deployment stopped because it would make destructive changes.',
       ...changes,
+      ...advice,
       'Pass --allow-destructive to continue.',
     ].join('\n'),
   )

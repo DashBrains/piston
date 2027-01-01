@@ -23,7 +23,7 @@ const allowed =
 
 const override = ['--create-resources', '--allow-destructive']
 const d1Finding = `  db/migrate/${dropD1Migration} removes column "draft" from table "posts".`
-const storeFinding = `  db/objects/store/${dropObjectMigration} removes table "products" from Durable Object class Store.`
+const storeFinding = `  db/objects/store/${dropObjectMigration} removes table "products" in Durable Object class Store.`
 
 const deletionFinding =
   '  Publishing deletes Durable Object class OldStore and permanently erases every instance and its data.'
@@ -128,6 +128,9 @@ async function expectAllowed(lines: readonly string[]): Promise<void> {
   expect(result.status).toBe(0)
   expect(result.stderr).toBe('')
   expect(result.stdout).toContain([allowed, ...lines].join('\n'))
+  // The decision is made, so the advice is left out.
+  expect(result.stdout).not.toContain(d1Advice[0])
+  expect(result.stdout).not.toContain(objectAdvice)
 }
 
 test('checks D1 in ledger order before it creates a resource or applies a migration', async () => {
@@ -138,7 +141,7 @@ test('checks D1 in ledger order before it creates a resource or applies a migrat
   await expectStopped([d1Finding, ...d1Advice])
   expect(app.calls()).toContainEqual(selectApplied)
 
-  await expectAllowed([d1Finding, ...d1Advice])
+  await expectAllowed([d1Finding])
 
   expect(app.state().applied).toEqual([
     ...applied,
@@ -173,7 +176,7 @@ test('records the newest shipped file on every deploy and checks later object mi
   objectSql('store', dropObjectMigration, 'DROP TABLE products;')
 
   await expectStopped([storeFinding, objectAdvice])
-  await expectAllowed([storeFinding, objectAdvice])
+  await expectAllowed([storeFinding])
   expectRecord({ Store: dropObjectMigration })
 
   const later = await app.deploy()
@@ -228,15 +231,9 @@ test('reports D1, object SQL, and live class deletions together before any write
     },
   )
 
-  const findings = [
-    d1Finding,
-    storeFinding,
-    deletionFinding,
-    ...d1Advice,
-    objectAdvice,
-  ]
+  const findings = [d1Finding, storeFinding, deletionFinding]
 
-  await expectStopped(findings)
+  await expectStopped([...findings, ...d1Advice, objectAdvice])
   await expectAllowed(findings)
 })
 
@@ -264,9 +261,9 @@ test('continues the record under the new class and migration folder on rename', 
     },
   )
 
-  const finding = `  db/objects/shop/${dropObjectMigration} removes table "products" from Durable Object class Shop.`
+  const finding = `  db/objects/shop/${dropObjectMigration} removes table "products" in Durable Object class Shop.`
   await expectStopped([finding, objectAdvice])
-  await expectAllowed([finding, objectAdvice])
+  await expectAllowed([finding])
   expectRecord({ Shop: dropObjectMigration })
 })
 
