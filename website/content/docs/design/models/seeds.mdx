@@ -50,11 +50,11 @@ piston db seed production
 piston db seed staging --yes
 ```
 
-Piston uses the account and live `DB` binding that `piston db migrate <environment>` uses. It stops if migrations are pending. It prints the seed file, environment and database name, and asks for confirmation once. Pass `--yes` to accept without a prompt. A run without a terminal requires `--yes`.
+Piston uses the account and live `DB` binding that `piston db migrate <environment>` uses. It stops if migrations are pending. It prints the seed file, database name, environment and account, and asks for confirmation once. Pass `--yes` to accept without a prompt. A run without a terminal requires `--yes`.
 
-Cloudflare uploads a temporary preview Worker containing its own proxy code and a binding to the chosen D1 database. Cloudflare may register a `workers.dev` subdomain for the account when starting the proxy. Your seed code runs on your machine and its `console.log` output appears in the terminal. On failure, Piston prints the error with its source location. Earlier writes remain in the database. See [Cloudflare remote bindings](https://developers.cloudflare.com/workers/local-development/#remote-bindings).
+Cloudflare uploads a temporary preview Worker containing its own proxy code and a binding to the chosen D1 database. Cloudflare may register a `workers.dev` subdomain for the account when starting the proxy. Your seed code runs on your machine and its `console.log` output appears in the terminal. On failure, Piston prints the error with its source location. Rows that the seed already wrote remain in the database, also when you stop it with Ctrl+C. Other programs on your machine can reach the database through Cloudflare's local proxy while the seed runs. See [Cloudflare remote bindings](https://developers.cloudflare.com/workers/local-development/#remote-bindings).
 
-Deployed seeds can use the chosen D1 database and text bindings from `cloudflare.config.ts` for that environment. Calls to Durable Objects, registered objects, queues, rate limits, R2 and KV fail. Deployed secrets such as `SECRET_KEY` cannot be read from Cloudflare. Piston leaves them out and ignores local `.dev.vars` files for this run.
+Deployed seeds can use the chosen D1 database and text bindings from `cloudflare.config.ts` for that environment. `import.meta.env.DEV` is `false`, so a seed can skip its sample data. Calls to Durable Objects, registered objects, queues, rate limits, R2 and KV fail. Deployed secrets such as `SECRET_KEY` cannot be read from Cloudflare. Piston leaves them out and ignores local `.dev.vars` files for this run.
 
 ## Running seeds more than once
 

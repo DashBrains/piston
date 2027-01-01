@@ -274,7 +274,7 @@ if ((await User.where({ email }).first()) === null) {
 }
 ```
 
-After deploying, run `piston db seed production` in your terminal. Save the printed password in your password manager, sign in and change it. Run the seed again to add other starting data without changing this user's password. See [Seeds](/docs/design/models/seeds#seeding-a-deployed-database).
+After deploying, run `piston db seed production` in your own terminal. Do not run it in CI, because the password would stay in its logs. Save the printed password in your password manager, sign in and change it. Run the seed again to add other starting data without changing this user's password. See [Seeds](/docs/design/models/seeds#seeding-a-deployed-database).
 
 ## More than passwords
 

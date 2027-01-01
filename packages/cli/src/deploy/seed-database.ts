@@ -6,6 +6,8 @@ import { readMigrationStatus } from './migrations.js'
 import { databaseName } from './resource-api.js'
 import { terminal } from './terminal.js'
 
+const partialWrites = 'Rows that the seed already wrote remain.'
+
 /** Runs seeds against the D1 database used by a deployed Worker. */
 export async function seedDeployedDatabase(
   root: string,
@@ -44,7 +46,10 @@ export async function seedDeployedDatabase(
   }
 
   const name = await databaseName(cf, databaseId)
-  terminal.write(`Run ${seedFile} against D1 database ${name} in ${mode}.`)
+
+  terminal.write(
+    `Run ${seedFile} against D1 database ${name} in ${mode}, account ${account}.`,
+  )
 
   if (!yes && !terminal.interactive) {
     throw new Error(
@@ -65,8 +70,14 @@ export async function runDeployedSeeds(
   run = runSeeds,
 ): Promise<never> {
   const interrupt = () => {
+    process.stderr.write(`\nInterrupted. ${partialWrites}\n`)
     void exitSeed(130)
   }
+
+  // Vite derives import.meta.env.DEV from NODE_ENV. Its plugin prefers this
+  // account to the other variables that Cloudflare's tools accept.
+  process.env.NODE_ENV = 'production'
+  process.env.CLOUDFLARE_ACCOUNT_ID = target.account
 
   process.once('SIGINT', interrupt)
 
@@ -75,7 +86,7 @@ export async function runDeployedSeeds(
     terminal.write(`Seeded database from ${seedFile}.`)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    process.stderr.write(`${message.trimEnd()}\n`)
+    process.stderr.write(`${message.trimEnd()}\n\n${partialWrites}\n`)
 
     return exitSeed(1)
   }

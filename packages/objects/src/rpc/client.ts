@@ -1,9 +1,9 @@
+import { exports } from 'cloudflare:workers'
 import { type DurableObject, type ObjectClass } from '../durable-object.js'
 import { isRetiredObjectError, registryFor } from '../registry/connection.js'
 import { restoreObjectError } from './errors.js'
 import { addInsideRequest } from './inside.js'
 import { type ReservedMethod, isHandler, objectMethods } from './names.js'
-import { objectNamespace } from './namespace.js'
 import { type ObjectResult } from './result.js'
 
 const sharedName = '~piston:shared'
@@ -104,7 +104,14 @@ export function objectStubForName(
   object: ObjectClass,
   objectName: string,
 ): DurableObjectStub {
-  const namespace = objectNamespace(object)
+  const namespace = Reflect.get(exports, object.name) as
+    DurableObjectNamespace | undefined
+
+  if (typeof namespace?.getByName !== 'function') {
+    throw new Error(
+      `No Durable Object namespace named ${object.name} is available. Put the class in app/objects/ and configure its SQLite export in cloudflare.config.ts.`,
+    )
+  }
 
   return object.location === undefined
     ? namespace.getByName(objectName)

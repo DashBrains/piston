@@ -21,9 +21,10 @@ export interface NodeRunOptions {
 /** Reads what loading code needs from `vite.config.ts`, without its plugins. */
 export async function loadViteOptions(
   root: string,
+  mode = 'development',
 ): Promise<Pick<UserConfig, 'resolve' | 'envDir'>> {
   const loaded = await loadConfigFromFile(
-    { command: 'serve', mode: 'development' },
+    { command: 'serve', mode },
     undefined,
     root,
     'silent',

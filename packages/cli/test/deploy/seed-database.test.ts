@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { deployedSeedConfig } from '../../src/database/deployed-seed-config.js'
 import { runSeeds, startSeedServer } from '../../src/database/seed.js'
-import { seedDeployedDatabase } from '../../src/deploy/seed-database.js'
+import {
+  runDeployedSeeds,
+  seedDeployedDatabase,
+} from '../../src/deploy/seed-database.js'
 import { terminal } from '../../src/deploy/terminal.js'
 import {
   Application,
@@ -49,7 +52,7 @@ test('deployed seed requires confirmation, and --yes needs an environment', asyn
 
   expect(noninteractive).toEqual({
     status: 1,
-    stdout: `Run db/seeds.ts against D1 database ${database.name} in staging.`,
+    stdout: `Run db/seeds.ts against D1 database ${database.name} in staging, account ${account.id}.`,
     stderr: 'Pass --yes to seed a deployed database without a terminal.',
   })
 
@@ -102,6 +105,36 @@ test('deployed seed gives the runner the selected account and live D1 ID after c
   await seedDeployedDatabase(app.root, 'staging', true, run)
   expect(ask).not.toHaveBeenCalled()
   expect(run).toHaveBeenCalledTimes(2)
+})
+
+test('deployed seed runs in production mode on the selected account and says that written rows remain', async () => {
+  vi.stubEnv('NODE_ENV', 'development')
+  vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', undefined)
+  vi.stubEnv('CF_ACCOUNT_ID', 'another-account')
+
+  const exit = vi
+    .spyOn(process, 'exit')
+    .mockImplementation(() => undefined as never)
+
+  const stderr = vi.spyOn(process.stderr, 'write')
+
+  const target = {
+    account: account.id,
+    environment: 'staging',
+    databaseId: database.uuid,
+  }
+
+  await runDeployedSeeds(app.root, target, async () => {
+    expect(process.env.NODE_ENV).toBe('production')
+    expect(process.env.CLOUDFLARE_ACCOUNT_ID).toBe(account.id)
+    throw new Error('Seed exploded')
+  })
+
+  expect(exit).toHaveBeenCalledExactlyOnceWith(1)
+
+  expect(stderr).toHaveBeenCalledWith(
+    'Seed exploded\n\nRows that the seed already wrote remain.\n',
+  )
 })
 
 test('only the selected D1 binding is remote in the proxy configuration', () => {
@@ -187,13 +220,23 @@ test('deployed seed in workerd reads mode text and D1, refuses other bindings an
     'export class Shop extends DurableObject { static lookup = ["name"] as const }',
   )
 
+  // Nothing uses this class, so its binding must not stop the seed.
+  app.write(
+    'app/services/my_cache.ts',
+    "import { env } from 'cloudflare:workers'\nconst store = env.CACHE\nexport class MyCache { read() { return store.get('a') } }",
+  )
+
   app.write(
     'app/jobs/example_job.ts',
     'export class ExampleJob extends Job { async perform() {} }',
   )
 
+  // runDeployedSeeds sets this before the seed Worker starts.
+  vi.stubEnv('NODE_ENV', 'production')
+
   const lines = [
     "import { env } from 'cloudflare:workers'",
+    "if (import.meta.env.DEV) throw new Error('Development mode')",
     "if (env.SITE !== 'staging' || env.SECRET_KEY !== undefined) throw new Error('Wrong seed settings')",
     "await env.DB.prepare('CREATE TABLE registered_objects (id INTEGER PRIMARY KEY)').run()",
     "await env.DB.prepare('CREATE TABLE posts (title TEXT)').run()",
@@ -202,6 +245,9 @@ test('deployed seed in workerd reads mode text and D1, refuses other bindings an
     "  ['Durable Object', () => Counter.get().count()],",
     "  ['Durable Object', () => Shop.create({ name: 'Example' })],",
     "  ['JOBS (queue)', () => ExampleJob.later({})],",
+    "  ['FAILED_JOBS (queue)', () => env.FAILED_JOBS.send({})],",
+    "  ['CACHE (kv)', () => ({ ...env }).CACHE.get('a')],",
+    "  ['CACHE (kv)', () => new MyCache().read()],",
     "  ['BUCKET (r2)', () => bucket().get('photo')],",
     "  ['CACHE (kv)', () => cached('a', '1 minute', () => 'value')],",
     "  ['SIGN_IN_LIMIT (rate-limit)', () => env.SIGN_IN_LIMIT.limit({ key: 'user' })],",
@@ -214,12 +260,14 @@ test('deployed seed in workerd reads mode text and D1, refuses other bindings an
     '  throw new Error(`Was allowed: ${label}`)',
     '}',
     "if (await env.DB.prepare('SELECT COUNT(*) FROM registered_objects').first('COUNT(*)') !== 0) throw new Error('Object registered')",
+    "console.warn('Seed warned')",
     "console.log('Seed wrote %s', await env.DB.prepare('SELECT title FROM posts').first('title'))",
     "throw new Error('Seed exploded')",
   ]
 
   app.write('db/seeds.ts', lines.join('\n'))
   const stdout = vi.spyOn(process.stdout, 'write')
+  const stderr = vi.spyOn(process.stderr, 'write')
 
   await expect(
     runSeeds(
@@ -235,5 +283,9 @@ test('deployed seed in workerd reads mode text and D1, refuses other bindings an
 
   expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain(
     'Seed wrote from workerd',
+  )
+
+  expect(stderr.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain(
+    'Seed warned',
   )
 })

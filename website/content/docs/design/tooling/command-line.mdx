@@ -31,10 +31,10 @@ features:
 
 <Callout title="Draft">
   `piston console` and `piston add` are planned. `piston deploy`, `piston db
-  migrate`, `piston jobs failed`, `piston jobs retry` and `piston objects
-  migrate` work against deployed environments such as `production` and
-  `staging`. The other commands are built for the local machine. `create-piston`
-  runs from a checkout of this repository.
+  migrate`, `piston db seed`, `piston jobs failed`, `piston jobs retry` and
+  `piston objects migrate` work against deployed environments such as
+  `production` and `staging`. The other commands are built for the local
+  machine. `create-piston` runs from a checkout of this repository.
 </Callout>
 
 ```sh
@@ -99,7 +99,7 @@ piston objects migrate Store staging
 
 Without an environment, `piston db migrate`, `piston db seed`, `piston jobs failed` and `piston jobs retry` work against your local database. `piston objects migrate` always requires an environment name.
 
-These deployed commands do not build or publish the Worker. They look up the live Worker on Cloudflare through `cf`, sign you in or ask which account to use when needed (or read `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`), and use the live Worker's bindings. If the Worker is not deployed yet, they stop and tell you to run `piston deploy` first.
+These deployed commands do not build or publish the Worker. They look up the live Worker on Cloudflare through `cf`, sign you in or ask which account to use when needed (or read `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`), and use the live Worker's bindings. `piston db seed` uses only its `DB` binding. If the Worker is not deployed yet, they stop and tell you to run `piston deploy` first.
 
 Deployed seeds ask for confirmation. Pass `--yes` to accept without a prompt. Local seeds also run any jobs they enqueue. `piston db reset` works only on your machine. See [Seeds](/docs/design/models/seeds).
 

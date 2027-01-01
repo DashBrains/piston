@@ -159,7 +159,7 @@ function requireAppliedFiles(
   if (unknown.length === 0) return
 
   throw new Error(
-    `The database of the Worker ${worker} has migrations that are not in ${migrationsDirectory}: ${unknown.join(', ')}. Nothing was migrated.\nRestore these files if they belong to this application. If another project uses the name ${worker}, set another Worker name in ${cloudflareConfigFile}.`,
+    `The database of the Worker ${worker} has migrations that are not in ${migrationsDirectory}: ${unknown.join(', ')}. Nothing was changed.\nRestore these files if they belong to this application. If another project uses the name ${worker}, set another Worker name in ${cloudflareConfigFile}.`,
   )
 }
 

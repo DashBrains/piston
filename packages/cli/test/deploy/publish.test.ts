@@ -60,7 +60,7 @@ test('leaves the database of another project with the same Worker name alone', a
 
   expect(result.stderr).toBe(
     [
-      'The database of the Worker blog has migrations that are not in db/migrate: 0001_other_project.sql. Nothing was migrated.',
+      'The database of the Worker blog has migrations that are not in db/migrate: 0001_other_project.sql. Nothing was changed.',
       'Restore these files if they belong to this application. If another project uses the name blog, set another Worker name in cloudflare.config.ts.',
     ].join('\n'),
   )

@@ -1,5 +1,5 @@
+import { exports } from 'cloudflare:workers'
 import { type ObjectClass } from '../durable-object.js'
-import { objectNamespace } from '../rpc/namespace.js'
 
 export interface RegistryEntry {
   readonly id: string
@@ -38,11 +38,12 @@ export function connectRegistry(
 
 export function registryFor(object: ObjectClass): ObjectRegistry {
   requireRegistered(object)
-  // A registered object needs its namespace before it can reserve a D1 row.
-  objectNamespace(object)
   const registry = registries.get(object)
 
   if (registry === undefined) {
+    // A deployed seed has no objects, and reading one names that limit.
+    Reflect.get(exports, object.name)
+
     throw new Error(
       `${object.name} uses static lookup. Add @pistonjs/database and load the object through piston() or pistonTest().`,
     )

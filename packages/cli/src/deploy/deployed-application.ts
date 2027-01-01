@@ -103,7 +103,7 @@ async function resolveWorkerTarget(
   await resolveConfig(
     {
       // The account can come from the environment's .env file.
-      ...(await loadViteOptions(root)),
+      ...(await loadViteOptions(root, mode)),
       root,
       mode,
       configFile: false,

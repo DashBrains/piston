@@ -71,14 +71,16 @@ export function deployedSeedBindings(
       return [
         "import * as runtime from 'cloudflare:workers'",
         "export * from 'cloudflare:workers'",
-        'const unavailable = (binding) => {',
+        'const refuse = (binding) => () => {',
         '  throw new Error(`Deployed seeds can use only D1 and text bindings. ${binding} is unavailable.`)',
         '}',
         'export const env = { ...runtime.env }',
         `for (const [name, type] of ${JSON.stringify(Object.entries(readRefused()))}) {`,
-        '  Object.defineProperty(env, name, { get: () => unavailable(`${name} (${type})`) })',
+        // A class may keep a binding when it loads, so only its use fails.
+        '  const fail = refuse(`${name} (${type})`)',
+        '  env[name] = new Proxy(fail, { get: fail, has: fail, set: fail })',
         '}',
-        'export const exports = new Proxy(runtime.exports, { get: (_, name) => unavailable(`Durable Object or Worker export ${String(name)}`) })',
+        'export const exports = new Proxy(runtime.exports, { get: (_, name) => refuse(`Durable Object or Worker export ${String(name)}`)() })',
       ].join('\n')
     },
   }
@@ -105,7 +107,11 @@ export function deployedSeedConfig(
 
   const refused: Record<string, string> = Object.create(null)
 
-  if (packages.has(jobsPackage)) refused.JOBS = 'queue'
+  if (packages.has(jobsPackage)) {
+    refused.JOBS = 'queue'
+    refused.FAILED_JOBS = 'queue'
+  }
+
   if (packages.has(storagePackage)) refused.BUCKET = 'r2'
 
   for (const [name, binding] of Object.entries(worker.env ?? {})) {

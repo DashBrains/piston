@@ -62,13 +62,17 @@ export async function startLocalWorker(
   return openLocalWorker(root, options)
 }
 
+function writeError(message: string): void {
+  process.stderr.write(`${message}\n`)
+}
+
 async function openLocalWorker(
   root: string,
   options: LocalWorkerOptions,
 ): Promise<LocalWorker & { readonly preparedPackages: boolean }> {
   const resolvedRoot = normalizePath(realpathSync(root))
-  const viteOptions = await loadViteOptions(root)
   const deployed = options.deployedSeed
+  const viteOptions = await loadViteOptions(root, deployed?.environment)
   const packages = applicationPackages(resolvedRoot)
   const storage = packages.has(storagePackage)
 
@@ -92,6 +96,7 @@ async function openLocalWorker(
   ]
 
   let refused: Record<string, string> = {}
+  let ready = false
   const render = () => [...imports, options.render(loadRoutes)].join('\n')
 
   // A cache of its own keeps CLI runs from replacing the dev server's packages.
@@ -116,9 +121,13 @@ async function openLocalWorker(
           logLevel: 'info',
           customLogger: {
             ...createLogger('silent'),
-            info(message: string) {
-              process.stdout.write(`${message}\n`)
+            // Vite reports its own work before the seed prints anything.
+            info(message) {
+              if (ready) process.stdout.write(`${message}\n`)
             },
+            warn: writeError,
+            warnOnce: writeError,
+            error: writeError,
           },
         }),
     server: { host: '127.0.0.1', port: 0, watch: null, ws: false },
@@ -196,6 +205,8 @@ async function openLocalWorker(
     if (url === undefined) {
       throw new Error('The local worker did not start.')
     }
+
+    ready = true
 
     return {
       url,
