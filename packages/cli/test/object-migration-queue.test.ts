@@ -123,7 +123,7 @@ async function setupObjectMigrationQueue(): Promise<void> {
   await migrate(root)
 }
 
-test('the built Worker migrates sleeping objects and retries migration failures through real queues', async () => {
+test('the built Worker migrates sleeping objects, retries older code and records failed migrations at once', async () => {
   await setupObjectMigrationQueue()
 
   const builder = await createBuilder({
@@ -291,7 +291,7 @@ test('the built Worker migrates sleeping objects and retries migration failures 
       `still running older code. Migration version ${futureVersion}`,
     )
 
-    expect(failed).toMatchObject({ attempts: 7, errorName: 'MigrationFailed' })
+    expect(failed).toMatchObject({ attempts: 1, errorName: 'MigrationFailed' })
     expect(failed?.errorMessage).toContain(pendingObjectFile)
     expect(failed?.errorMessage).toContain('no such table: source')
 
@@ -309,7 +309,7 @@ test('the built Worker migrates sleeping objects and retries migration failures 
     expect(records.filter(({ object }) => object === target)).toEqual([
       expect.objectContaining({
         id: expect.any(Number),
-        attempts: 7,
+        attempts: 1,
         errorMessage: failed.errorMessage,
       }),
     ])

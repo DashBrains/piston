@@ -28,6 +28,7 @@ interface JobBindings {
 
 type QueueHandler = (batch: MessageBatch, env: JobBindings) => Promise<void>
 
+/** piston objects migrate sends this job to each object. */
 const migrateObjectJob = '~piston:migrate-object'
 const migrationArgs = z.object({ versions: z.array(z.string()) })
 
@@ -105,6 +106,7 @@ async function consume(
 
   try {
     const job = findJob(classes, body.job)
+    // Six growing waits add up to 38 minutes, for objects that run older code.
     retries = job === undefined ? 6 : retryLimit(job)
 
     if (attempts > retries + 1) {
@@ -123,8 +125,8 @@ async function consume(
   try {
     await run()
   } catch (error) {
-    if (error instanceof ObjectJobInvalid) {
-      await fail(message, body, error, failedQueue, random)
+    if (error instanceof ObjectJobInvalid || cannotMigrate(body, error)) {
+      await fail(message, body, asError(error), failedQueue, random)
     } else if (missingRecord(error)) {
       logFailure(body.job, attempts, 'dropped', error)
       message.ack()
@@ -290,6 +292,11 @@ async function fail(
 
   logFailure(body.job, message.attempts, 'sent to FAILED_JOBS', error)
   message.ack()
+}
+
+/** The object's own data breaks the migration, so another attempt would too. */
+function cannotMigrate({ job }: JobMessage, error: unknown): boolean {
+  return job === migrateObjectJob && asError(error).name === 'MigrationFailed'
 }
 
 function missingRecord(error: unknown): error is Error {

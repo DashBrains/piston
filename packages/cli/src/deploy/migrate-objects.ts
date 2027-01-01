@@ -25,9 +25,7 @@ const registryPage = z.tuple([
 const queues = z.array(
   z.object({
     queue_name: z.string(),
-    consumers: z
-      .array(z.object({ script_name: z.string().optional() }))
-      .optional(),
+    consumers: z.array(z.object({ script: z.string().optional() })).optional(),
   }),
 )
 
@@ -138,7 +136,7 @@ async function failures({
   const result = await cf.read('queues list', ['--name', name], queues)
   const queue = result.find(({ queue_name }) => queue_name === name)
 
-  return queue?.consumers?.some(({ script_name }) => script_name === worker)
+  return queue?.consumers?.some(({ script }) => script === worker)
     ? `See failures with piston jobs failed ${environment}.`
     : `Failures wait in the ${name} queue. The deployed Worker has no FailedJob consumer.`
 }

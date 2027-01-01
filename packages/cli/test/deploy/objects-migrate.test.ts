@@ -66,7 +66,7 @@ beforeEach(() => {
       },
     },
     d1: [database],
-    queues: [jobs, { ...failed, consumers: [{ script_name: worker }] }],
+    queues: [jobs, { ...failed, consumers: [{ script: worker }] }],
     registeredObjects: [],
   })
 })
