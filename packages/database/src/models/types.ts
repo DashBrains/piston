@@ -26,8 +26,23 @@ export type Row<F extends FieldSet> = InferSelectModel<ModelTable<F>>
 
 /** The fields that an application can set. */
 export type Values<F extends FieldSet> = Show<
-  Omit<InferInsertModel<ModelTable<F>>, OwnField>
+  InputValues<F, Omit<InferInsertModel<ModelTable<F>>, OwnField>>
 >
+
+type InputValues<F extends FieldSet, Insert> = {
+  [K in keyof Insert]: K extends keyof F
+    ? F[K] extends { readonly '~values': infer Input }
+      ? Input | Extract<Insert[K], null | undefined>
+      : Insert[K]
+    : Insert[K]
+}
+
+/** Type-only overrides for fields given to `params.permit()`. */
+type RequestFields<F extends FieldSet> = {
+  [
+    K in keyof F as F[K] extends { readonly '~request': unknown } ? K : never
+  ]: F[K] extends { readonly '~request': infer Input } ? Input : never
+}
 
 /** What `toJSON()` returns. `Model` itself does not know its fields. */
 export type RecordJSON<M extends { readonly [jsonFields]: unknown }> =
@@ -56,6 +71,7 @@ type ModelRecord<
   Show<Omit<Row<F>, OwnField>> & {
     readonly [updates]: Partial<Values<F>>
     readonly [jsonFields]: JSONFields<F>
+    readonly '~request'?: RequestFields<F>
   }
 
 /** What `ApplicationModel.fields({ … })` returns for a model to extend. */
@@ -74,6 +90,7 @@ export type ModelClass<
      * until the first save, although their types do not say so.
      */
     new (values: Values<F>): ModelRecord<Base, F, Parents>
+    readonly '~request'?: RequestFields<F>
     /** The Drizzle table, for a query that the model has no method for. */
     readonly table: ModelTable<F>
     /** Saves a new record and returns it. */

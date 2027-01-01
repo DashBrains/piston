@@ -1,0 +1,59 @@
+{
+  "name": "@pistonjs/storage",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Files on R2 for Piston",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pistonjs/piston.git",
+    "directory": "packages/storage"
+  },
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./fields": {
+      "types": "./dist/fields/index.d.ts",
+      "default": "./dist/fields/index.js"
+    },
+    "./worker": {
+      "types": "./dist/worker/index.d.ts",
+      "default": "./dist/worker/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@pistonjs/database": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "@pistonjs/database": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@pistonjs/database": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
+  }
+}

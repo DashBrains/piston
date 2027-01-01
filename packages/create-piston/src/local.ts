@@ -19,6 +19,7 @@ export interface PistonDependencies {
   readonly database: string
   readonly jobs: string
   readonly objects: string
+  readonly storage: string
   readonly cli: string
 }
 
@@ -27,7 +28,14 @@ export interface StagedTarball {
   readonly sourcePath: string
 }
 
-const localPackages = ['core', 'database', 'jobs', 'objects', 'cli'] as const
+const localPackages = [
+  'core',
+  'database',
+  'jobs',
+  'objects',
+  'storage',
+  'cli',
+] as const
 
 const defaultPackageRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -74,6 +82,7 @@ export function localDependencies(version: string): PistonDependencies {
     database: `file:./${localTarballsDirectory}/pistonjs-database-${version}.tgz`,
     jobs: `file:./${localTarballsDirectory}/pistonjs-jobs-${version}.tgz`,
     objects: `file:./${localTarballsDirectory}/pistonjs-objects-${version}.tgz`,
+    storage: `file:./${localTarballsDirectory}/pistonjs-storage-${version}.tgz`,
     cli: `file:./${localTarballsDirectory}/pistonjs-cli-${version}.tgz`,
   }
 }
@@ -87,11 +96,12 @@ export function publishedDependencies(version: string): PistonDependencies {
     database: range,
     jobs: range,
     objects: range,
+    storage: range,
     cli: range,
   }
 }
 
-/** Packs core, database, jobs, objects and cli into a private temporary directory before touching the target. */
+/** Packs core, database, jobs, objects, storage and cli into a private temporary directory before touching the target. */
 export async function packLocalPackages(
   workspaceRoot: string,
   stagingDir: string,

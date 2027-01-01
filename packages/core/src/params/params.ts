@@ -14,6 +14,7 @@ import {
   type HasInputRules,
   type ModelConstructor,
   type ModelInput,
+  type RequestValues,
 } from './model-input.js'
 import { type Input, readInput } from './read-input.js'
 
@@ -41,19 +42,26 @@ interface CheckedInput {
   ): Promise<Form>
 
   /**
-   * Returns the named fields, checked by the rules of a model. For a class they
-   * are what `create()` takes, and it requires what a new record requires. For a
-   * record they are what `update()` takes, and a field that the request leaves
+   * Returns the named fields, checked by the rules of a model. A class requires
+   * what a new record requires. For a record, a field that the request leaves
    * out is absent. Throws `InvalidInput`.
    */
-  permit<Values extends object, Name extends keyof Values & string>(
-    model: HasInputRules & (new (values: Values) => object),
+  permit<
+    Values extends object,
+    Name extends keyof Values & string,
+    Rules extends HasInputRules = HasInputRules,
+  >(
+    model: Rules & (new (values: Values) => object),
     ...fields: [Name, ...Name[]]
-  ): Promise<Pick<Values, Name>>
-  permit<Values extends object, Name extends keyof Values & string>(
-    record: HasInputRules & { update(values: Values): Promise<void> },
+  ): Promise<RequestValues<Pick<Values, Name>, Rules>>
+  permit<
+    Values extends object,
+    Name extends keyof Values & string,
+    Rules extends HasInputRules = HasInputRules,
+  >(
+    record: Rules & { update(values: Values): Promise<void> },
     ...fields: [Name, ...Name[]]
-  ): Promise<Pick<Values, Name>>
+  ): Promise<RequestValues<Pick<Values, Name>, Rules>>
 
   /** Returns the input as the request sent it, without a check. */
   raw(): Promise<UncheckedInput>

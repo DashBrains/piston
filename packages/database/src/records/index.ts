@@ -1,6 +1,7 @@
 export { findRecords } from './find-records.js'
 export { inList } from './in-list.js'
 export { foreignKeyOf } from './names.js'
+export { Retirement } from './retirement.js'
 export { RecordNotFound } from './record-not-found.js'
 export { columnOf, loadRow } from './source.js'
 export { isOwnField, ownFields, tableOf } from './table.js'

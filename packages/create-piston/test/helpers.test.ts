@@ -84,6 +84,7 @@ describe('name, version, template and Windows helpers', () => {
     expect(manifest.dependencies['@pistonjs/core']).toBe('^0.2.0')
     expect(manifest.dependencies['@pistonjs/jobs']).toBe('^0.2.0')
     expect(manifest.dependencies['@pistonjs/objects']).toBe('^0.2.0')
+    expect(manifest.dependencies['@pistonjs/storage']).toBe('^0.2.0')
 
     expect(
       files.find((file) => file.path === '.gitignore')?.content,
@@ -91,7 +92,14 @@ describe('name, version, template and Windows helpers', () => {
 
     const unbuilt = makeTempDir()
 
-    for (const pkg of ['core', 'database', 'jobs', 'objects', 'cli']) {
+    for (const pkg of [
+      'core',
+      'database',
+      'jobs',
+      'objects',
+      'storage',
+      'cli',
+    ]) {
       mkdirSync(path.join(unbuilt, 'packages', pkg), { recursive: true })
       writeFileSync(path.join(unbuilt, 'packages', pkg, 'package.json'), '')
     }

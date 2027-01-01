@@ -2,9 +2,10 @@ import { type core } from 'zod'
 import { defOf, innerType, toBoolean, unwrap } from '../params/index.js'
 
 export function inputType(name: string, schema: core.$ZodType): string {
-  if (isPassword(name)) return 'password'
-
   const def = defOf(unwrap(schema))
+
+  if (def.type === 'file') return 'file'
+  if (isPassword(name)) return 'password'
 
   switch (def.type) {
     case 'number':
@@ -13,8 +14,6 @@ export function inputType(name: string, schema: core.$ZodType): string {
       return 'checkbox'
     case 'date':
       return 'datetime-local'
-    case 'file':
-      return 'file'
     case 'string':
       return (
         formatsOf(schema).find(
@@ -33,6 +32,29 @@ export function inputStep(schema: core.$ZodType): 'any' | undefined {
   if (def.type !== 'number') return undefined
 
   return formatsOf(schema).some(isInteger) ? undefined : 'any'
+}
+
+/** The types that `mime()` allows, as the `accept` of a file input. */
+export function fileAccept(schema: core.$ZodType): string | undefined {
+  const def = defOf(schema)
+
+  if (def.type === 'pipe') return fileAccept(def.in) ?? fileAccept(def.out)
+  if (def.type === 'array') return fileAccept(def.element)
+
+  const inner = innerType(schema)
+
+  if (inner !== undefined) return fileAccept(inner)
+
+  // A model's file field checks the types itself and lists them in the bag.
+  const { mime } = schema._zod.bag as { mime?: readonly string[] }
+
+  const check = (def.checks ?? []).find(
+    ({ _zod }) => _zod.def.check === 'mime_type',
+  )
+
+  return (
+    mime ?? (check?._zod.def as core.$ZodCheckMimeTypeDef | undefined)?.mime
+  )?.join(',')
 }
 
 /** Formats such as `email`, which `string().check(z.email())` puts in a pipe. */

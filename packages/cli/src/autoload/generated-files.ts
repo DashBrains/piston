@@ -3,6 +3,7 @@ import {
   databasePackage,
   jobsPackage,
   objectsPackage,
+  storagePackage,
 } from '../application-packages.js'
 import {
   objectTarget,
@@ -12,13 +13,13 @@ import { type Migration, readObjectMigrations } from '../migrations/read.js'
 import { scheduleFile } from '../schedules/read.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
 import { type AppClasses } from './app-classes.js'
+import { generatedNotice, importPath, renderNames } from './names-file.js'
 import { findObjectClasses } from './objects.js'
-import { typeDeclarationsFor } from './piston-names.js'
 import { renderRuntimeTypes } from './runtime-types.js'
 
+export { generatedNotice }
+
 const folder = '.piston'
-export const generatedNotice =
-  '// Written by Piston. Do not edit or commit this file.'
 
 /** The Worker's entry, relative to the application's root. */
 export const workerEntry = `${folder}/worker.ts`
@@ -62,6 +63,7 @@ export async function writeGeneratedFiles(
         {
           database,
           jobs,
+          storage: packages.has(storagePackage),
         },
         objectMigrations,
       ),
@@ -165,16 +167,19 @@ function renderJobs(scheduled: boolean): string[] {
 interface ObjectParts {
   readonly database: boolean
   readonly jobs: boolean
+  readonly storage: boolean
 }
 
 function renderObjects(
   objects: AppClasses,
-  { database, jobs }: ObjectParts,
+  { database, jobs, storage }: ObjectParts,
   migrations: ReadonlyMap<string, readonly Migration[]>,
 ): string {
   if (objects.size === 0) return `${generatedNotice}\nexport {}\n`
 
   const entries = [...objects]
+  // Only records have files, and the registry is what destroys an object.
+  const files = database && storage
   const locals = entries.map((_, index) => `object${index}`).join(', ')
 
   return [
@@ -193,8 +198,11 @@ function renderObjects(
       ? [
           `import * as database from '@pistonjs/database'`,
           `import { objectTables } from '@pistonjs/database/objects'`,
-          `import { registerObjects } from '@pistonjs/objects/registry'`,
+          `import { ${files ? 'connectObjectFiles, ' : ''}registerObjects } from '@pistonjs/objects/registry'`,
         ]
+      : []),
+    ...(files
+      ? [`import { removeObjectFiles } from '@pistonjs/storage/worker'`]
       : []),
     ...entries.map(
       ([name, file], index) =>
@@ -203,6 +211,7 @@ function renderObjects(
     '',
     `registerObjectErrors(core, ${database ? 'database, ' : ''}classes)`,
     ...(database ? [`registerObjects(${locals})`] : []),
+    ...(files ? ['connectObjectFiles(removeObjectFiles)'] : []),
     ...(jobs ? [`connectJobObjects(jobObjects(${locals}))`] : []),
     `const inside = { answer: answerInside, channels: { ...channelErrors, byName: (name: string): unknown => Reflect.get(classes, name) }${jobs ? ', runJob: runObjectJob.bind(null, classes)' : ''} }`,
     ...entries.map(([name], index) =>
@@ -244,92 +253,6 @@ export function renderLoadedClasses(classes: AppClasses): string {
     '}',
     '',
   ].join('\n')
-}
-
-/**
- * Lists the autoloaded names. An import alias carries a class, its type and its
- * type parameters, so nothing else about the class is generated. `GlobalProps`
- * gives `exports.default` its type in `cloudflare:workers`.
- */
-function renderNames(
-  classes: AppClasses,
-  packages: ReadonlySet<string>,
-  pistonNames: ReadonlyMap<string, string>,
-  hasCloudflareConfig: boolean,
-): string {
-  const sources = new Map(pistonNames)
-  for (const [name, file] of classes) sources.set(name, importPath(file))
-
-  const databaseType = classes.has('D1Database')
-    ? 'CloudflareD1Database'
-    : 'D1Database'
-
-  const queueType = classes.has('Queue') ? 'CloudflareQueue' : 'Queue'
-
-  const bindings = [
-    ...(packages.has(databasePackage) ? [`      DB: ${databaseType}`] : []),
-    ...(packages.has(jobsPackage)
-      ? [
-          `      JOBS: ${queueType}<import('@pistonjs/jobs/worker').JobMessage>`,
-          `      FAILED_JOBS: ${queueType}<import('@pistonjs/jobs/worker').FailedJobMessage>`,
-        ]
-      : []),
-  ]
-
-  const frameworkBindings = [
-    ...(packages.has(databasePackage) ? ["'DB'"] : []),
-    ...(packages.has(jobsPackage) ? ["'JOBS'", "'FAILED_JOBS'"] : []),
-  ]
-
-  const omit = frameworkBindings.join(' | ') || 'never'
-
-  return [
-    ...globalNames(sources),
-    ...typeDeclarationsFor(packages),
-    '  namespace Cloudflare {',
-    ...(hasCloudflareConfig || bindings.length > 0
-      ? [
-          hasCloudflareConfig
-            ? `    interface Env extends Omit<import('@pistonjs/cli/config').ConfigEnv<typeof import('${importPath(cloudflareConfigFile)}').default>, ${omit}> {`
-            : '    interface Env {',
-          ...bindings,
-          '    }',
-        ]
-      : []),
-    '    interface GlobalProps {',
-    `      mainModule: typeof import('./worker.js')`,
-    ...(packages.has(objectsPackage)
-      ? [
-          `      durableNamespaces: Exclude<keyof typeof import('./worker.js'), 'default'>`,
-        ]
-      : []),
-    '    }',
-    '  }',
-    '}',
-    '',
-  ].join('\n')
-}
-
-export function globalNames(sources: ReadonlyMap<string, string>): string[] {
-  const modules = [...new Set(sources.values())]
-
-  return [
-    generatedNotice,
-    ...modules.map(
-      (from, index) => `import * as module${index} from '${from}'`,
-    ),
-    '',
-    'declare global {',
-    ...[...sources].map(
-      ([name, from]) =>
-        `  export import ${name} = module${modules.indexOf(from)}.${name}`,
-    ),
-  ]
-}
-
-/** TypeScript and Vite resolve the output extension to the source file. */
-function importPath(file: string): string {
-  return `../${file.replace(/\.tsx?$/, '.js')}`
 }
 
 export function writeIfChanged(file: string, content: string): void {

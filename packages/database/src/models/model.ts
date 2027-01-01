@@ -14,7 +14,7 @@ import {
   readDefinitions,
 } from '../associations/index.js'
 import { runQuery } from '../connection/index.js'
-import { type FieldSet } from '../fields/index.js'
+import { type FieldSet, effectFields } from '../fields/index.js'
 import { Queryable } from '../queries/index.js'
 import {
   type ModelTable,
@@ -25,8 +25,8 @@ import {
   ownFields,
   tableOf,
 } from '../records/index.js'
-import { inputSchema, nameRecord, validate } from '../validations/index.js'
-import { changesBetween, editsToSave } from './changes.js'
+import { inputSchema, nameRecord } from '../validations/index.js'
+import { changesBetween } from './changes.js'
 import {
   type BaseClass,
   type ModelClass,
@@ -34,7 +34,9 @@ import {
   type Updates,
   type updates,
 } from './types.js'
-import { type SavedRow, insertRow, updateRow } from './write-row.js'
+import { saveRecord } from './save-record.js'
+import { snapshot } from './snapshots.js'
+import { type SavedRow } from './write-row.js'
 
 type AnyRow = Record<string, unknown>
 type AnyModel = typeof Model
@@ -139,7 +141,11 @@ export abstract class Model extends Queryable {
 
     // The row holds every field, including the required ones.
     const Constructor = this as unknown as new (values: object) => Model
-    const record = new Constructor(structuredClone(values))
+
+    const record = new Constructor(
+      snapshot(values, effectFields(this.definedFields)),
+    )
+
     record.#load(row)
 
     return record
@@ -179,7 +185,7 @@ export abstract class Model extends Queryable {
    * unsaved changes made before this call.
    */
   async reload(): Promise<this> {
-    const discarded = structuredClone(this.#values())
+    const discarded = snapshot(this.#values(), this.#effects())
     await this.#inTurn(() => this.#reload(discarded))
 
     return this
@@ -235,16 +241,10 @@ export abstract class Model extends Queryable {
     this.#requireExisting()
 
     const model = this.constructor as AnyModel
-    const values = structuredClone(this.#values())
+    const effects = this.#effects()
+    const values = snapshot(this.#values(), effects)
     const saved = this.#state.kind === 'saved' ? this.#state.row : undefined
-
-    // A check can change a date in place, and that is not an edit.
-    const valid = await validate(model, structuredClone(values))
-
-    const row =
-      saved === undefined
-        ? await insertRow(model, valid)
-        : await updateRow(model, saved, editsToSave(saved, values, valid))
+    const row = await saveRecord(model, saved, values, effects)
 
     this.#loadSaved(row, values)
   }
@@ -304,7 +304,10 @@ export abstract class Model extends Queryable {
     const record = this as unknown as AnyRow
 
     for (const [field, value] of entries) {
-      if (value !== undefined) record[field] = value
+      if (value === undefined) continue
+
+      const hook = definedFields[field]?.['~effects']
+      record[field] = hook === undefined ? value : hook.assign(value)
     }
   }
 
@@ -322,14 +325,14 @@ export abstract class Model extends Queryable {
 
   #load(row: SavedRow): void {
     // A mutable Date on the record must not change the saved snapshot.
-    Object.assign(this, structuredClone(row))
+    Object.assign(this, snapshot(row, this.#effects()))
     this.#state = { kind: 'saved', row }
     attachChildren(this.constructor as AnyModel, this, row.id)
   }
 
   /** Loads what a save returned, and keeps edits made while it ran. */
   #loadSaved(row: SavedRow, sent: AnyRow): void {
-    const edits = changesBetween(sent, this.#values())
+    const edits = changesBetween(sent, this.#values(), this.#effects())
     this.#load(row)
     Object.assign(this, edits)
   }
@@ -337,9 +340,10 @@ export abstract class Model extends Queryable {
   /** A save can change a value too, but only an edit differs from the row. */
   #editsSince(earlier: AnyRow): AnyRow {
     const saved = this.#state.kind === 'saved' ? this.#state.row : {}
-    const unsaved = changesBetween(saved, this.#values())
+    const effects = this.#effects()
+    const unsaved = changesBetween(saved, this.#values(), effects)
 
-    return changesBetween(earlier, { ...earlier, ...unsaved })
+    return changesBetween(earlier, { ...earlier, ...unsaved }, effects)
   }
 
   #savedId(model: AnyModel): number {
@@ -357,6 +361,10 @@ export abstract class Model extends Queryable {
     if (this.#state.kind !== 'destroyed') return
 
     throw new RecordNotFound(this.constructor.name, this.#state.id)
+  }
+
+  #effects() {
+    return effectFields((this.constructor as AnyModel).definedFields)
   }
 
   #values(): AnyRow {

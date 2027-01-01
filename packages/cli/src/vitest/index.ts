@@ -9,6 +9,7 @@ import {
   databasePackage,
   jobsPackage,
   objectsPackage,
+  storagePackage,
 } from '../application-packages.js'
 import { type AppClasses, findAppClasses } from '../autoload/app-classes.js'
 import { writeObjectsFile } from '../autoload/generated-files.js'
@@ -24,6 +25,7 @@ import {
   objectsMigrationsDirectory,
 } from '../migrations/directory.js'
 import { scheduleFile } from '../schedules/read.js'
+import { storageBinding } from '../storage/binding.js'
 import { restartOnChange } from '../vite/restart.js'
 import { workerSettings } from '../worker-settings.js'
 import { readTestBindings } from './bindings.js'
@@ -35,6 +37,7 @@ export function pistonTest(): PluginOption[] {
   let database = false
   let jobs = false
   let objects = false
+  let storage = false
   let objectClasses: AppClasses = new Map()
   let bindings: Awaited<ReturnType<typeof readTestBindings>>
 
@@ -47,6 +50,7 @@ export function pistonTest(): PluginOption[] {
         database = dependencies.has(databasePackage)
         jobs = dependencies.has(jobsPackage)
         objects = dependencies.has(objectsPackage)
+        storage = dependencies.has(storagePackage)
 
         objectClasses = findObjectClasses(
           root,
@@ -56,6 +60,7 @@ export function pistonTest(): PluginOption[] {
 
         const reserved = new Set([
           ...(database ? [databaseBinding] : []),
+          ...(storage ? [storageBinding] : []),
           ...(jobs ? ['JOBS', 'FAILED_JOBS'] : []),
         ])
 
@@ -135,6 +140,7 @@ export function pistonTest(): PluginOption[] {
                 await writeObjectsFile(root, objectClasses, {
                   database,
                   jobs,
+                  storage,
                 })
               }
 
@@ -157,6 +163,9 @@ export function pistonTest(): PluginOption[] {
         ...(bindings !== undefined && { bindings }),
         ...(database && {
           d1Databases: { [databaseBinding]: databaseBinding },
+        }),
+        ...(storage && {
+          r2Buckets: { [storageBinding]: storageBinding },
         }),
         ...(objectClasses.size > 0 && {
           additionalUnboundDurableObjects: [...objectClasses.keys()].map(

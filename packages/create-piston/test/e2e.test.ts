@@ -137,6 +137,7 @@ test('the test Worker uses declared settings without dev secrets', async () => {
   expectTypeOf<typeof env.RATE.limit>().toBeFunction()
   expectTypeOf<typeof env.OTHER_QUEUE.send>().parameter(0).toEqualTypeOf<{ delivered: boolean }>()
   expectTypeOf<typeof env.DB.prepare>().toBeFunction()
+  expectTypeOf<typeof env.BUCKET.put>().toBeFunction()
   expectTypeOf<typeof env.JOBS.send>().toBeFunction()
   expectTypeOf<typeof env.FAILED_JOBS.send>().toBeFunction()
 

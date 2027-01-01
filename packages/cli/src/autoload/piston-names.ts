@@ -27,6 +27,7 @@ export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
     'belongsTo',
     'hasMany',
   ],
+  '@pistonjs/storage': ['bucket'],
 }
 
 interface TypeParameters {
@@ -54,6 +55,8 @@ const typesByPackage: Readonly<
 /** Reserved in every application, so adding a package breaks no class name. */
 export const reservedPistonNames = new Set([
   'RegisteredObject',
+  'file',
+  'StoredFile',
   ...Object.values(namesByPackage).flat(),
   ...Object.values(typesByPackage).flatMap((types) => Object.keys(types)),
 ])
@@ -71,11 +74,15 @@ export function namesFor(
   if (packages.has('@pistonjs/database') && packages.has('@pistonjs/objects'))
     names.set('RegisteredObject', '@pistonjs/objects/registry')
 
+  // File fields store their details in D1 and their bytes in R2.
+  if (packages.has('@pistonjs/database') && packages.has('@pistonjs/storage'))
+    names.set('file', '@pistonjs/storage/fields')
+
   return names
 }
 
 export function typeDeclarationsFor(packages: ReadonlySet<string>): string[] {
-  return Object.entries(typesByPackage)
+  const declarations = Object.entries(typesByPackage)
     .filter(([from]) => packages.has(from))
     .flatMap(([from, types]) =>
       Object.entries(types).map(
@@ -83,4 +90,12 @@ export function typeDeclarationsFor(packages: ReadonlySet<string>): string[] {
           `  type ${name}${type.parameters} = import('${from}').${name}${type.arguments}`,
       ),
     )
+
+  if (packages.has('@pistonjs/database') && packages.has('@pistonjs/storage')) {
+    declarations.push(
+      `  type StoredFile = import('@pistonjs/storage/fields').StoredFile`,
+    )
+  }
+
+  return declarations
 }

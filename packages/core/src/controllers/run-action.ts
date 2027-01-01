@@ -39,7 +39,7 @@ export function runAction(
 
       const result = await invoke(controller, action)
 
-      return toResponse(c, result, create ? 201 : 200)
+      return await toResponse(c, result, create ? 201 : 200)
     } catch (error) {
       controller[submissions].addError(error)
 

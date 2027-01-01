@@ -104,6 +104,16 @@ export function fail(kind: string): never {
 
 type NoteData = ObjectResult<Note>
 
+export class Download {
+  '~response'(_request: Request): Promise<Response> {
+    return Promise.resolve(new Response('file'))
+  }
+
+  toJSON(): { name: string } {
+    return { name: 'file' }
+  }
+}
+
 export class Library extends DurableObject {
   note(): Note {
     return new Note({ title: 'A note', secret: 'private note data' })
@@ -111,6 +121,10 @@ export class Library extends DurableObject {
 
   noteArray(): Note[] {
     return [this.note()]
+  }
+
+  downloads(): Download[] {
+    return [new Download()]
   }
 
   nested(): { notes: [Note]; inner: { note: Note } } {

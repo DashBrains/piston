@@ -35,6 +35,7 @@ export interface FormFields {
   readonly schema: ZodObject
   readonly hidden: readonly string[]
   readonly values: object | undefined
+  readonly editing: boolean
 }
 
 export function readFields(subject: FormSubject, key: SubjectKey): FormFields {
@@ -43,6 +44,7 @@ export function readFields(subject: FormSubject, key: SubjectKey): FormFields {
       schema: key.type['~schema'],
       hidden: [],
       values: typeof subject === 'function' ? undefined : subject,
+      editing: false,
     }
   }
 
@@ -55,5 +57,6 @@ export function readFields(subject: FormSubject, key: SubjectKey): FormFields {
     schema: key.type['~input'](),
     hidden: key.type['~hidden'](),
     values,
+    editing: key.id !== undefined,
   }
 }

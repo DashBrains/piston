@@ -4,6 +4,7 @@ description: The Cloudflare configuration and binding types that Piston works ou
 features:
   Worker settings without a config file: built
   D1 binding from installed package: built
+  R2 binding from installed package: built
   Queue bindings and consumer from installed package: built
   Cron triggers from the schedule file: built
   Durable Object exports from app/objects/: built
@@ -13,6 +14,8 @@ features:
 ---
 
 An application with `@pistonjs/database` in its `package.json` gets a D1 database named `DB` without a config file, in development, builds and tests.
+
+An application with `@pistonjs/storage` in its `package.json` gets an R2 bucket named `BUCKET` without a config file, in development, builds, seeds and tests.
 
 An application with `@pistonjs/jobs` in its `package.json` gets two queue bindings and a queue consumer in development and builds without a config file.
 
@@ -36,9 +39,9 @@ An application with `@pistonjs/objects` in its `package.json` gets a Durable Obj
 
 ## Application settings
 
-Add [settings, secrets and service bindings](/docs/design/foundations/configuration) in `cloudflare.config.ts`. Piston uses the file's Worker settings and adds its entrypoint, the default `DB` binding, Durable Object exports and the queues and triggers described above. You can set `DB` to your own D1 binding. When Piston adds the jobs queues, use other names for application queue bindings.
+Add [settings, secrets and service bindings](/docs/design/foundations/configuration) in `cloudflare.config.ts`. Piston uses the file's Worker settings and adds its entrypoint, the default `DB` and `BUCKET` bindings, Durable Object exports and the queues and triggers described above. You can set `DB` to your own D1 binding and `BUCKET` to your own R2 binding. When Piston adds the jobs queues, use other names for application queue bindings.
 
-Piston reads the config's binding types into `Cloudflare.Env` and keeps its own types for `DB`, `JOBS` and `FAILED_JOBS` when their packages are installed. Inferring service bindings from application classes is still open.
+Piston reads the config's binding types into `Cloudflare.Env` and keeps its own types for `DB`, `BUCKET`, `JOBS` and `FAILED_JOBS` when their packages are installed. Inferring service bindings from application classes is still open.
 
 ## To settle
 

@@ -168,9 +168,9 @@ function formatDate(timestamp: number): string {
 
 /** Never rounds, because the text would then name another limit. */
 function formatBytes(bytes: number): string {
-  // Applications write both 5_000_000 and 5 * 1024 * 1024 for 5 MB.
-  for (const base of [1000, 1024]) {
-    for (const [index, unit] of [...byteUnits.entries()].reverse()) {
+  // Try the largest exact unit first. File fields use base 1024.
+  for (const [index, unit] of [...byteUnits.entries()].reverse()) {
+    for (const base of [1024, 1000]) {
       const count = bytes / base ** (index + 1)
 
       if (count >= 1 && Number.isInteger(count * 10)) return `${count} ${unit}`

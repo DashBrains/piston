@@ -33,7 +33,11 @@ const postponeAlarm = Symbol('postponeAlarm')
 
 interface ObjectTables {
   open(storage: DurableObjectStorage): void
-  run<T>(storage: DurableObjectStorage, callback: () => T): T
+  run<T>(
+    storage: DurableObjectStorage,
+    id: DurableObjectId,
+    callback: () => T,
+  ): T
 }
 
 export interface ExportOptions extends InsideHandlers {
@@ -160,7 +164,7 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
       return runInCurrentObject({ id: this.ctx.id }, () =>
         tables === undefined
           ? callback()
-          : tables.run(this.ctx.storage, callback),
+          : tables.run(this.ctx.storage, this.ctx.id, callback),
       )
     }
 

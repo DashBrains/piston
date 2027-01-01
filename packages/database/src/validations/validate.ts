@@ -34,9 +34,11 @@ export async function validate(
       continue
     }
 
-    const result = await definition
-      .toZod()
-      .safeParseAsync(value, { error: validationMessage })
+    const type = definition['~effects']?.value ?? definition.toZod()
+
+    const result = await type.safeParseAsync(value, {
+      error: validationMessage,
+    })
 
     if (result.success) valid[field] = result.data
     else errors[field] = result.error.issues.map(({ message }) => message)

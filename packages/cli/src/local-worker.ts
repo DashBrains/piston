@@ -9,12 +9,17 @@ import {
   normalizePath,
 } from 'vite'
 import { autoload } from './autoload/index.js'
-import { applicationPackages, objectsPackage } from './application-packages.js'
+import {
+  applicationPackages,
+  objectsPackage,
+  storagePackage,
+} from './application-packages.js'
 import { findAppClasses } from './autoload/app-classes.js'
 import { classesFile, objectsFile } from './autoload/generated-files.js'
 import { findObjectClasses } from './autoload/objects.js'
 import { withDatabase } from './database/binding.js'
 import { loadViteOptions } from './run-in-node.js'
+import { withStorage } from './storage/binding.js'
 import { withObjects } from './vite/object-exports.js'
 import { workerSettings } from './worker-settings.js'
 
@@ -57,6 +62,7 @@ async function openLocalWorker(
   const resolvedRoot = normalizePath(realpathSync(root))
   const viteOptions = await loadViteOptions(root)
   const packages = applicationPackages(resolvedRoot)
+  const storage = packages.has(storagePackage)
 
   const objects = findObjectClasses(
     resolvedRoot,
@@ -106,7 +112,9 @@ async function openLocalWorker(
               ...workerSettings,
               ...worker,
               entrypoint: options.entry,
-              env: withDatabase(worker.env),
+              env: storage
+                ? withStorage(withDatabase(worker.env))
+                : withDatabase(worker.env),
               ...(objects.size > 0 && {
                 exports: withObjects(worker.exports, objects),
               }),

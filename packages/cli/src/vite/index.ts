@@ -5,6 +5,7 @@ import {
   applicationPackages,
   databasePackage,
   jobsPackage,
+  storagePackage,
 } from '../application-packages.js'
 import { type AppClasses, findAppClasses } from '../autoload/app-classes.js'
 import { autoload, workerEntry } from '../autoload/index.js'
@@ -20,6 +21,7 @@ import {
   readSchedule,
   scheduleFile,
 } from '../schedules/read.js'
+import { withStorage } from '../storage/binding.js'
 import { cloudflareConfigFile, workerSettings } from '../worker-settings.js'
 import { withObjects } from './object-exports.js'
 import { restartOnChange } from './restart.js'
@@ -31,6 +33,7 @@ export function piston(): PluginOption[] {
   let database = false
   let jobs = false
   let failedJobs = false
+  let storage = false
   let objects: AppClasses = new Map()
   let schedule: ScheduleConfig | undefined
 
@@ -43,6 +46,7 @@ export function piston(): PluginOption[] {
       database = dependencies.has(databasePackage)
       jobs = dependencies.has(jobsPackage)
       failedJobs = jobs && classes.has('FailedJob')
+      storage = dependencies.has(storagePackage)
       objects = findObjectClasses(root, classes, dependencies)
 
       schedule = isPreview ? undefined : await readSchedule(root, mode, config)
@@ -98,6 +102,7 @@ export function piston(): PluginOption[] {
         }
 
         if (database) worker.env = withDatabase(worker.env)
+        if (storage) worker.env = withStorage(worker.env)
 
         if (jobs) {
           for (const name of ['JOBS', 'FAILED_JOBS']) {

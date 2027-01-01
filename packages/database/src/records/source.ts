@@ -1,4 +1,5 @@
-import { type Column, getTableColumns } from 'drizzle-orm'
+import { getTableColumns } from 'drizzle-orm'
+import { type SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { type FieldSet } from '../fields/index.js'
 import { type ModelTable } from './table.js'
 
@@ -13,14 +14,15 @@ export interface Source {
   readonly name: string
   readonly prototype: object
   readonly table: ModelTable<FieldSet>
+  readonly definedFields?: FieldSet
   readonly definedParents?: Readonly<
     Record<string, { readonly model: () => Source }>
   >
   [loadRow](row: Record<string, unknown> & { id: number }): object
 }
 
-export function columnOf(source: Source, field: string): Column {
-  const columns: Record<string, Column> = getTableColumns(source.table)
+export function columnOf(source: Source, field: string): SQLiteColumn {
+  const columns: Record<string, SQLiteColumn> = getTableColumns(source.table)
   const column = Object.hasOwn(columns, field) ? columns[field] : undefined
 
   if (column === undefined) {

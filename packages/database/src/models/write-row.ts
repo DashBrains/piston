@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
-import { runQuery } from '../connection/index.js'
-import { RecordNotFound, type Source } from '../records/index.js'
+import { runBatch, runQuery } from '../connection/index.js'
+import { RecordNotFound, type Source, columnOf } from '../records/index.js'
 import { reportConstraints } from '../validations/index.js'
 
 type Values = Readonly<Record<string, unknown>>
@@ -52,4 +52,39 @@ export async function updateRow(
   if (row === undefined) throw new RecordNotFound(model.name, saved.id)
 
   return row as SavedRow
+}
+
+/** Reads the previous values in the same transaction as the update. */
+export async function replaceRow(
+  model: Source,
+  id: number,
+  edits: Values,
+  fields: readonly string[],
+): Promise<{ row: SavedRow; previous?: Values }> {
+  const { table } = model
+
+  const columns = Object.fromEntries(
+    fields.map((field) => [field, columnOf(model, field)]),
+  )
+
+  const selected = eq(table.id, id)
+
+  const write = runBatch<Values>(model, (database) => [
+    database.select(columns).from(table).where(selected),
+    database
+      .update(table)
+      .set(edits as never)
+      .where(selected)
+      .returning(),
+  ])
+
+  const [[previous] = [], [row] = []] = await reportConstraints(
+    model,
+    edits,
+    write,
+  )
+
+  if (row === undefined) throw new RecordNotFound(model.name, id)
+
+  return { row: row as SavedRow, ...(previous !== undefined && { previous }) }
 }

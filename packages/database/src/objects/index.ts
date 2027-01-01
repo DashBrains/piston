@@ -5,7 +5,9 @@ import {
   type ObjectConnection,
   type ObjectWithModels,
   registerObjectModels,
+  trackObjectTransactions,
 } from '../connection/index.js'
+import { effectFields } from '../fields/index.js'
 
 export interface ObjectMigration {
   readonly name: string
@@ -16,7 +18,11 @@ export interface ObjectTables {
   /** Applies the pending migrations. */
   open(storage: DurableObjectStorage): void
   /** Runs code of the application with this storage. */
-  run<T>(storage: DurableObjectStorage, callback: () => T): T
+  run<T>(
+    storage: DurableObjectStorage,
+    id: DurableObjectId,
+    callback: () => T,
+  ): T
 }
 
 const migrationsKey = '~piston:migrations'
@@ -30,8 +36,13 @@ export function objectTables(
 ): ObjectTables {
   registerObjectModels(owner, currentConnection)
 
+  const hasEffects = owner.models?.some(
+    (model) => effectFields(model.definedFields).size > 0,
+  )
+
   return {
     open(storage) {
+      if (hasEffects) trackObjectTransactions(storage)
       if (migrations.length === 0) return
 
       const applied = new Set(storage.kv.get<string[]>(migrationsKey))
@@ -57,10 +68,10 @@ export function objectTables(
         applied.add(name)
       }
     },
-    run(storage, callback) {
+    run(storage, id, callback) {
       const database = drizzle(storage)
 
-      return current.run({ owner, database, storage }, callback)
+      return current.run({ owner, id, database, storage }, callback)
     },
   }
 }

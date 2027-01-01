@@ -1,10 +1,16 @@
+import { type EffectFields, type FieldEffects } from '../fields/index.js'
+
 type Values = Readonly<Record<string, unknown>>
 
 /** Returns the values that differ from the earlier ones. */
-export function changesBetween(before: Values, after: Values): Values {
+export function changesBetween(
+  before: Values,
+  after: Values,
+  effects: EffectFields,
+): Values {
   return Object.fromEntries(
     Object.entries(after).filter(
-      ([field, value]) => !isSame(value, before[field]),
+      ([field, value]) => !isSame(value, before[field], effects.get(field)),
     ),
   )
 }
@@ -18,17 +24,28 @@ export function editsToSave(
   saved: Values,
   values: Values,
   checked: Values,
+  effects: EffectFields,
 ): Values {
-  const edited = changesBetween(saved, values)
+  const edited = changesBetween(saved, values, effects)
 
   return Object.fromEntries(
-    Object.entries(changesBetween(saved, checked)).filter(([field]) =>
+    Object.entries(changesBetween(saved, checked, effects)).filter(([field]) =>
       Object.hasOwn(edited, field),
     ),
   )
 }
 
-function isSame(value: unknown, other: unknown): boolean {
+function isSame(
+  value: unknown,
+  other: unknown,
+  hook: FieldEffects | undefined,
+): boolean {
+  if (hook !== undefined) {
+    const key = hook.key(value)
+
+    if (key !== undefined) return key === hook.key(other)
+  }
+
   return value instanceof Date && other instanceof Date
     ? value.getTime() === other.getTime()
     : value === other

@@ -4,6 +4,7 @@ import {
   type SQLiteColumnBuilderBase,
 } from 'drizzle-orm/sqlite-core'
 import { type ZodNumber, ZodString, type ZodType } from 'zod'
+import { type FieldEffects } from './effects.js'
 import { required } from './required.js'
 
 // Each column type has its own builder, and only `any` accepts them all.
@@ -200,8 +201,15 @@ function pipeAll(steps: readonly ZodType[]): ZodType {
   return steps.reduce((piped, next) => piped.pipe(next))
 }
 
-// Only `any` accepts a field of every column type.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type AnyField = Field<any>
+/** The part of a field that models, queries and schema generation use. */
+export interface AnyField {
+  readonly _: SQLiteColumnBuilderBase
+  readonly isHidden: boolean
+  readonly isRequiredText: boolean
+  readonly '~effects'?: FieldEffects
+  initialValue(): unknown
+  toColumn(column: string): AnyBuilder
+  toZod(): ZodType
+}
 
 export type FieldSet = Readonly<Record<string, AnyField>>

@@ -8,6 +8,17 @@ export interface HasInputRules {
   '~input'(fields?: readonly string[]): ZodObject
 }
 
+/** A field may accept fewer values from a request than from application code. */
+export type RequestValues<Values, Model> = Model extends {
+  readonly '~request'?: infer Fields
+}
+  ? {
+      [Key in keyof Values]: Key extends keyof Fields
+        ? Fields[Key] | Extract<Values[Key], null | undefined>
+        : Values[Key]
+    }
+  : Values
+
 /** Its rules are those of a new record. */
 export interface ModelConstructor extends HasInputRules {
   new (values: never): ModelInput

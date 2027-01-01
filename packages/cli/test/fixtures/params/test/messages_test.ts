@@ -201,6 +201,31 @@ test('shortens list, set and file size messages', async () => {
   })
 })
 
+test.each([
+  [25 * 1024, '25 KB'],
+  [100 * 1024, '100 KB'],
+  [1024 ** 2, '1 MB'],
+  [1.5 * 1024 ** 2, '1.5 MB'],
+  [5 * 1024 ** 2, '5 MB'],
+  [25 * 1024 ** 2, '25 MB'],
+  [100 * 1024 ** 2, '100 MB'],
+  [5_000_000, '5 MB'],
+  [1_235, '1235 bytes'],
+])('shows a file limit of %i bytes as %s', async (limit, label) => {
+  const body = new FormData()
+  body.append('upload', new File(['x'], 'file'))
+  const schema = z.object({ upload: z.file().min(limit) })
+
+  expect(
+    await errorsOf(
+      readParams((params) => params.parse(schema), '/', {
+        method: 'POST',
+        body,
+      }),
+    ),
+  ).toEqual({ upload: [`Must be at least ${label}`] })
+})
+
 test('shortens wrong types, enums, literals, formats, unions and unknown errors', async () => {
   const discriminated = z.discriminatedUnion('type', [
     z.object({ type: z.literal('open') }),

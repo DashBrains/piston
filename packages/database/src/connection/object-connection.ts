@@ -1,7 +1,9 @@
 import { type DrizzleSqliteDODatabase } from 'drizzle-orm/durable-sqlite'
+import { type FieldSet } from '../fields/index.js'
 
 interface ModelName {
   readonly name: string
+  readonly definedFields?: FieldSet
 }
 
 export interface ObjectWithModels {
@@ -11,6 +13,7 @@ export interface ObjectWithModels {
 
 export interface ObjectConnection {
   readonly owner: ObjectWithModels
+  readonly id: DurableObjectId
   readonly database: DrizzleSqliteDODatabase
   readonly storage: DurableObjectStorage
 }

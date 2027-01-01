@@ -1,0 +1,12 @@
+{
+  "name": "storage-fixture",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@pistonjs/core": "workspace:*",
+    "@pistonjs/database": "workspace:*",
+    "@pistonjs/objects": "workspace:*",
+    "@pistonjs/storage": "workspace:*",
+    "zod": "4.6.7"
+  }
+}
