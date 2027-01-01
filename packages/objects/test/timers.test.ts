@@ -483,8 +483,8 @@ test('runObjectTimers waits for an alarm that is running', async () => {
     storage.kv.put(key ?? '', { ...timer, dueAt: 0 })
 
     const alarm = entrypoint.alarm?.()
-    await started.promise
     const helper = runObjectTimers(TimerStore, entrypoint)
+    await started.promise
     finish.resolve()
     await Promise.all([alarm, helper])
   })
@@ -495,52 +495,78 @@ test('runObjectTimers waits for an alarm that is running', async () => {
 
 test('postpones timers while the constructor throws', async () => {
   const name = 'broken-constructor'
-  const native = durableObjectStub(TimerWakeStore, name)
+  const native = () => durableObjectStub(TimerWakeStore, name)
   const start = futureStart()
   const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  let opens = 0
 
   await TimerWakeStore.named(name).schedulePost('10 seconds', 'kept')
-  await evictDurableObject(native)
+  await evictDurableObject(native())
 
   timerHooks.open = () => {
-    throw new Error('Broken constructor')
+    opens += 1
+    throw new RecordNotFound('TimerWakePost', 1)
   }
 
   clock.mockReturnValue(start + 10_000)
-  expect(await runDurableObjectAlarm(native)).toBe(true)
 
-  expect(log).toHaveBeenCalledWith(
-    expect.objectContaining({ message: 'Broken constructor' }),
+  await expect(runDurableObjectAlarm(native())).rejects.toThrow(
+    'TimerWakePost 1 was not found.',
   )
 
+  expect(opens).toBe(1)
+
+  // A caller gets the error, and the next one gets a new object.
   const bodies = async () => TimerWakeStore.named(name).bodies()
-  await expect(bodies()).rejects.toThrow('Broken constructor')
+  await expect(bodies()).rejects.toThrow('TimerWakePost 1 was not found.')
+  expect(opens).toBe(2)
 
   timerHooks.open = () => {}
-  expect(await currentAlarm(native)).toBe(start + 70_000)
+  expect(await bodies()).toEqual([])
+  expect(await currentAlarm(native())).toBe(start + 70_000)
+  expect((await storedTimers(native()))[0]?.timer.attempt).toBe(1)
+
   clock.mockReturnValue(start + 70_000)
-  expect(await runDurableObjectAlarm(native)).toBe(true)
+  expect(await runDurableObjectAlarm(native())).toBe(true)
   expect(await bodies()).toEqual(['kept'])
 })
+
+test.for([{ timer: false }, { timer: true }])(
+  'fails one call when a constructor throws once (timer waiting: $timer)',
+  async ({ timer }) => {
+    const name = `constructor-once-${timer}`
+    const store = () => TimerWakeStore.named(name)
+    const bodies = async () => store().bodies()
+
+    if (timer) await store().schedulePost('1 day', 'later')
+    else await bodies()
+
+    await evictDurableObject(durableObjectStub(TimerWakeStore, name))
+    let broken = true
+
+    timerHooks.open = () => {
+      if (!broken) return
+
+      broken = false
+      throw new RecordNotFound('TimerWakePost', 1)
+    }
+
+    await expect(bodies()).rejects.toBeInstanceOf(RecordNotFound)
+    expect(await bodies()).toEqual([])
+  },
+)
 
 test('refuses an alarm that is a field, because Cloudflare never calls it', async () => {
   class FieldAlarm extends DurableObject {
     override alarm = async () => {}
-
-    ping() {
-      return 'pong'
-    }
   }
 
   const FieldAlarmExport = exportDurableObject(FieldAlarm)
 
   await runInDurableObject(
     durableObjectStub(TimerStore, 'field-alarm'),
-    async (_wrapper, state) => {
-      const object = new FieldAlarmExport(state, env)
-
-      await expect(object.ping()).rejects.toThrow(
+    (_wrapper, state) => {
+      expect(() => new FieldAlarmExport(state, env)).toThrow(
         'FieldAlarm declares alarm as a field',
       )
     },

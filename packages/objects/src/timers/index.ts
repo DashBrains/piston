@@ -1,13 +1,13 @@
 import { type ObjectClass } from '../durable-object.js'
 import { type Duration, parseDuration } from '../duration.js'
 import { isHandler, isReservedMethod } from '../rpc/names.js'
-import { runAllTimers, runDueTimers } from './runner.js'
-import { storeTimer } from './storage.js'
+import { runAllTimers, runDueTimers, trackAlarm } from './runner.js'
+import { hasDueTimer, storeTimer } from './storage.js'
 
 // Cloudflare stores an alarm as 64-bit nanoseconds, which end in the year 2262.
 const latestAlarm = 9_223_372_036_854
 
-export { runAllTimers }
+export { hasDueTimer, runAllTimers }
 export type { TimerArgs, TimerDelay, TimerMethod } from './types.js'
 
 export function hasCustomAlarm(instance: object, base: object): boolean {
@@ -96,17 +96,19 @@ export function addTimerAlarm<Wrapper extends object>(
   { object, state, postpone, instance, runInScope }: TimerAlarmExport<Wrapper>,
 ): void {
   Object.defineProperty(prototype, 'alarm', {
-    async value(this: Wrapper): Promise<void> {
-      if (await postpone(this)) return
+    value(this: Wrapper): Promise<void> {
+      const run = async () => {
+        if (await postpone(this)) return
 
-      const application = instance(this)
+        await runDueTimers({
+          className: object.name,
+          instance: instance(this),
+          state: state(this),
+          runInScope: (callback) => runInScope(this, callback),
+        })
+      }
 
-      await runDueTimers({
-        className: object.name,
-        instance: application,
-        state: state(this),
-        runInScope: (callback) => runInScope(this, callback),
-      })
+      return trackAlarm(state(this), run())
     },
   })
 }

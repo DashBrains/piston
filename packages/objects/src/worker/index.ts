@@ -10,7 +10,7 @@ import { runInCurrentObject } from '../rpc/current-object.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { isHandler, objectMethods } from '../rpc/names.js'
 import { objectResult } from '../rpc/result.js'
-import { addTimerAlarm, runAllTimers } from '../timers/index.js'
+import { addTimerAlarm, hasDueTimer, runAllTimers } from '../timers/index.js'
 import { type InsideHandlers, addInsideMethods } from './inside.js'
 
 export { durableObjectStub } from '../rpc/client.js'
@@ -51,6 +51,7 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
   class ObjectExport extends CloudflareObject<Env> {
     #application: Application<T> | undefined
+    #constructorFailure: { readonly error: unknown } | undefined
 
     constructor(ctx: DurableObjectState, env: Env) {
       super(ctx, env)
@@ -59,10 +60,26 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
       try {
         this.#open()
-      } catch {
-        // The event that woke this object opens it again and reports the error.
-        // Throwing here would stop an alarm before it can be postponed.
+      } catch (error) {
+        // A throw here fails the event, drops what the constructor wrote and
+        // makes Cloudflare create the object again for the next event.
+        if (!hasDueTimer(ctx.storage)) throw outgoingObjectError(error)
+
+        // With a timer due, the event can be its alarm. Cloudflare drops an
+        // alarm that keeps failing, so that event postpones it and then throws.
+        this.#constructorFailure = { error }
       }
+    }
+
+    /** Fails the event and resets the object, as a throw in the constructor does. */
+    #failConstructor(error: unknown): never {
+      const outgoing = outgoingObjectError(error)
+
+      this.ctx
+        .blockConcurrencyWhile(() => Promise.reject(outgoing))
+        .catch(() => {})
+
+      throw outgoing
     }
 
     #open(): Application<T> {
@@ -95,6 +112,10 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
     [applicationObject](): T {
       if (registered) requireObjectMarker(ObjectClass, this.ctx)
 
+      if (this.#constructorFailure !== undefined) {
+        this.#failConstructor(this.#constructorFailure.error)
+      }
+
       const application = this.#open()
 
       if ('error' in application) throw application.error
@@ -105,6 +126,12 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
     /** Cloudflare deletes an alarm that keeps failing, so ask for a new one. */
     async [postponeAlarm](): Promise<boolean> {
       if (registered && !canOpenObject(this.ctx.storage)) return true
+
+      if (this.#constructorFailure !== undefined) {
+        await this.ctx.storage.setAlarm(Date.now() + 60_000)
+        await this.ctx.storage.sync()
+        this.#failConstructor(this.#constructorFailure.error)
+      }
 
       try {
         this[applicationObject]()

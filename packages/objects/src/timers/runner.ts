@@ -34,15 +34,17 @@ export function retryDelaySeconds(
   )
 }
 
-/** Runs the timers that are due, and remembers the run for runAllTimers(). */
-export function runDueTimers(context: TimerExecution): Promise<void> {
-  const run = runDue(context)
-  alarmRuns.set(context.state, run)
+/** Remembers a running alarm, so that runAllTimers() can wait for it. */
+export function trackAlarm(
+  state: DurableObjectState,
+  run: Promise<void>,
+): Promise<void> {
+  alarmRuns.set(state, run)
 
   return run
 }
 
-async function runDue(context: TimerExecution): Promise<void> {
+export async function runDueTimers(context: TimerExecution): Promise<void> {
   const { className, instance, state, runInScope } = context
   const { storage } = state
   const { kv } = storage

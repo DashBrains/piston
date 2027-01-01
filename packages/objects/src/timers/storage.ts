@@ -33,6 +33,12 @@ export function nextTimerKey(kv: SyncKvStorage, dueAt: number): string {
   return `${duePrefix}${paddedSequence}:${crypto.randomUUID()}`
 }
 
+export function hasDueTimer({ kv }: DurableObjectStorage): boolean {
+  const first = firstTimer(kv)
+
+  return first !== undefined && first.timer.dueAt <= Date.now()
+}
+
 export function firstTimer(kv: SyncKvStorage): TimerRecord | undefined {
   for (const [key, timer] of kv.list<StoredTimer>({
     prefix: timerPrefix,

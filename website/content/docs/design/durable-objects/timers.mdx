@@ -58,7 +58,7 @@ Before a timer runs, Piston stores its next attempt and sets the alarm. It then 
 
 A timer can run more than once, just as [Cloudflare's alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) do. Write timer methods so that repeating the same call is safe.
 
-If an object migration or the constructor fails when the alarm fires, Piston logs the error and postpones the alarm by a minute. Pending timers stay untouched and do not count an attempt.
+If an object migration or the constructor fails when the alarm fires, the error is logged and Piston postpones the alarm by a minute. Pending timers stay untouched and do not count an attempt.
 
 On a registered object, `destroy()` clears pending timers and the alarm along with the rest of the object's storage, and a late alarm does nothing. Calling an unknown ID never stores a timer.
 
