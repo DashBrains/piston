@@ -1,7 +1,7 @@
+import { validationMessage } from '@pistonjs/core/messages'
 import { getTableColumns } from 'drizzle-orm'
 import { type SQLiteTable } from 'drizzle-orm/sqlite-core'
 import { type FieldSet, required } from '../fields/index.js'
-import { validationMessage } from './messages.js'
 import { RecordInvalid } from './record-invalid.js'
 
 export interface Validated {

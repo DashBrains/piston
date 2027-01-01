@@ -1,5 +1,5 @@
 import { type InferInsertModel, type InferSelectModel } from 'drizzle-orm'
-import { type FieldSet } from '../fields/index.js'
+import { type FieldSet, type PasswordField } from '../fields/index.js'
 import { type QueryMethods } from '../queries/index.js'
 import {
   type ModelTable,
@@ -44,6 +44,31 @@ type RequestFields<F extends FieldSet> = {
   ]: F[K] extends { readonly '~request': infer Input } ? Input : never
 }
 
+type PasswordNames<F extends FieldSet> = {
+  [K in keyof F]: F[K] extends PasswordField<F[K]['_']> ? K : never
+}[keyof F]
+
+type AtLeastOne<T> = {
+  [K in keyof T]-?: Pick<T, K> & Partial<T>
+}[keyof T]
+
+type Authentication<
+  F extends FieldSet,
+  Names extends keyof F = PasswordNames<F>,
+> = [Names] extends [never]
+  ? unknown
+  : {
+      /** Finds a record that matches the other fields and verifies its password. */
+      authenticateBy<M>(
+        this: abstract new (values: never) => M,
+        values: {
+          [K in Names]: Record<K, string> &
+            Partial<Record<Exclude<Names, K>, never>>
+        }[Names] &
+          AtLeastOne<Omit<Row<F>, Names>>,
+      ): Promise<M | null>
+    }
+
 /** What `toJSON()` returns. `Model` itself does not know its fields. */
 export type RecordJSON<M extends { readonly [jsonFields]: unknown }> =
   M[typeof jsonFields] extends object
@@ -87,9 +112,15 @@ export type ModelClass<
   Parents,
 > = Omit<
   Base,
-  'prototype' | 'fields' | 'table' | 'create' | keyof QueryMethods<Row<F>>
+  | 'prototype'
+  | 'fields'
+  | 'table'
+  | 'create'
+  | 'authenticateBy'
+  | keyof QueryMethods<Row<F>>
 > &
-  QueryMethods<Row<F>> & {
+  QueryMethods<Row<F>> &
+  Authentication<F> & {
     /**
      * Makes a record without saving it. Fields that the values leave out have
      * their default, or null. `id`, `createdAt` and `updatedAt` are undefined

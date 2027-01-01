@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import {
   formatUnsupportedBindings,
   readTestBindings,
+  testSecretKey,
 } from '../src/vitest/bindings.js'
 import { bin, fixtures, runPiston } from './support/models-fixture.js'
 
@@ -182,6 +183,132 @@ test('readTestBindings skips package checks for packages that are not installed'
     r2Buckets: { DB: 'DB', JOBS: 'JOBS', CACHE: 'CACHE' },
     unsupported: [],
   })
+})
+
+test('readTestBindings skips SECRET_KEY and SECRET_KEY_PREVIOUS secrets and keeps text overrides', async () => {
+  const dir = mkdtempSync(path.join(fixtures, 'copy-test-bindings-'))
+  tempDirs.push(dir)
+
+  writeCloudflareConfig(
+    dir,
+    [
+      '      SECRET_KEY: bindings.secret(),',
+      '      SECRET_KEY_PREVIOUS: bindings.secret(),',
+      '      STRIPE_KEY: bindings.secret(),',
+    ].join('\n'),
+  )
+
+  const withSecrets = await readTestBindings(dir, 'test', {
+    database: false,
+    jobs: false,
+    failedJobs: false,
+    storage: false,
+  })
+
+  expect(withSecrets).toMatchObject({
+    bindings: undefined,
+    unsupported: [{ name: 'STRIPE_KEY', type: 'secret' }],
+  })
+
+  writeCloudflareConfig(
+    dir,
+    "      SECRET_KEY: bindings.text('custom-test-secret-with-more-than-32-chars'),",
+  )
+
+  const withText = await readTestBindings(dir, 'test', {
+    database: false,
+    jobs: false,
+    failedJobs: false,
+    storage: false,
+  })
+
+  expect(withText).toMatchObject({
+    bindings: { SECRET_KEY: 'custom-test-secret-with-more-than-32-chars' },
+    unsupported: [],
+  })
+})
+
+test('pistonTest provides a fixed SECRET_KEY without config, skips secret warnings and lets a text binding win', async () => {
+  const root = copyStorageFixture()
+
+  writeFileSync(
+    path.join(root, 'test/secret_test.ts'),
+    `import { env } from 'cloudflare:workers'
+import { readSigned, signValue } from '@pistonjs/core/signing'
+import { expect, test } from 'vitest'
+
+test('provides SECRET_KEY for signing', async () => {
+  const bindingsMap = env as Record<string, unknown>
+  expect(typeof bindingsMap.SECRET_KEY).toBe('string')
+  expect((bindingsMap.SECRET_KEY as string).length).toBeGreaterThan(32)
+  expect(bindingsMap.SECRET_KEY).toBe(${JSON.stringify(testSecretKey)})
+  expect(bindingsMap.SECRET_KEY_PREVIOUS).toBeUndefined()
+
+  const signed = await signValue(env, { purpose: 'token', value: 'signed-in-test' })
+  expect(await readSigned(env, { purpose: 'token', signed })).toBe('signed-in-test')
+})
+`,
+  )
+
+  // Works without cloudflare.config.ts.
+  const withoutConfig = await runPiston(
+    root,
+    ['test', 'secret_test.ts'],
+    45_000,
+  )
+
+  expect(
+    withoutConfig.status,
+    withoutConfig.stdout + withoutConfig.stderr,
+  ).toBe(0)
+
+  expect(withoutConfig.stderr).not.toContain('Tests cannot provide')
+
+  // Works with SECRET_KEY and SECRET_KEY_PREVIOUS secrets and ignores .dev.vars.
+  writeFileSync(
+    path.join(root, '.dev.vars'),
+    'SECRET_KEY=dev-vars-value-that-tests-must-never-load-123456\n',
+  )
+
+  writeCloudflareConfig(
+    root,
+    [
+      '      SECRET_KEY: bindings.secret(),',
+      '      SECRET_KEY_PREVIOUS: bindings.secret(),',
+    ].join('\n'),
+  )
+
+  const withSecrets = await runPiston(root, ['test', 'secret_test.ts'], 45_000)
+  expect(withSecrets.status, withSecrets.stdout + withSecrets.stderr).toBe(0)
+  expect(withSecrets.stderr).not.toContain('Tests cannot provide')
+
+  // A text binding with the same name overrides the default test secret.
+  const customSecret = 'custom-app-test-secret-with-more-than-32-chars'
+
+  writeCloudflareConfig(
+    root,
+    `      SECRET_KEY: bindings.text(${JSON.stringify(customSecret)}),`,
+  )
+
+  writeFileSync(
+    path.join(root, 'test/secret_override_test.ts'),
+    `import { env } from 'cloudflare:workers'
+import { expect, test } from 'vitest'
+
+test('text SECRET_KEY overrides the default test secret', () => {
+  expect((env as Record<string, unknown>).SECRET_KEY).toBe(${JSON.stringify(customSecret)})
+})
+`,
+  )
+
+  const withText = await runPiston(
+    root,
+    ['test', 'secret_override_test.ts'],
+    45_000,
+  )
+
+  expect(withText.status, withText.stdout + withText.stderr).toBe(0)
+  expect(withText.stderr).not.toContain('Tests cannot provide')
 })
 
 test('pistonTest fails with the build error when a reserved binding has the wrong type', async () => {

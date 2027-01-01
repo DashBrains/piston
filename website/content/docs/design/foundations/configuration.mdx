@@ -11,7 +11,7 @@ features:
   Secrets Store integration: not designed
 ---
 
-Put application settings and secret names in `cloudflare.config.ts` at the application root. An application that only uses Piston's [generated config](/docs/design/foundations/generated-config) can omit the file.
+Put application settings and secret names in `cloudflare.config.ts` at the application root. New applications created with `create-piston` include `cloudflare.config.ts` with `SECRET_KEY: bindings.secret()` and a Worker name derived from the package name. An existing application that uses only Piston's [generated config](/docs/design/foundations/generated-config) and signs nothing can still omit the file.
 
 ## Declare settings and secrets
 
@@ -67,9 +67,21 @@ Create a `.dev.vars` file beside `cloudflare.config.ts` with one `NAME=value` li
 
 Pass `--secrets-file <file>` to [`piston deploy`](/docs/design/operations/deployment#secrets) on the first deploy, and update secrets on a deployed Worker later with `cf workers secrets update <name> --worker <worker> --type secret_text` or `--secrets-file`. Follow [Cloudflare's secrets guide](https://developers.cloudflare.com/workers/configuration/secrets/) for local file syntax and deployed Worker secrets.
 
+## Signing secret
+
+Signed cookies, [signed tokens](/docs/design/auth/authentication#signed-tokens) and [temporary file links](/docs/design/storage/attachments#temporary-links) derive their signing keys from `SECRET_KEY`, which must be a random string of at least 32 characters.
+
+- In a new application, `create-piston` writes `cloudflare.config.ts` declaring `SECRET_KEY: bindings.secret()` (so `piston types` gives `SECRET_KEY` the type `string`), `.dev.vars` with a random 64-character hex `SECRET_KEY` (mode `0600`, readable only by its owner, ignored by Git and never printed) and `.dev.vars.example` showing how to generate one with `openssl rand -hex 32`.
+- In a fresh clone without `.dev.vars`, `piston dev` still starts and prints a warning naming `SECRET_KEY` and `.dev.vars`. Copy `.dev.vars.example` to `.dev.vars` and fill in a value from `openssl rand -hex 32`.
+- In `piston test`, Piston always gives the test Worker a fixed test `SECRET_KEY` longer than 32 characters, with or without `cloudflare.config.ts`, without reading `.dev.vars`. It does not warn that `SECRET_KEY` or `SECRET_KEY_PREVIOUS` cannot be provided in tests. A `bindings.text()` entry named `SECRET_KEY` in `cloudflare.config.ts` overrides that test default.
+- On the first deploy (and on the first deploy of another environment such as staging), `piston deploy` stops if `SECRET_KEY` is missing from both `--secrets-file` and the live Worker, and tells you to generate one with `openssl rand -hex 32`. Generate a fresh value for each deployed environment rather than copying `.dev.vars`.
+- Existing applications that do not sign cookies, tokens or temporary links change nothing. When an existing application starts using them, add `SECRET_KEY: bindings.secret()` to `env` in `cloudflare.config.ts` (creating the file with `defineWorker({ name, env: { SECRET_KEY: bindings.secret() } })` if needed), add a random value from `openssl rand -hex 32` to `.dev.vars`, and set `SECRET_KEY` on deployed Workers with `cf workers secrets update SECRET_KEY --worker <worker> --type secret_text` or `--secrets-file`.
+
+See [Secret key and rotation](/docs/design/controllers/sessions#secret-key-and-rotation) for replacing `SECRET_KEY` without breaking active cookies, tokens or links through `SECRET_KEY_PREVIOUS`.
+
 ## Test settings and secrets
 
-The test Worker gets text and JSON values, KV namespaces and R2 buckets from `cloudflare.config.ts`. Tests use local storage for those KV and R2 bindings and ignore namespace IDs, bucket names and remote development options. Piston does not load secrets from `.dev.vars` or provision other custom service bindings for tests. To give a controller a fake secret for one request, call the Hono app directly with an environment that includes the fake value.
+The test Worker gets text and JSON values, KV namespaces and R2 buckets from `cloudflare.config.ts`, plus a fixed test `SECRET_KEY`. Tests use local storage for those KV and R2 bindings and ignore namespace IDs, bucket names and remote development options. Piston does not load secrets from `.dev.vars` or provision other custom service bindings for tests. To give a controller another fake secret for one request, call the Hono app directly with an environment that includes the fake value.
 
 ```ts
 import { env } from 'cloudflare:workers'

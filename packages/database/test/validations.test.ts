@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { validationMessage } from '@pistonjs/core/messages'
 import {
   Model,
   RecordInvalid,
@@ -9,7 +10,6 @@ import {
   integer,
   string,
 } from '../src/index.js'
-import { validationMessage } from '../src/validations/messages.js'
 import * as blog from './blog/index.js'
 import { createTables, recordSql } from './support/tables.js'
 

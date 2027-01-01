@@ -14,7 +14,7 @@ import {
   readDefinitions,
 } from '../associations/index.js'
 import { runQuery } from '../connection/index.js'
-import { type FieldSet, effectFields } from '../fields/index.js'
+import { type FieldSet, PasswordField, effectFields } from '../fields/index.js'
 import { Queryable } from '../queries/index.js'
 import {
   type ModelTable,
@@ -26,6 +26,7 @@ import {
   tableOf,
 } from '../records/index.js'
 import { inputSchema, nameRecord } from '../validations/index.js'
+import { authenticator } from './authenticate-by.js'
 import { changesBetween } from './changes.js'
 import {
   type BaseClass,
@@ -35,6 +36,11 @@ import {
   type updates,
 } from './types.js'
 import { saveRecord } from './save-record.js'
+import {
+  type SignedTokenOptions,
+  findSignedRecord,
+  signRecord,
+} from './signed-token.js'
 import { snapshot } from './snapshots.js'
 import { type SavedRow } from './write-row.js'
 
@@ -100,6 +106,18 @@ export abstract class Model extends Queryable {
 
     defineParents(WithFields.prototype, parents)
 
+    const passwords = Object.keys(fields).filter(
+      (name) => fields[name] instanceof PasswordField,
+    )
+
+    if (passwords.length > 0) {
+      Object.defineProperty(WithFields, 'authenticateBy', {
+        configurable: true,
+        writable: true,
+        value: authenticator(passwords),
+      })
+    }
+
     return WithFields as unknown as ModelClass<Base, FieldsOf<D>, ParentsOf<D>>
   }
 
@@ -108,8 +126,8 @@ export abstract class Model extends Queryable {
   }
 
   /**
-   * The rules of a new record for `permit()` in controllers. The two packages
-   * do not import each other, so they agree on this name.
+   * The rules of a new record for `permit()` in controllers. The core
+   * package does not import this one, so they agree on this name.
    */
   static '~input'(
     fields: readonly string[] = Object.keys(this.definedFields ?? {}),
@@ -132,6 +150,19 @@ export abstract class Model extends Queryable {
     await record.save()
 
     return record
+  }
+
+  /** Finds the current record for a token, or returns null for an invalid token. */
+  static findBySignedToken<M>(
+    this: abstract new (values: never) => M,
+    purpose: string,
+    token: unknown,
+  ): Promise<M | null> {
+    return findSignedRecord(
+      this as unknown as AnyModel,
+      purpose,
+      token,
+    ) as Promise<M | null>
   }
 
   static [loadRow](row: SavedRow): Model {
@@ -178,6 +209,22 @@ export abstract class Model extends Queryable {
    */
   save(): Promise<void> {
     return this.#inTurn(() => nameRecord(this, this.#save()))
+  }
+
+  /** Signs a token against the record's current saved values. */
+  async signedToken(
+    purpose: string,
+    options: SignedTokenOptions<keyof Updates<this> & string>,
+  ): Promise<string> {
+    const model = this.constructor as AnyModel
+
+    if (this.#state.kind === 'new') {
+      throw new Error(
+        `${model.name} has not been saved. Save the record before calling signedToken().`,
+      )
+    }
+
+    return signRecord(model, this.#savedId(model), purpose, options)
   }
 
   /**

@@ -1,4 +1,6 @@
 export { Field } from './field.js'
+export { PasswordField, password } from './password-field.js'
+export { Password, matchesPassword } from './password.js'
 export { required, requiredMessage } from './required.js'
 export { boolean, datetime, float, integer, string, text } from './types.js'
 export type { AnyField, FieldSet } from './field.js'

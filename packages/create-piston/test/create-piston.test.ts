@@ -3,7 +3,9 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -202,7 +204,67 @@ describe('create-piston CLI', () => {
       row.pnpmWs,
     )
 
+    const devVars = readFileSync(path.join(appDir, '.dev.vars'), 'utf8')
+    const match = /^SECRET_KEY=([0-9a-f]{64})\n$/.exec(devVars)
+    expect(match).not.toBeNull()
+    expect(res.stdout + res.stderr).not.toContain(match?.[1] ?? '')
+
+    if (process.platform !== 'win32') {
+      expect(statSync(path.join(appDir, '.dev.vars')).mode & 0o777).toBe(0o600)
+    }
+
+    const example = readFileSync(path.join(appDir, '.dev.vars.example'), 'utf8')
+    expect(example).toContain('openssl rand -hex 32')
+    expect(example).toContain('SECRET_KEY=')
+
+    const cloudflareConfig = readFileSync(
+      path.join(appDir, 'cloudflare.config.ts'),
+      'utf8',
+    )
+
+    expect(cloudflareConfig).toContain('SECRET_KEY: bindings.secret()')
+
     for (const text of row.out) expect(res.stdout).toContain(text)
+  })
+
+  test('generates a distinct random SECRET_KEY per app and derives a valid Worker name', async () => {
+    const first = await runCli([
+      '@acme/my_app.v2',
+      '--yes',
+      '--no-install',
+      '--no-git',
+    ])
+
+    const second = await runCli([
+      'other-app',
+      '--yes',
+      '--no-install',
+      '--no-git',
+    ])
+
+    expect(first.code).toBe(0)
+    expect(second.code).toBe(0)
+
+    const firstConfig = readFileSync(
+      path.join(first.cwd, '@acme/my_app.v2/cloudflare.config.ts'),
+      'utf8',
+    )
+
+    expect(firstConfig).toContain("name: 'acme-my-app-v2'")
+
+    const firstVars = readFileSync(
+      path.join(first.cwd, '@acme/my_app.v2/.dev.vars'),
+      'utf8',
+    )
+
+    const secondVars = readFileSync(
+      path.join(second.cwd, 'other-app/.dev.vars'),
+      'utf8',
+    )
+
+    expect(firstVars).toMatch(/^SECRET_KEY=[0-9a-f]{64}\n$/)
+    expect(secondVars).toMatch(/^SECRET_KEY=[0-9a-f]{64}\n$/)
+    expect(firstVars).not.toBe(secondVars)
   })
 
   test.each([

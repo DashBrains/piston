@@ -7,9 +7,10 @@ import {
   type Submission,
   type Submissions,
 } from '../forms/index.js'
+import { validationMessage } from '../messages/index.js'
 import { convertField } from './convert.js'
 import { InvalidInput } from './invalid-input.js'
-import { messagesByField, validationMessage } from './messages.js'
+import { messagesByField } from './messages.js'
 import {
   type HasInputRules,
   type ModelConstructor,

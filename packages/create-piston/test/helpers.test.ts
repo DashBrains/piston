@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -8,7 +9,7 @@ import {
   findLocalWorkspace,
   publishedDependencies,
 } from '../src/local.js'
-import { resolveTarget } from '../src/name.js'
+import { deriveWorkerName, resolveTarget } from '../src/name.js'
 import { quoteShellPath } from '../src/package-manager.js'
 import { renderFiles } from '../src/template.js'
 import { readVersions } from '../src/versions.js'
@@ -32,14 +33,27 @@ function makeTempDir(): string {
 
 describe('name, version, template and Windows helpers', () => {
   test.each([
-    ['my-app', 'my-app'],
-    ['MyApp', 'myapp'],
-    ['@acme/blog', '@acme/blog'],
-    ['my folder/my-app', 'my-app'],
-    ['.', 'existing-empty'],
-  ])('resolves valid directory %s to %s', (input, expected) => {
-    const cwd = path.join(makeTempDir(), 'existing-empty')
-    expect(resolveTarget(input, cwd).packageName).toBe(expected)
+    ['my-app', 'my-app', 'my-app'],
+    ['MyApp', 'myapp', 'myapp'],
+    ['@acme/blog', '@acme/blog', 'acme-blog'],
+    ['my_app.v2', 'my_app.v2', 'my-app-v2'],
+    ['my folder/my-app', 'my-app', 'my-app'],
+    ['.', 'existing-empty', 'existing-empty'],
+  ])(
+    'resolves valid directory %s to package %s and Worker %s',
+    (input, expectedPackage, expectedWorker) => {
+      const cwd = path.join(makeTempDir(), 'existing-empty')
+      const target = resolveTarget(input, cwd)
+      expect(target.packageName).toBe(expectedPackage)
+      expect(target.workerName).toBe(expectedWorker)
+    },
+  )
+
+  test('derives valid Worker names up to 63 characters without trailing hyphens', () => {
+    expect(deriveWorkerName('@acme/my_app.v2')).toBe('acme-my-app-v2')
+    expect(deriveWorkerName('my-app-')).toBe('my-app')
+    expect(deriveWorkerName('a'.repeat(70))).toBe('a'.repeat(63))
+    expect(deriveWorkerName(`${'a'.repeat(62)}.b`)).toBe('a'.repeat(62))
   })
 
   test.each([
@@ -58,8 +72,12 @@ describe('name, version, template and Windows helpers', () => {
     const versions = readVersions()
     expect(findLocalWorkspace('0.2.0')).toBeUndefined()
 
+    const secretKey = randomBytes(32).toString('hex')
+
     const files = renderFiles({
       packageName: 'blog',
+      workerName: 'blog',
+      secretKey,
       piston: publishedDependencies('0.2.0'),
       peers: versions.peers,
       eslint: true,
@@ -68,10 +86,31 @@ describe('name, version, template and Windows helpers', () => {
     })
 
     const paths = files.map((file) => file.path)
+    expect(paths).toContain('cloudflare.config.ts')
+    expect(paths).toContain('.dev.vars')
+    expect(paths).toContain('.dev.vars.example')
     expect(paths).toContain('app/jobs/application_job.ts')
     expect(paths).toContain('app/objects/application_object.ts')
     expect(paths).toContain('eslint.config.mjs')
     expect(paths).not.toContain('pnpm-workspace.yaml')
+
+    const cloudflareConfig = files.find(
+      (file) => file.path === 'cloudflare.config.ts',
+    )
+
+    expect(cloudflareConfig?.content).toContain("name: 'blog'")
+    expect(cloudflareConfig?.content).toContain('SECRET_KEY: bindings.secret()')
+
+    const devVars = files.find((file) => file.path === '.dev.vars')
+    expect(devVars?.content).toBe(`SECRET_KEY=${secretKey}\n`)
+    expect(devVars?.mode).toBe(0o600)
+
+    const devVarsExample = files.find(
+      (file) => file.path === '.dev.vars.example',
+    )
+
+    expect(devVarsExample?.content).toContain('openssl rand -hex 32')
+    expect(devVarsExample?.content).toContain('SECRET_KEY=')
 
     const manifest = JSON.parse(
       files.find((file) => file.path === 'package.json')?.content ?? '{}',

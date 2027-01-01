@@ -44,7 +44,13 @@ export async function checkSecrets(
     ? `Use cf workers secrets update <name> --worker ${worker.name} --type secret_text or pass --secrets-file <file>.`
     : 'Pass --secrets-file <file> to set secrets on the first deploy.'
 
-  return [`Missing Worker secrets: ${missing.join(', ')}. ${action}`]
+  const generateHint = missing.includes('SECRET_KEY')
+    ? ' Generate SECRET_KEY with openssl rand -hex 32.'
+    : ''
+
+  return [
+    `Missing Worker secrets: ${missing.join(', ')}. ${action}${generateHint}`,
+  ]
 }
 
 async function namesInFile(root: string, file: string): Promise<Set<string>> {

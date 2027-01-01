@@ -1,3 +1,6 @@
+import { env } from 'cloudflare:workers'
+import { type Duration } from '@pistonjs/core/duration'
+import { readSigned, signValue } from '@pistonjs/core/signing'
 import { keyForPublicPath, pathForPublicKey } from './file-keys.js'
 import { StoredFileNotFound, fileResponse } from './files/index.js'
 
@@ -13,7 +16,9 @@ type PublicFilesMiddleware = (
 
 let mount: string | undefined
 
-/** Serves public file fields from the application's bucket. */
+const temporaryPrefix = 'temporary/'
+
+/** Serves public and temporary file links from the application's bucket. */
 export function publicFiles(path = '/files'): PublicFilesMiddleware {
   if (!/^(?:\/[a-zA-Z0-9_-]+)+$/.test(path)) {
     throw new TypeError('publicFiles() needs a path such as "/files".')
@@ -34,12 +39,22 @@ export function publicFiles(path = '/files'): PublicFilesMiddleware {
     if (pathname === path) return context.notFound()
     if (!pathname.startsWith(prefix)) return next()
 
-    const key = keyForPublicPath(pathname.slice(prefix.length))
+    const relativePath = pathname.slice(prefix.length)
+    const isTemporary = relativePath.startsWith(temporaryPrefix)
+
+    const key = isTemporary
+      ? await readSigned(env, {
+          purpose: 'file-link',
+          signed: relativePath.slice(temporaryPrefix.length),
+        })
+      : keyForPublicPath(relativePath)
 
     if (key === undefined) return context.notFound()
 
     try {
-      return await fileResponse(key, request)
+      return await fileResponse(key, request, {
+        cache: isTemporary ? 'private' : 'public',
+      })
     } catch (error) {
       if (error instanceof StoredFileNotFound) return context.notFound()
 
@@ -57,12 +72,7 @@ export function publicFileURL(key: string | undefined): string | undefined {
 }
 
 export function requirePublicFileURL(key: string | undefined): string {
-  if (mount === undefined) {
-    throw new Error(
-      'Add r.use(publicFiles()) at the start of config/routes.ts.',
-    )
-  }
-
+  requireMount()
   const url = publicFileURL(key)
 
   if (url === undefined) {
@@ -70,4 +80,33 @@ export function requirePublicFileURL(key: string | undefined): string {
   }
 
   return url
+}
+
+export async function temporaryFileURL(
+  key: string | undefined,
+  expiresIn: Duration,
+): Promise<string> {
+  const path = requireMount()
+
+  if (key === undefined) {
+    throw new Error('Save the file before calling temporaryUrl().')
+  }
+
+  const signed = await signValue(env, {
+    purpose: 'file-link',
+    value: key,
+    expiresIn,
+  })
+
+  return `${path}/${temporaryPrefix}${signed}`
+}
+
+function requireMount(): string {
+  if (mount === undefined) {
+    throw new Error(
+      'Add r.use(publicFiles()) at the start of config/routes.ts.',
+    )
+  }
+
+  return mount
 }

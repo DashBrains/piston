@@ -138,6 +138,9 @@ test('a production build keeps class names and omits development details', async
   server = await preview({ ...config, preview: { port: 0 } })
 
   expect(chunks.length).toBeGreaterThan(0)
+
+  const compressed = await request('/compressed')
+  expect(await compressed.text()).toBe('Compressed once')
   expect(chunks.some((chunk) => chunk.includes('Stack trace'))).toBe(false)
 
   const response = await request('/crash')

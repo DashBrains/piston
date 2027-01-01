@@ -22,19 +22,35 @@ export function modelTest(
   })
 
   const fileFields = fields.filter((field) => field.type === 'file')
+  const passwords = fields.filter((field) => field.type === 'password')
+
+  const plainFields = fields.filter(
+    (field) => field.type !== 'file' && field.type !== 'password',
+  )
 
   const assertion = !hasFields
     ? ['  expect(found.id).toBe(record.id)']
-    : fileFields.length === 0
+    : fileFields.length === 0 && passwords.length === 0
       ? ['  expect(found).toMatchObject(values)']
       : [
           '  expect(found).toMatchObject({',
-          ...(fields.length > fileFields.length ? ['    ...values,'] : []),
+          ...(passwords.length === 0 && plainFields.length > 0
+            ? ['    ...values,']
+            : plainFields.map(
+                ({ inputName }) => `    ${inputName}: values.${inputName},`,
+              )),
           ...fileFields.map(
             ({ inputName }) =>
               `    ${inputName}: { name: values.${inputName}.name, type: values.${inputName}.type, size: values.${inputName}.size },`,
           ),
+          ...(plainFields.length === 0 && fileFields.length === 0
+            ? ['    id: record.id,']
+            : []),
           '  })',
+          ...passwords.map(
+            ({ inputName, required }) =>
+              `  expect(await found.${inputName}${required ? '.' : '?.'}matches(values.${inputName})).toBe(true)`,
+          ),
         ]
 
   const code = [

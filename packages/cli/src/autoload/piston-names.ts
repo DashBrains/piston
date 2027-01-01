@@ -21,6 +21,7 @@ export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
     'string',
     'text',
     'integer',
+    'password',
     'float',
     'boolean',
     'datetime',

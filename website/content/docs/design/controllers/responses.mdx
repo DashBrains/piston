@@ -25,7 +25,7 @@ An action can return plain data, a record, a list, a `Response` or nothing.
 - Returning nothing (`undefined`) sends an empty body with status 204, unless the action set a status on `this.c` (such as `this.c.status(202)`).
 - Returning any other value (including `null`, plain objects, arrays or model records) sends JSON with status 200, or status 201 for a resource `create` action drawn with `r.resources()`, unless the action set a status on `this.c`.
 
-Headers, cookies (`set-cookie`) and a custom `content-type` set on `this.c` by middleware or the action are kept on `render`, `redirect`, `json` and plain return values. A `Response` that you build yourself in an action holds only its own headers. One that `rescue` returns also gets those of `this.c`, and its own win.
+Headers, cookies (`set-cookie`) and a custom `content-type` set on `this.c` by middleware, before hooks or the action are kept on `render`, `redirect`, `json`, plain return values, a `Response` returned by an action or before hook and a returned `StoredFile`. On a returned `Response` or one that `rescue` returns, the response's own headers win and cookies from both are kept in order. On a returned `StoredFile`, headers set on `this.c` win over the file's defaults.
 
 ## Response helpers
 
@@ -48,7 +48,7 @@ export class Member extends ApplicationModel.fields({
 }) {}
 ```
 
-`hidden()` omits `passwordHash` from `toJSON()` on the record itself and when the record is serialized through an included association. Form helpers (`this.form()`) also omit `hidden()` fields' values. The field still saves, updates, queries and keeps its TypeScript type, and a server-rendered view can still read and print `member.passwordHash` directly. A copy such as `{ ...member }` leaves it out too. A row that you read through Drizzle directly is not a record, so it holds every column.
+`hidden()` omits `passwordHash` from `toJSON()` on the record itself and when the record is serialized through an included association. Form helpers (`this.form()`) also omit `hidden()` fields' values. The field still saves, updates, queries and keeps its TypeScript type, and a server-rendered view can still read and print `member.passwordHash` directly. A copy such as `{ ...member }` leaves it out too. A row that you read through Drizzle directly is not a record, so it holds every column. For passwords, [`password()`](/docs/design/auth/authentication#password-fields) is always hidden and hashes automatically.
 
 ## Error answers
 

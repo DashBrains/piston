@@ -1,5 +1,5 @@
+import { type Duration, parseDuration } from '@pistonjs/core/duration'
 import { type ObjectClass } from '../durable-object.js'
-import { type Duration, parseDuration } from '../duration.js'
 import { isHandler, isReservedMethod } from '../rpc/names.js'
 import { runAllTimers, runDueTimers, trackAlarm } from './runner.js'
 import { hasDueTimer, storeTimer } from './storage.js'
@@ -67,7 +67,7 @@ export async function scheduleTimer(
   const now = Date.now()
 
   // A timer without a delay still gets an alarm of its own.
-  const milliseconds = Math.max(1, parseDuration(delay, now))
+  const milliseconds = Math.max(1, parseDuration(delay, 'A delay'))
   const dueAt = now + milliseconds
 
   if (dueAt > latestAlarm) {

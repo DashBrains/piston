@@ -9,6 +9,7 @@ const zod = {
   boolean: 'boolean',
   datetime: 'date',
   file: 'file',
+  password: 'string',
 } as const
 
 type Method = readonly [name: string, argument?: string]
@@ -34,6 +35,9 @@ function fieldDefinition(field: ParsedField, kind: FieldKind): string {
     if (field.public) methods.push(['public'])
     if (field.hidden) methods.push(['hidden'])
     if (isZod && !field.required) methods.push(['optional'])
+  } else if (field.type === 'password') {
+    if (field.min !== undefined) methods.push(['min', String(field.min)])
+    if (field.max !== undefined) methods.push(['max', String(field.max)])
   } else if (field.type !== 'references') {
     const requiredText =
       isZod &&
@@ -108,6 +112,13 @@ export function fieldClass(
 }
 
 export function sample(field: ValueField, kind: FieldKind = 'form'): string {
+  if (field.type === 'password') {
+    const value = 'sample password'.slice(0, field.max)
+    const min = field.min ?? 8
+
+    return value.length >= min ? literal(value) : `'x'.repeat(${min})`
+  }
+
   if (field.type === 'file') {
     return field.mime === undefined
       ? 'sampleFile()'

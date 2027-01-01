@@ -6,6 +6,7 @@ export {
   holdsFile,
   innerType,
   isBlankFile,
+  isPasswordType,
   toBoolean,
   unwrap,
 } from './convert.js'

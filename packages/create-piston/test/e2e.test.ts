@@ -1,5 +1,11 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -64,11 +70,25 @@ test('a new application passes its own scripts outside the workspace, also with 
 
     expect(existsSync(path.join(appDir, 'eslint.config.mjs'))).toBe(true)
 
+    const devVars = readFileSync(path.join(appDir, '.dev.vars'), 'utf8')
+    const secretMatch = /^SECRET_KEY=([0-9a-f]{64})\n$/.exec(devVars)
+    expect(secretMatch).not.toBeNull()
+    const generatedSecret = secretMatch?.[1] ?? ''
+
+    expect(createResult.stdout + createResult.stderr).not.toContain(
+      generatedSecret,
+    )
+
+    if (process.platform !== 'win32') {
+      expect(statSync(path.join(appDir, '.dev.vars')).mode & 0o777).toBe(0o600)
+    }
+
     const run = (...args: readonly string[]) => runChecked('pnpm', args, appDir)
 
     // First, as in a fresh clone where nothing has been generated yet.
     await run('typecheck')
-    await run('test')
+    const initialTest = await run('test')
+    expect(initialTest.stderr).not.toContain('Tests cannot provide')
     await run('lint', '--max-warnings', '0')
     await run('build')
     expect((await run('routes')).stdout).toContain('HomeController#index')
@@ -76,6 +96,34 @@ test('a new application passes its own scripts outside the workspace, also with 
     expect(
       (await runChecked('git', ['check-ignore', '.dev.vars'], appDir)).stdout,
     ).toBe('.dev.vars\n')
+
+    await expect(
+      execFileAsync('git', ['check-ignore', '.dev.vars.example'], {
+        cwd: appDir,
+      }),
+    ).rejects.toThrow()
+
+    await writeFile(
+      path.join(appDir, 'test/secret_test.ts'),
+      `import { env } from 'cloudflare:workers'
+import { readSigned, signValue } from '@pistonjs/core/signing'
+import { expect, expectTypeOf, test } from 'vitest'
+
+test('SECRET_KEY is typed as string and signing works in tests', async () => {
+  expectTypeOf<typeof env.SECRET_KEY>().toEqualTypeOf<string>()
+  expect(env.SECRET_KEY.length).toBeGreaterThan(32)
+  expect(env.SECRET_KEY).not.toBe(${JSON.stringify(generatedSecret)})
+
+  const signed = await signValue(env, { purpose: 'token', value: 'hello' })
+  expect(await readSigned(env, { purpose: 'token', signed })).toBe('hello')
+})
+`,
+    )
+
+    await run('typecheck')
+    const secretTest = await run('test')
+    expect(secretTest.stderr).not.toContain('Tests cannot provide')
+    await run('lint', '--max-warnings', '0')
 
     await mkdir(path.join(appDir, 'lib'))
 
@@ -109,6 +157,7 @@ export default {
   worker: defineWorker({
     name: 'starter-app',
     env: {
+      SECRET_KEY: bindings.secret(),
       LABEL: { type: 'text', value: 'public' },
       API_TOKEN: bindings.secret(),
       SETTINGS: bindings.json({ limit: 3 }),

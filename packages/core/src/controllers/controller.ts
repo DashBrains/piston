@@ -3,6 +3,7 @@ import {
   type ContentfulStatusCode,
   type RedirectStatusCode,
 } from 'hono/utils/http-status'
+import { Cookies } from '../cookies/index.js'
 import { type ErrorPage, answerError } from '../errors/index.js'
 import {
   type Form,
@@ -42,9 +43,15 @@ export class Controller {
   /** Shows the page of a failed form again, or returns nothing without one. */
   declare [showForm]?: (error: unknown) => Promise<Response | undefined>
   readonly #formNames = new Set<string>()
+  #cookies?: Cookies
 
   constructor(c: ControllerContext) {
     this.c = c
+  }
+
+  /** The cookies of this request. */
+  get cookies(): Cookies {
+    return (this.#cookies ??= new Cookies(this.c))
   }
 
   /** The input of the request. Its types come from what checks it. */

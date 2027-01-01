@@ -273,6 +273,35 @@ test('piston dev uses declared bindings and warns once about a missing secret', 
   expect(await server.stop()).toBe(130)
 })
 
+test('piston dev starts without .dev.vars and warns about missing SECRET_KEY', async () => {
+  const root = copyFixture('app')
+
+  writeFileSync(
+    path.join(root, 'cloudflare.config.ts'),
+    `import { bindings, defineWorker } from '../../../dist/config/index.js'
+    export default {
+      worker: defineWorker({
+        name: 'fixture',
+        env: {
+          SECRET_KEY: bindings.secret(),
+        },
+      }),
+    }`,
+  )
+
+  const server = await startDev(root)
+  const response = await fetch(server.url)
+  expect(response.status).toBe(200)
+
+  const log = server.stdout() + server.stderr()
+
+  const warnings = log.split('\n').filter((line) => line.includes('SECRET_KEY'))
+
+  expect(warnings).toHaveLength(1)
+  expect(warnings[0]).toContain('.dev.vars')
+  expect(await server.stop()).toBe(130)
+})
+
 test('piston dev uses a cloudflare.config.ts that is added while it runs', async () => {
   const root = copyFixture('app')
 

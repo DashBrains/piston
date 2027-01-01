@@ -1,5 +1,5 @@
+import { type Duration } from '@pistonjs/core/duration'
 import { type DurableObject } from '../durable-object.js'
-import { type Duration } from '../duration.js'
 import { type ReservedMethod } from '../rpc/names.js'
 
 export type TimerDelay = Duration

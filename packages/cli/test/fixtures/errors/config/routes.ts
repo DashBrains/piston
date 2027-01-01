@@ -25,6 +25,17 @@ export default routes((r) => {
     }),
   )
 
+  r.get('/compressed', () => {
+    const body = new Blob(['Compressed once'])
+      .stream()
+      .pipeThrough(new CompressionStream('gzip'))
+
+    return new Response(body, {
+      encodeBody: 'manual',
+      headers: { 'content-encoding': 'gzip' },
+    })
+  })
+
   r.root(AccountsController, 'show')
   r.get('/plan/:plan', AccountsController, 'plan')
   r.get('/hook', AccountsController, 'hookError')

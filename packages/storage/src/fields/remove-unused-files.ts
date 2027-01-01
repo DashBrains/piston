@@ -2,12 +2,12 @@ import { Model } from '@pistonjs/database'
 import { primaryModelReads } from '@pistonjs/database/worker'
 import { getTableColumns, getTableName, sql } from 'drizzle-orm'
 import { type SQLiteColumn, type SQLiteTable } from 'drizzle-orm/sqlite-core'
-import { listFilePages, removeFiles } from '../bucket-files.js'
 import {
   type Duration,
   millisecondsPerUnit,
   parseDuration,
-} from '../duration.js'
+} from '@pistonjs/core/duration'
+import { listFilePages, removeFiles } from '../bucket-files.js'
 import { filePrefix } from '../file-keys.js'
 import { FileField } from './file-field.js'
 
@@ -162,10 +162,8 @@ function minimumAge(duration: Duration): number {
   const age = parseDuration(duration, 'olderThan')
 
   // R2 dates completed puts. The row write follows the file puts in the same save.
-  if (!Number.isSafeInteger(age) || age < millisecondsPerUnit.day) {
-    throw new RangeError(
-      'olderThan must be at least 1 day and within a safe duration.',
-    )
+  if (age < millisecondsPerUnit.day) {
+    throw new RangeError('olderThan must be at least 1 day.')
   }
 
   return age

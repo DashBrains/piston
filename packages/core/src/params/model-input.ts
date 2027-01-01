@@ -1,8 +1,8 @@
 import { type ZodObject } from 'zod'
 
 /**
- * What a model gives to controllers. The two packages do not import each other,
- * so they agree on these names.
+ * What a model gives to controllers. This package does not import the
+ * database package, so they agree on these names.
  */
 export interface HasInputRules {
   '~input'(fields?: readonly string[]): ZodObject

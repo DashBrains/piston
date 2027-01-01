@@ -2,7 +2,7 @@ import {
   type Duration,
   millisecondsPerUnit,
   parseDuration,
-} from './duration.js'
+} from '@pistonjs/core/duration'
 import { type ObjectResult, objectResult } from './rpc/result.js'
 
 export type CacheDuration = Duration
@@ -27,7 +27,7 @@ export class ObjectCache {
     load: () => T | PromiseLike<T>,
   ): Promise<ObjectResult<T>> {
     const now = Date.now()
-    const milliseconds = parseDuration(duration, now)
+    const milliseconds = parseDuration(duration, 'A cache duration')
     const kv = this.storage.kv
 
     if (now >= this.#sweepAt) this.#sweep(kv, now)

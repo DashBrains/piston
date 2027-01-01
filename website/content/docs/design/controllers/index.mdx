@@ -9,10 +9,11 @@ features:
 ---
 
 <Callout title="Draft">
-  Returning plain data as JSON, `render`, `redirect`, `json`, `this.params`,
-  `ApplicationForm`, `this.form()`, `rescue`, `static errorPage`,
-  `ApplicationError`, `static before`, `static skipBefore` and `hidden()` fields
-  are agreed and built in `@pistonjs/core` and `@pistonjs/database`.
+  Returning plain data as JSON, `render`, `redirect`, `json`, `this.cookies`,
+  `this.cookies.signed`, `this.params`, `ApplicationForm`, `this.form()`,
+  `rescue`, `static errorPage`, `ApplicationError`, `static before`, `static
+  skipBefore` and `hidden()` fields are agreed and built in `@pistonjs/core` and
+  `@pistonjs/database`.
 </Callout>
 
 A controller groups the actions for one resource. Every public method that takes no arguments is an action. An action that returns a record, a list or plain data sends it as JSON.
@@ -38,9 +39,9 @@ export class FeedsController extends ApplicationController {
 
 ## Other responses
 
-Use `this.render()` for a Hono JSX page (with `this.form()` for form helpers; see [Views](/docs/design/controllers/views)), `this.redirect()` to send the visitor to another page of the site and `this.json(data, 201)` to send JSON with another status. `this.c` exposes the Hono `Context` directly, and returning a `Response` sends it as it is. Returning nothing sends status 204 unless the action sets a different status on `this.c`. Override `rescue` or set `static errorPage` to customize error responses (see [Errors](/docs/design/foundations/errors)).
+Use `this.render()` for a Hono JSX page (with `this.form()` for form helpers; see [Views](/docs/design/controllers/views)), `this.redirect()` to send the visitor to another page of the site, `this.json(data, 201)` to send JSON with another status and `this.cookies` or `this.cookies.signed` to read and write cookies (see [Sessions and cookies](/docs/design/controllers/sessions)). `this.c` exposes the Hono `Context` directly, and returning a `Response` keeps its body and status along with headers and cookies set on `this.c`. Returning nothing sends status 204 unless the action sets a different status on `this.c`. Override `rescue` or set `static errorPage` to customize error responses (see [Errors](/docs/design/foundations/errors)).
 
-A field marked `hidden()` (such as `string().hidden()`) is left out when a record becomes JSON, so an action does not return a password hash by accident. Form helpers (`this.form()`) also omit `hidden()` fields, while a server-rendered view can still read the property directly.
+A field marked `hidden()` (such as `string().hidden()`) or declared with [`password()`](/docs/design/auth/authentication#password-fields) is left out when a record becomes JSON, so an action does not return a secret or password hash by accident. Form helpers (`this.form()`) also omit values for `hidden()` and `password()` fields, while a server-rendered view can still read a `hidden()` property directly.
 
 ## Before actions
 

@@ -1,26 +1,106 @@
 ---
 title: Sessions and cookies
-description: State that follows a browser between requests.
+description: Reading, writing and signing cookies in controllers, rotating SECRET_KEY and storing sessions in a model.
 features:
-  Session storage: not designed
-  Signed cookies: not designed
-  Rotating secrets: not designed
+  Cookies in controllers: built
+  Signed cookies: built
+  Rotating secrets: built
+  Session model generator: designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Status">
+  `this.cookies`, `this.cookies.signed` and secret rotation through
+  `SECRET_KEY_PREVIOUS` are built in `@pistonjs/core`. The `Session` model comes
+  with the planned [`piston generate auth`](/docs/design/auth/authentication)
+  generator.
 </Callout>
 
-A session stores small per-visitor state, such as a signed-in user ID, across browser requests.
+Every controller has a `this.cookies` jar for the current request. It reads cookies sent by the browser, writes `Set-Cookie` headers with safe defaults and signs cookies with `SECRET_KEY`.
 
-## To settle
+## Reading, writing and deleting cookies
 
-- Whether sessions live in a signed cookie, a database or a Durable Object
-- Which cookie settings Piston uses by default
-- How an application ends a user's sessions on every device
-- How an operator rotates session signing secrets
+```ts title="app/controllers/preferences_controller.ts"
+export class PreferencesController extends ApplicationController {
+  show() {
+    const theme = this.cookies.get('theme') ?? 'light'
+    return { theme }
+  }
+
+  update() {
+    this.cookies.set('theme', 'dark', { expiresIn: '30 days' })
+    return this.redirect('/')
+  }
+
+  destroy() {
+    this.cookies.delete('theme')
+    return this.redirect('/')
+  }
+}
+```
+
+- `this.cookies.get(name)` returns the cookie value as a `string`, or `undefined` when absent. Reading after `set()` or `delete()` in the same request returns the new state.
+- `this.cookies.set(name, value, options?)` writes a `Set-Cookie` header.
+- `this.cookies.delete(name, { path?, domain? })` expires the cookie with `Max-Age=0`. A cookie set with a custom `path` or `domain` needs the same `path` and `domain` when you delete it.
+
+Cookies set on `this.cookies` stay on every kind of answer: `this.render()`, `this.redirect()`, `this.json()`, plain data, empty responses, a returned `new Response()` (including read-only responses such as `Response.redirect()`), a returned `StoredFile`, an error response from `rescue`, a before hook that returns a response and a controller under `r.inside()`.
+
+## Options and defaults
+
+| Option      | Default                                    | Notes                                                                               |
+| ----------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `expiresIn` | Session cookie (no `Max-Age`)              | A whole number of `seconds`, `minutes`, `hours` or `days`, sent as `Max-Age`        |
+| `path`      | `'/'`                                      | Sent on the whole site unless narrowed                                              |
+| `domain`    | Omitted                                    | Restricted to the current host by default                                           |
+| `sameSite`  | `'Lax'`                                    | Accepts `'Lax'`, `'Strict'` or `'None'`                                             |
+| `httpOnly`  | `true`                                     | Keeps browser scripts from reading the cookie                                       |
+| `secure`    | `true` over `https:`, `false` over `http:` | Keeps `localhost` working in development while protecting production HTTPS requests |
+
+## Signed cookies
+
+Use `this.cookies.signed` for values that the visitor may not change, such as a session ID.
+
+```ts
+await this.cookies.signed.set('session', String(session.id), {
+  expiresIn: '30 days',
+})
+
+const sessionId = await this.cookies.signed.get('session')
+this.cookies.delete('session')
+```
+
+Piston signs cookies with HMAC-SHA256 using a key derived from `SECRET_KEY` with HKDF for the `cookie` purpose, so a signed token or temporary file link never passes as a signed cookie. The signature covers the cookie's name, its host and the time it expires. `get()` returns `undefined` for a value under another name and for an expired one, even if a browser still sends it.
+
+One Worker can serve many hosts, such as one for each customer. A signed cookie works only on the host that set it, or on the host and its subdomains when you pass `domain`, as in a browser. A session cookie from one customer's site is therefore refused on another's.
+
+Deleting a cookie removes it from the browser only. Someone who copied it can send it until it expires, and a signed cookie without `expiresIn` never expires. Keep a session in a model, so that deleting its row ends it.
+
+A signed cookie is tamper-evident, not encrypted. Anyone can base64-decode its payload, so store opaque IDs rather than private data.
+
+`this.cookies.signed.get()` returns `undefined` without reading `SECRET_KEY` when no cookie with that name is present. Reading a well-formed signed cookie or calling `this.cookies.signed.set()` without `SECRET_KEY` throws an error that names the binding and `.dev.vars`.
+
+## Limits
+
+Browsers keep at most 4,096 bytes per cookie and can drop longer ones silently. `this.cookies.set()` and `this.cookies.signed.set()` measure the full serialized `Set-Cookie` header (name, value and attributes) in UTF-8 bytes and throw a `RangeError` above 4,096 bytes without sending the cookie. Store larger state in a model and put only its ID in the cookie.
+
+Browsers also cap cookie lifetimes at 400 days. Piston does not reject a longer `expiresIn`, so a browser shortens any cookie above 400 days on its own. Keep cookie lifetimes at or below 400 days.
+
+## Secret key and rotation
+
+Signed cookies, [signed tokens](/docs/design/auth/authentication#signed-tokens) and [temporary file links](/docs/design/storage/attachments#temporary-links) all derive their signing keys from `SECRET_KEY` with HKDF. `SECRET_KEY` must be a random string of at least 32 characters (`openssl rand -hex 32` produces 64 hex characters). See [Configuration and secrets](/docs/design/foundations/configuration#signing-secret) for how new applications, tests and deploys set it.
+
+To replace `SECRET_KEY` without signing out visitors or breaking active tokens and temporary links, use `SECRET_KEY_PREVIOUS`:
+
+1. Add `SECRET_KEY_PREVIOUS: bindings.secret()` alongside `SECRET_KEY` in `cloudflare.config.ts`.
+2. Copy the current `SECRET_KEY` value into `SECRET_KEY_PREVIOUS` and set `SECRET_KEY` to a new random value from `openssl rand -hex 32`, using `cf workers secrets update` or `piston deploy --secrets-file`.
+3. While both secrets are set, Piston signs all new values with `SECRET_KEY` and verifies values signed with either `SECRET_KEY` or `SECRET_KEY_PREVIOUS`. `SECRET_KEY_PREVIOUS` must also be at least 32 characters when non-empty.
+4. Once old cookies, tokens and links have expired (or when you want to revoke them), remove `SECRET_KEY_PREVIOUS` from the Worker (or set it to an empty string) and remove the binding from `cloudflare.config.ts`.
+
+## Sessions
+
+Piston does not include a cookie-based session store. Sessions are rows in a `Session` model written by the planned [`piston generate auth`](/docs/design/auth/authentication#planned-sign-in-generator) generator, with the session ID stored in a signed cookie through `this.cookies.signed`. Because each sign-in is a database row, deleting a user's rows signs them out on every device.
 
 ## References
 
 - [Rails: Session and cookies](https://guides.rubyonrails.org/action_controller_overview.html)
 - [Hono: cookie helper](https://hono.dev/docs/helpers/cookie)
+- [RFC 6265bis: Cookie storage limits](https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis)

@@ -16,12 +16,17 @@ export function convertField(
 ): Promise<unknown> {
   const repeated = source === 'text' && Array.isArray(value)
 
+  // A form never shows a saved password, so a blank one says nothing about it.
+  if (source === 'text' && isPasswordType(type) && value === '') {
+    return Promise.resolve(blankValue(type))
+  }
+
   if (source === 'text' && holdsFile(type)) {
     const chosen = (repeated ? value : [value]).filter(
       (item) => !isBlankFile(item),
     )
 
-    if (chosen.length === 0) return Promise.resolve(blankFileValue(type))
+    if (chosen.length === 0) return Promise.resolve(blankValue(type))
 
     return convert(type, acceptsList(type) ? chosen : chosen.at(-1), source)
   }
@@ -40,6 +45,11 @@ export function holdsFile(type: Type): boolean {
   return def.type === 'file' || (def.type === 'array' && holdsFile(def.element))
 }
 
+/** The type of a model's `password()` field, which marks it. */
+export function isPasswordType(type: Type): boolean {
+  return 'password' in unwrap(type)._zod.bag
+}
+
 /**
  * A browser sends a nameless, empty file for an input where nobody chose one.
  * workerd reads that as an empty text.
@@ -51,8 +61,8 @@ export function isBlankFile(value: unknown): boolean {
   )
 }
 
-/** Left out where the type allows it, so that an edit keeps the saved file. */
-function blankFileValue(type: Type): null | undefined {
+/** Left out where the type allows it, so that an edit keeps the saved one. */
+function blankValue(type: Type): null | undefined {
   const canLeaveOut = type._zod.optin === 'optional'
 
   return !canLeaveOut && emptyValue(type) === null ? null : undefined

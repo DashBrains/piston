@@ -22,12 +22,15 @@ export function forgetBody(c: Context): void {
  * caches from storing the error or sending a page to a JSON client.
  */
 export function finishResponse(c: Context, response: Response): Response {
-  const headers = combineHeaders(c.res.headers, response.headers)
+  const headers = combineHeaders(
+    c.res.headers,
+    response.headers,
+    'response',
+    true,
+  )
+
   headers.delete('cache-control')
   headers.set('vary', combineVary([headers.get('vary'), 'Accept']))
-
-  // An action and its rescue can both send the cookies of this request.
-  setCookies(headers, new Set(headers.getSetCookie()))
 
   return replaceResponse(c, response, headers)
 }
@@ -41,15 +44,46 @@ export function mergeResponse(
   return replaceResponse(
     c,
     response,
-    combineHeaders(c.res.headers, response.headers, prefer),
+    combineHeaders(c.res.headers, response.headers, prefer, false),
   )
+}
+
+/**
+ * Merges headers set on this context into a response returned by its action or
+ * before hook, without duplicating cookies that Hono already copied from `c`.
+ */
+export function mergeActionResponse(c: Context, response: Response): Response {
+  return replaceResponse(
+    c,
+    response,
+    combineHeaders(c.res.headers, response.headers, 'response', true),
+  )
+}
+
+/**
+ * Adds headers that the response does not have. It makes a new response, which
+ * Hono's secureHeaders() does not, because the headers of `fetch()` and
+ * `Response.redirect()` cannot change.
+ */
+export function addMissingHeaders(
+  c: Context,
+  defaults: Readonly<Record<string, string>>,
+): void {
+  const headers = new Headers(c.res.headers)
+
+  for (const [name, value] of Object.entries(defaults)) {
+    if (!headers.has(name)) headers.set(name, value)
+  }
+
+  replaceResponse(c, c.res, headers)
 }
 
 /** All cookies and `vary` names are kept, regardless of precedence. */
 function combineHeaders(
   before: Headers,
   response: Headers,
-  prefer: 'response' | 'context' = 'response',
+  prefer: 'response' | 'context',
+  sameContext: boolean,
 ): Headers {
   const [base, winner] =
     prefer === 'context' ? [response, before] : [before, response]
@@ -58,7 +92,9 @@ function combineHeaders(
   const vary = combineVary([before.get('vary'), response.get('vary')])
 
   // The last cookie of a name wins in a browser, so keep them all in order.
-  const cookies = [...base.getSetCookie(), ...winner.getSetCookie()]
+  const cookies = sameContext
+    ? mergeSameContextCookies(base.getSetCookie(), winner.getSetCookie())
+    : [...base.getSetCookie(), ...winner.getSetCookie()]
 
   if (prefer === 'response') headers.delete('content-type')
 
@@ -69,6 +105,23 @@ function combineHeaders(
   if (vary !== '') headers.set('vary', vary)
 
   return headers
+}
+
+function mergeSameContextCookies(
+  before: readonly string[],
+  response: readonly string[],
+): string[] {
+  let shared = 0
+
+  while (
+    shared < before.length &&
+    shared < response.length &&
+    before[shared] === response[shared]
+  ) {
+    shared++
+  }
+
+  return [...before, ...response.slice(shared)]
 }
 
 function setCookies(headers: Headers, cookies: Iterable<string>): void {
@@ -85,12 +138,14 @@ function replaceResponse(
   // there is no old response.
   c.res = undefined
 
-  c.res = new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    webSocket: response.webSocket,
-    headers,
-  })
+  // Copying the response keeps what no property shows, such as whether its body
+  // is already compressed.
+  const copy = new Response(response.body, response)
+
+  for (const name of [...copy.headers.keys()]) copy.headers.delete(name)
+  for (const [name, value] of headers) copy.headers.append(name, value)
+
+  c.res = copy
 
   return c.res
 }

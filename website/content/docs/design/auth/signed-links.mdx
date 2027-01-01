@@ -1,21 +1,54 @@
 ---
 title: Signed links and magic links
-description: Links that prove they came from the application.
+description: Expiring signed tokens for records and temporary links for private files, plus planned single-use links.
 features:
-  Links that expire: not designed
+  Links that expire: built
   Links for one use: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Status">
+  Expiring tokens for records (`signedToken()` and `findBySignedToken()`) and
+  expiring links for files (`temporaryUrl()`) are built. Dedicated single-use
+  signed URLs and email scanner protection are not designed yet.
 </Callout>
 
-A signed link grants temporary access to one resource or action without an active session.
+Piston provides two built-in ways to grant temporary access without an active session: signed tokens tied to a model record, and temporary links to stored files. Both sign their payloads with `SECRET_KEY` (using separate keys derived with HKDF) and honor `SECRET_KEY_PREVIOUS` during [secret rotation](/docs/design/controllers/sessions#secret-key-and-rotation).
+
+## Expiring links for a record
+
+Use `signedToken()` on any saved model record to create a token with a purpose and an expiry, put it in a URL, and resolve it with `findBySignedToken()`.
+
+```ts
+const token = await user.signedToken('password reset', {
+  expiresIn: '15 minutes',
+  untilChanged: ['password'],
+})
+
+const resetUrl = `${pathTo(PasswordResetsController, 'edit')}?token=${token}`
+```
+
+```ts
+const { token } = await this.params.raw()
+const user = await User.findBySignedToken('password reset', token)
+```
+
+`untilChanged` ends the token when a saved value of a listed field changes. For a password reset or email confirmation, listing the field that the action updates makes the token stop working as soon as that update succeeds. `findBySignedToken()` returns `null` for any expired, altered, wrong-purpose, wrong-model or wrong-object token without querying the database. See [Signed tokens](/docs/design/auth/authentication#signed-tokens) for the full rules.
+
+## Expiring links for a file
+
+Use `temporaryUrl()` on any saved `StoredFile` to share a private or public attachment for a limited time through `publicFiles()`.
+
+```ts
+const url = await invoice.pdf.temporaryUrl({ expiresIn: '15 minutes' })
+// '/files/temporary/<signed>'
+```
+
+Anyone who has the URL can read the file until it expires. See [Temporary links](/docs/design/storage/attachments#temporary-links) for setup, caching and Durable Object support.
 
 ## To settle
 
-- How Piston limits a signed link to one use
-- How Piston binds a link to a record and a purpose
+- How Piston limits a signed link to one use when no model field changes
+- How Piston signs an arbitrary route URL rather than a record token
 - How Piston keeps email link scanners from consuming a sign-in link
 
 ## References

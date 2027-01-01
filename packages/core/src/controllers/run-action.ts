@@ -1,5 +1,5 @@
 import { type Handler } from 'hono'
-import { runRescue } from '../errors/index.js'
+import { mergeActionResponse, runRescue } from '../errors/index.js'
 import { toResponse } from '../responses/index.js'
 import { beforeHooks, runHooks } from './before.js'
 import {
@@ -35,7 +35,7 @@ export function runAction(
     try {
       const response = await runHooks(controller, hooks, ran)
 
-      if (response !== undefined) return response
+      if (response !== undefined) return mergeActionResponse(c, response)
 
       const result = await invoke(controller, action)
 

@@ -1,3 +1,4 @@
+import { type Duration } from '@pistonjs/core/duration'
 import { bucket } from '../bucket.js'
 import { pathForPublicKey } from '../file-keys.js'
 import {
@@ -6,7 +7,11 @@ import {
   fileName,
   fileResponse,
 } from '../files/index.js'
-import { publicFileURL, requirePublicFileURL } from '../public-files.js'
+import {
+  publicFileURL,
+  requirePublicFileURL,
+  temporaryFileURL,
+} from '../public-files.js'
 
 export interface FileDetails {
   readonly name: string
@@ -145,6 +150,15 @@ export class StoredFile {
     return (await this.#body()).arrayBuffer()
   }
 
+  /** Gives anyone with the link access to this saved file until it expires. */
+  temporaryUrl({
+    expiresIn,
+  }: {
+    readonly expiresIn: Duration
+  }): Promise<string> {
+    return temporaryFileURL(this[savedKey](), expiresIn)
+  }
+
   toJSON(): FileDetails {
     return { name: this.name, type: this.type, size: this.size }
   }
@@ -152,7 +166,10 @@ export class StoredFile {
   async '~response'(request: Request): Promise<Response> {
     const metadata = this[storedMetadata]()
 
-    return fileResponse(metadata.key, request, metadata)
+    return fileResponse(metadata.key, request, {
+      file: metadata,
+      cache: 'private',
+    })
   }
 
   async #body(): Promise<File | R2ObjectBody> {

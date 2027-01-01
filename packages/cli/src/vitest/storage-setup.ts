@@ -74,6 +74,9 @@ async function renderStorageSetup(
       // The plugin has no public function for this. Its version is pinned.
       `import { waitForGlobalWaitUntil } from 'cloudflare:test-internal'`,
       '',
+      ...(database
+        ? ["globalThis[Symbol.for('piston.test.passwords')] = true", '']
+        : []),
       ...(objects
         ? [
             'setObjectRunner({ runInDurableObject, durableObjectStub, runWithObjectInstance, runObjectTimers })',

@@ -75,6 +75,7 @@ export function writeApplicationFiles(
   const writes: Array<{
     readonly relativePath: string
     readonly data: string | Buffer
+    readonly mode?: number
   }> = [
     ...tarballs.map((tarball) => ({
       relativePath: `${localTarballsDirectory}/${tarball.fileName}`,
@@ -83,6 +84,7 @@ export function writeApplicationFiles(
     ...files.map((file) => ({
       relativePath: file.path,
       data: file.content,
+      ...(file.mode !== undefined && { mode: file.mode }),
     })),
   ]
 
@@ -95,7 +97,11 @@ export function writeApplicationFiles(
       currentPath = entry.relativePath
       const fullPath = path.join(target.targetDir, entry.relativePath)
       mkdirSync(path.dirname(fullPath), { recursive: true })
-      writeFileSync(fullPath, entry.data, { flag: 'wx' })
+
+      writeFileSync(fullPath, entry.data, {
+        flag: 'wx',
+        ...(entry.mode !== undefined && { mode: entry.mode }),
+      })
     }
   } catch (error) {
     const reason = isErrorCode(error, 'EEXIST')

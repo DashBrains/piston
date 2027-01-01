@@ -10,19 +10,19 @@ features:
 ---
 
 <Callout title="Draft">
-  The six built-in field types (`string`, `text`, `integer`, `float`, `boolean`
-  and `datetime`) are agreed and built on D1. Dedicated enum columns, JSON
-  columns, money, calendar dates and custom attribute types are not designed
-  yet.
+  The seven built-in field types (`string`, `text`, `integer`, `float`,
+  `boolean`, `datetime` and `password`) are agreed and built on D1 and Durable
+  Object SQLite storage. Dedicated enum columns, JSON columns, money, calendar
+  dates and custom attribute types are not designed yet.
 </Callout>
 
-Six field types are built on D1 today. `string()` and `text()` store text, `integer()` stores whole numbers, `float()` stores decimals in `real` columns, `boolean()` stores booleans in `integer` columns and `datetime()` exposes JavaScript `Date` values stored in milliseconds. With `@pistonjs/storage` installed, `file()` adds file fields stored in R2 with JSON metadata in a `text` column (see [Attachments](/docs/design/storage/attachments)).
+Seven field types are built into `@pistonjs/database` today. `string()` and `text()` store text, `integer()` stores whole numbers, `float()` stores decimals in `real` columns, `boolean()` stores booleans in `integer` columns, `datetime()` exposes JavaScript `Date` values stored in milliseconds, and `password()` hashes passwords with `scrypt` in a hidden `text` column (see [Authentication](/docs/design/auth/authentication#password-fields)). With `@pistonjs/storage` installed, `file()` adds file fields stored in R2 with JSON metadata in a `text` column (see [Attachments](/docs/design/storage/attachments)).
 
 For a fixed set of text values today, `string().check(z.enum(['draft', 'published']))` narrows the TypeScript type and checks values on save (see [Validations](/docs/design/models/validations)). Custom attribute types will let a model expose richer TypeScript values, such as dedicated enums, money, calendar dates or parsed JSON, on top of raw database columns.
 
 ## To settle
 
-- Which richer attribute types ship beyond the six built-in field types
+- Which richer attribute types ship beyond the built-in field types
 - How an application declares enums and how Piston stores them
 - How an application types and validates JSON columns
 - How an application defines its own type

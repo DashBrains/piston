@@ -37,6 +37,14 @@ function request(headers?: HeadersInit, method = 'GET'): Request {
   })
 }
 
+it('requires the public files middleware for a temporary link', async () => {
+  const file = await save()
+
+  await expect(file.temporaryUrl({ expiresIn: '15 minutes' })).rejects.toThrow(
+    'Add r.use(publicFiles()) at the start of config/routes.ts.',
+  )
+})
+
 it('streams the file with browser headers and a safe filename', async () => {
   const file = await save(pdf('content', 'ignored\\résumé%"\u007f.pdf'))
   const reply = await file['~response'](request())
