@@ -53,7 +53,9 @@ async function namesInFile(root: string, file: string): Promise<Set<string>> {
   try {
     source = await readFile(path.resolve(root, file), 'utf8')
   } catch (cause) {
-    throw new Error(`Cannot read the secrets file ${file}.`, { cause })
+    const reason = cause instanceof Error ? ` ${cause.message}` : ''
+
+    throw new Error(`Cannot read the secrets file ${file}.${reason}`, { cause })
   }
 
   let raw: unknown

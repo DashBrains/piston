@@ -1,40 +1,16 @@
 import { cloudflareConfigFile } from '../worker-settings.js'
-import { type BuildBinding, type BuildOutput } from './build-output.js'
+import { type BuildOutput } from './build-output.js'
 import { type Cf } from './cf.js'
 import { type LiveWorker } from './live-worker.js'
-import {
-  type Resource,
-  type ResourceKind,
-  createResource,
-  databaseJurisdiction,
-  findResource,
-  resourceKinds,
-} from './resource-api.js'
+import { type Resource, createResource } from './resource-api.js'
+import { type Connection, planConnections } from './resource-plan.js'
 import { terminal } from './terminal.js'
-
-const maxBucketName = 63
 
 const labels = {
   d1: 'D1 database',
   r2: 'R2 bucket',
   kv: 'KV namespace',
   queue: 'queue',
-}
-
-const liveTypes = {
-  d1: 'd1',
-  r2: 'r2_bucket',
-  kv: 'kv_namespace',
-  queue: 'queue',
-}
-
-interface Connection {
-  /** A queue that only a trigger names has no binding. */
-  readonly binding?: string | undefined
-  readonly resource: Resource
-  readonly key: string
-  readonly id?: string | undefined
-  readonly needsConsent?: boolean | undefined
 }
 
 interface ResourceOptions {
@@ -99,131 +75,6 @@ export async function connectResources({
   if (connections.length > 0) await output.writeWorker()
 }
 
-async function planConnections(
-  cf: Cf,
-  { worker, defaultQueues }: BuildOutput,
-  live: LiveWorker | undefined,
-): Promise<Connection[]> {
-  const connections: Connection[] = []
-  const lookedUp = new Map<string, string | undefined>()
-
-  for (const kind of resourceKinds) {
-    for (const [binding, entry] of Object.entries(worker.env)) {
-      if (entry.type !== kind) continue
-
-      const declared = Boolean(entry.name) && !defaultQueues.has(binding)
-
-      const name =
-        entry.name ||
-        `${worker.name}-${binding}`.toLowerCase().replace(/[^a-z0-9-]+/g, '-')
-
-      if (kind === 'r2' && name.length > maxBucketName) {
-        throw new Error(
-          `The bucket name ${name} has ${name.length} characters. R2 allows ${maxBucketName}. Set a shorter name for ${binding} in ${cloudflareConfigFile}.`,
-        )
-      }
-
-      const resource = { kind, name, jurisdiction: entry.jurisdiction }
-      const key = JSON.stringify([kind, name, entry.jurisdiction])
-      const target = { binding, resource, key }
-      const id = kind === 'd1' || kind === 'kv' ? entry.id : undefined
-
-      if (id) {
-        connections.push({ ...target, id })
-        continue
-      }
-
-      if (!declared) {
-        const inherited = liveResource(kind, binding, entry, live)
-
-        // The job consumer is built with its queue names, so a name in the
-        // build wins over the live one.
-        if (
-          inherited !== undefined &&
-          (!entry.name || entry.name === inherited)
-        ) {
-          if (kind === 'd1' && entry.jurisdiction) {
-            await requireJurisdiction(
-              cf,
-              inherited,
-              binding,
-              entry.jurisdiction,
-            )
-          }
-
-          connections.push({ ...target, id: inherited })
-          continue
-        }
-      }
-
-      if (!lookedUp.has(key))
-        lookedUp.set(key, await findResource(cf, resource))
-
-      const match = lookedUp.get(key)
-
-      connections.push({
-        ...target,
-        id: match,
-        needsConsent: match !== undefined && !declared,
-      })
-    }
-  }
-
-  for (const name of triggerQueues(worker)) {
-    const resource = { kind: 'queue', name, jurisdiction: undefined } as const
-    const key = JSON.stringify(['queue', name, undefined])
-
-    if (connections.some((connection) => connection.key === key)) continue
-
-    connections.push({ resource, key, id: await findResource(cf, resource) })
-  }
-
-  return connections
-}
-
-/** cf refuses a trigger whose queue does not exist, after the migrations. */
-function triggerQueues({ triggers = [] }: BuildOutput['worker']): Set<string> {
-  const names = triggers
-    .filter(({ type }) => type === 'queue')
-    .flatMap(({ name, deadLetterQueue }) => [name, deadLetterQueue])
-
-  return new Set(names.filter((name) => name !== undefined))
-}
-
-async function requireJurisdiction(
-  cf: Cf,
-  database: string,
-  binding: string,
-  jurisdiction: string,
-): Promise<void> {
-  if ((await databaseJurisdiction(cf, database)) === jurisdiction) return
-
-  throw new Error(
-    `The live D1 database of ${binding} is not in the jurisdiction ${jurisdiction}. D1 sets a jurisdiction only when it creates a database. Remove the jurisdiction, or declare the name of another database for ${binding} in ${cloudflareConfigFile}.`,
-  )
-}
-
-function liveResource(
-  kind: ResourceKind,
-  name: string,
-  entry: BuildBinding,
-  live: LiveWorker | undefined,
-): string | undefined {
-  const binding = live?.bindings.find(
-    (binding) => binding.name === name && binding.type === liveTypes[kind],
-  )
-
-  if (binding === undefined) return undefined
-  if (kind === 'd1') return binding.database_id || binding.id || undefined
-  if (kind === 'kv') return binding.namespace_id || undefined
-  if (kind === 'queue') return binding.queue_name || undefined
-
-  return (entry.jurisdiction ?? 'default') ===
-    (binding.jurisdiction ?? 'default')
-    ? binding.bucket_name || undefined
-    : undefined
-}
-
 async function createMissing(
   cf: Cf,
   missing: ReadonlyMap<string, Resource>,
@@ -257,7 +108,12 @@ async function confirmExisting(
   if (existing.length === 0) return
 
   const list = existing
-    .map(({ binding, resource }) => `  ${describe(resource)} for ${binding}`)
+    .map(({ binding, resource, id }) => {
+      // The config takes a namespace by its ID, which the developer needs.
+      const suffix = resource.kind === 'kv' ? ` (${id})` : ''
+
+      return `  ${describe(resource)}${suffix} for ${binding}`
+    })
     .join('\n')
 
   const heading = `These resources already exist on the account, and this Worker does not use them yet:\n${list}`

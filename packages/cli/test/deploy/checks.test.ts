@@ -125,7 +125,11 @@ test('reads dotenv names, skipping assignments inside multiline values and keepi
 })
 
 test.each([
-  ['absent.json', undefined, 'Cannot read the secrets file absent.json.'],
+  [
+    'absent.json',
+    undefined,
+    'Cannot read the secrets file absent.json. ENOENT',
+  ],
   [
     'invalid.json',
     { TOKEN: { value: 'synthetic secret' } },
@@ -148,7 +152,7 @@ test.each([
     })
 
     expect(result.status).toBe(1)
-    expect(result.stderr).toBe(message)
+    expect(result.stderr).toContain(message)
     expect(app.calls()).toEqual([whoami, workersList])
   },
 )

@@ -28,6 +28,21 @@ const pageSchema = z.object({
   total_count: z.int().nonnegative().optional(),
 })
 
+/** cf can write notices before and after its JSON error. */
+function errorEnvelope(stream: string): unknown {
+  let source = stream.match(/^\{\s*"error"\s*:[\s\S]*\}/m)?.[0]
+
+  while (source) {
+    const value = json(source)
+
+    if (value !== undefined) return value
+
+    source = source.slice(0, source.lastIndexOf('}', source.length - 2) + 1)
+  }
+
+  return undefined
+}
+
 export class CfError extends Error {
   readonly status: number | undefined
   readonly codes: readonly number[]
@@ -36,13 +51,12 @@ export class CfError extends Error {
   constructor(command: string, stdout: string, stderr: string) {
     const failure = [stderr, stdout]
       .map((stream) => {
-        const envelope = stream.match(/^\{\s*"error"\s*:[\s\S]*$/m)?.[0]
-
-        return errorSchema.safeParse(json(envelope ?? stream))
+        return errorSchema.safeParse(errorEnvelope(stream))
       })
       .find((result) => result.success)?.data.error
 
-    const detail = failure?.message || undefined
+    const detail =
+      failure?.message || stderr.trim() || stdout.trim() || undefined
 
     super(
       detail === undefined

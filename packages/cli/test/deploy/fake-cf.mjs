@@ -271,6 +271,8 @@ function fail(message, status, code, stream = process.stderr) {
     })}\n`,
   )
 
+  // cf can write a notice after its error.
+  stream.write('A notice with a brace }.\n')
   process.exitCode = 1
   throw new AnswerSent()
 }
