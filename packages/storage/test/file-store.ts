@@ -83,6 +83,37 @@ export class FileStore extends DurableObject<unknown> {
     )
   }
 
+  /** Starts the change before the transaction that it then becomes part of. */
+  async changeBesideTransaction(
+    id: number,
+    action: 'replace' | 'destroy',
+  ): Promise<void> {
+    const { promise: opened, resolve: open } = Promise.withResolvers<void>()
+
+    const change = tables.run(this.ctx.storage, this.ctx.id, async () => {
+      const document = await Document.find(id)
+      await opened
+
+      await (action === 'replace'
+        ? document.update({ file: pdf('replaced') })
+        : document.destroy())
+    })
+
+    await this.ctx.storage.transaction(async (txn) => {
+      open()
+      await change
+      txn.rollback()
+    })
+  }
+
+  /** The transaction is open before Piston gives the models their storage. */
+  async replaceAndRollBack(id: number): Promise<void> {
+    await this.ctx.storage.transaction(async (txn) => {
+      await this.replace(id)
+      txn.rollback()
+    })
+  }
+
   read(id: number): Promise<string> {
     return tables.run(this.ctx.storage, this.ctx.id, async () =>
       (await Document.find(id)).file.text(),

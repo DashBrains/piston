@@ -16,7 +16,6 @@ export interface ObjectConnection {
   readonly id: DurableObjectId
   readonly database: DrizzleSqliteDODatabase
   readonly storage: DurableObjectStorage
-  readonly afterCommit?: (() => Promise<void>)[]
 }
 
 const owners = new WeakMap<ModelName, Set<ObjectWithModels>>()
