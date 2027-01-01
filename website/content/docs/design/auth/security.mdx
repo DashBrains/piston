@@ -1,23 +1,76 @@
 ---
 title: Security defaults
-description: Protections that are on before anyone asks.
+description: Default response headers and cross-site form protection that are on before anyone asks.
 features:
-  Safe headers: not designed
-  Blocking cross-site requests: not designed
+  Safe headers: built
+  Blocking cross-site requests: built
   Cross-origin access: not designed
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
+<Callout title="Status">
+  Default response headers and cross-site form post protection are built in
+  `@pistonjs/core`. Cross-origin access (CORS) is not designed yet.
 </Callout>
 
-A new application starts with safe headers, cookies and request checks.
+`routes()` turns on safe response headers and cross-site form protection for every application without extra configuration.
+
+## Default response headers
+
+Every response produced through `routes()` gets five headers when the response does not already set them. They apply to pages, JSON, redirects, files, 404s, error pages, 403 blocked posts, `r.inside()` routes, WebSocket upgrades (`101`) and responses with read-only headers such as `fetch()` or `Response.redirect()`. The middleware does not appear in `piston routes`.
+
+| Header                              | Default value                     | What it prevents                                                                                       |
+| ----------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `X-Content-Type-Options`            | `nosniff`                         | Browsers guessing a different MIME type than `Content-Type`, such as running a text upload as a script |
+| `X-Frame-Options`                   | `SAMEORIGIN`                      | Other sites embedding your pages in an `<iframe>` for clickjacking while still allowing your own site  |
+| `Referrer-Policy`                   | `strict-origin-when-cross-origin` | Leaking paths and query strings to other sites, or sending any referrer when downgrading to HTTP       |
+| `X-Permitted-Cross-Domain-Policies` | `none`                            | Flash and PDF clients loading cross-domain policy files from your origin                               |
+| `X-XSS-Protection`                  | `0`                               | Legacy browser XSS filters that can create vulnerabilities in modern browsers                          |
+
+### Changing a header
+
+Any header set by your controller, returned `Response` or middleware wins over the default.
+
+```ts title="app/controllers/pages_controller.ts"
+export class PagesController extends ApplicationController {
+  show() {
+    this.c.header('x-frame-options', 'DENY')
+    return this.render(PagesShow)
+  }
+}
+```
+
+```ts title="config/routes.ts"
+export default routes((r) => {
+  r.use('/private/*', async (c, next) => {
+    await next()
+    c.header('referrer-policy', 'no-referrer')
+  })
+})
+```
+
+### Headers left out on purpose
+
+Piston leaves out headers that break real applications unless tuned per site:
+
+- `Strict-Transport-Security` (HSTS) can lock out HTTP subdomains or break local and staging domains when turned on blindly. Enable HSTS in your Cloudflare zone settings or add the header yourself once every subdomain serves HTTPS.
+- `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` and `Cross-Origin-Embedder-Policy` can break third-party sign-in windows, embedded images and cross-origin scripts.
+- `Content-Security-Policy` depends on the scripts, styles, fonts and hosts that each application uses. Add it in middleware when you know those sources.
+
+### Static files in `public/`
+
+Files in `public/` are served directly by Cloudflare static assets (and by Vite in development) without passing through the Worker, so they do not get these headers. See [Static assets](/docs/design/controllers/static-assets).
+
+## Blocking cross-site form posts
+
+`routes()` mounts cross-site form protection right after the safe headers middleware and before `_method` form rewriting. It blocks cross-site form `POST` requests (including posts carrying `_method` for `PATCH`, `PUT` or `DELETE`) with status 403, routed through `ApplicationController.rescue`. Another subdomain of your domain counts as another site.
+
+Every browser since 2020 sends an `Origin` or a `Sec-Fetch-Site` header with a `POST` request. When a request has neither header, Piston lets it pass without calling Hono's `csrf()` check, because it comes from a program such as a webhook or API client and carries no browser cookies.
+
+JSON requests are not checked here because browsers require a CORS preflight before sending `application/json` across sites. For WebSocket connections, `r.channel()` separately rejects `GET` upgrade requests whose `Origin` header does not match the request origin (see [Rooms and WebSockets](/docs/design/durable-objects/rooms)).
 
 ## To settle
 
-- Which security headers Piston sends by default
-- How Piston blocks cross-site requests
-- How an application allows cross-origin requests
+- How an application allows cross-origin requests (CORS)
 - How secrets and personal data stay out of logs
 
 ## References
@@ -25,3 +78,4 @@ A new application starts with safe headers, cookies and request checks.
 - [Rails: Securing applications](https://guides.rubyonrails.org/security.html)
 - [Hono: secure headers](https://hono.dev/docs/middleware/builtin/secure-headers)
 - [Hono: CSRF protection](https://hono.dev/docs/middleware/builtin/csrf)
+- [Go: CrossOriginProtection](https://pkg.go.dev/net/http#CrossOriginProtection)

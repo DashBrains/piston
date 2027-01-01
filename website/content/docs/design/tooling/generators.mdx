@@ -44,6 +44,8 @@ Inside an existing Git repository, `create-piston` skips `git init` and notes wh
 A new application contains:
 
 - `package.json` with scripts for `piston dev`, `vite build`, `vite preview`, `piston test`, `piston types` with `tsc --noEmit`, `piston routes`, `piston db migrate`, `piston db seed` and `piston db reset`
+- `cloudflare.config.ts` with a Worker name derived from the package name and `SECRET_KEY: bindings.secret()`
+- `.dev.vars` with a random 64-character hex `SECRET_KEY` (mode `0600`, ignored by Git and never printed) and `.dev.vars.example` showing how to generate one with `openssl rand -hex 32`
 - `.gitignore`, `tsconfig.json`, `test/tsconfig.json`, `vite.config.ts` and `vitest.config.ts` (plus `pnpm-workspace.yaml` allowing `esbuild` and `workerd` build scripts when created with pnpm outside an existing pnpm workspace; inside a parent pnpm workspace, it omits `pnpm-workspace.yaml`, skips the install and prints the `allowBuilds` lines to add to the workspace root)
 - `config/routes.ts` pointing `r.root` at `HomeController`
 - `app/controllers/application_controller.ts`, `app/controllers/home_controller.ts`, `app/jobs/application_job.ts`, `app/models/application_model.ts`, `app/objects/application_object.ts`, `app/views/application_layout.tsx` and `app/views/home/index.tsx`
@@ -105,18 +107,21 @@ Both commands accept the model generator's field syntax, `--no-migration` and `-
 
 Each field is a separate argument of the form `name:type:modifier`. A bare name means `string`. Write `published_at` or `publishedAt` to generate the field `publishedAt`.
 
-| Type                         | Model                     | Form          | Job                | Channel            |
-| ---------------------------- | ------------------------- | ------------- | ------------------ | ------------------ |
-| `string`                     | `string()`                | `z.string()`  | `z.string()`       | `z.string()`       |
-| `text`                       | `text()`                  | `z.string()`  | `z.string()`       | `z.string()`       |
-| `integer`                    | `integer()`               | `z.int()`     | `z.int()`          | `z.int()`          |
-| `float`                      | `float()`                 | `z.number()`  | `z.number()`       | `z.number()`       |
-| `boolean`                    | `boolean()`               | `z.boolean()` | `z.boolean()`      | `z.boolean()`      |
-| `datetime`                   | `datetime()`              | `z.date()`    | `z.iso.datetime()` | `z.iso.datetime()` |
-| `file`                       | `file()`                  | `z.file()`    |                    |                    |
-| `references` or `belongs_to` | `belongsTo(() => Parent)` |               |                    |                    |
+| Type                         | Model                       | Form          | Job                | Channel            |
+| ---------------------------- | --------------------------- | ------------- | ------------------ | ------------------ |
+| `string`                     | `string()`                  | `z.string()`  | `z.string()`       | `z.string()`       |
+| `text`                       | `text()`                    | `z.string()`  | `z.string()`       | `z.string()`       |
+| `integer`                    | `integer()`                 | `z.int()`     | `z.int()`          | `z.int()`          |
+| `float`                      | `float()`                   | `z.number()`  | `z.number()`       | `z.number()`       |
+| `boolean`                    | `boolean()`                 | `z.boolean()` | `z.boolean()`      | `z.boolean()`      |
+| `datetime`                   | `datetime()`                | `z.date()`    | `z.iso.datetime()` | `z.iso.datetime()` |
+| `password`                   | `password()` (`model` only) |               |                    |                    |
+| `file`                       | `file()`                    | `z.file()`    |                    |                    |
+| `references` or `belongs_to` | `belongsTo(() => Parent)`   |               |                    |                    |
 
 Use `author:references=User` to refer to the existing `User` model through `author` and its `authorId` field. `post:references` takes the parent name from the field. Forms, jobs and channels refuse references. For a job or channel, pass the record's ID instead, such as `feedId:integer`.
+
+`password` is accepted only in `piston generate model` (not `resource`, `scaffold`, `form`, `job` or `channel`). It accepts `required`, `min=<number>` and `max=<number>` (defaults are 8 and 128, and `min` must be at most `max`), and is always hidden. Its factory uses `'sample password'` (or `'x'.repeat(min)` when `min` is larger), and its model test checks the saved password with `matches()`.
 
 Model, resource and scaffold generators require `@pistonjs/storage` in `package.json` when you pass a `file` field. Form generators write `z.file()` and do not need `@pistonjs/storage`. Jobs and channels refuse `file` fields because you should store the file first and pass the record ID or bucket key instead.
 

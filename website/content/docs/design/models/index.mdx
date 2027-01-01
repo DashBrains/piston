@@ -48,7 +48,7 @@ Methods on `ApplicationModel` are available in every model.
 
 ## Field types and rules
 
-Six field types are built for D1.
+Seven field types are built into `@pistonjs/database` for D1 and Durable Object SQLite storage.
 
 | Field type   | TypeScript type | Column in D1              |
 | ------------ | --------------- | ------------------------- |
@@ -58,8 +58,9 @@ Six field types are built for D1.
 | `float()`    | `number`        | `real`                    |
 | `boolean()`  | `boolean`       | `integer` in boolean mode |
 | `datetime()` | `Date`          | `integer` in milliseconds |
+| `password()` | `Password`      | `text` (scrypt hash)      |
 
-Fields support `required()`, `unique()`, `default(value)` or `default(() => value)`, `min()`, `max()`, `check()` with Zod and `hidden()`, plus `belongsTo()` for parent foreign keys. See [Validations](/docs/design/models/validations) for field rules and `RecordInvalid`, and [Associations](/docs/design/models/associations) for `belongsTo()`, `hasMany()` and `include()`.
+Scalar fields support `required()`, `unique()`, `default(value)` or `default(() => value)`, `min()`, `max()`, `check()` with Zod and `hidden()`, plus `belongsTo()` for parent foreign keys. `password()` supports `required()`, `min()` (default 8) and `max()` (default 128), is always hidden, and adds `authenticateBy()` to the model. Every model also has `signedToken()` and `findBySignedToken()`. See [Authentication](/docs/design/auth/authentication) for passwords and signed tokens, [Validations](/docs/design/models/validations) for field rules and `RecordInvalid`, and [Associations](/docs/design/models/associations) for `belongsTo()`, `hasMany()` and `include()`.
 
 With `@pistonjs/storage` installed, `file()` stores a file in R2 and its metadata as JSON in a `text` column, with `mime()`, `max()`, `required()`, `hidden()` and `public()`. See [Attachments](/docs/design/storage/attachments).
 

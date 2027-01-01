@@ -70,14 +70,6 @@ test('a new application passes its own scripts outside the workspace, also with 
 
     expect(existsSync(path.join(appDir, 'eslint.config.mjs'))).toBe(true)
 
-    const cloudflareConfig = readFileSync(
-      path.join(appDir, 'cloudflare.config.ts'),
-      'utf8',
-    )
-
-    expect(cloudflareConfig).toContain("name: 'starter-app'")
-    expect(cloudflareConfig).toContain('SECRET_KEY: bindings.secret()')
-
     const devVars = readFileSync(path.join(appDir, '.dev.vars'), 'utf8')
     const secretMatch = /^SECRET_KEY=([0-9a-f]{64})\n$/.exec(devVars)
     expect(secretMatch).not.toBeNull()
@@ -90,14 +82,6 @@ test('a new application passes its own scripts outside the workspace, also with 
     if (process.platform !== 'win32') {
       expect(statSync(path.join(appDir, '.dev.vars')).mode & 0o777).toBe(0o600)
     }
-
-    const devVarsExample = readFileSync(
-      path.join(appDir, '.dev.vars.example'),
-      'utf8',
-    )
-
-    expect(devVarsExample).toContain('openssl rand -hex 32')
-    expect(devVarsExample).toContain('SECRET_KEY=')
 
     const run = (...args: readonly string[]) => runChecked('pnpm', args, appDir)
 

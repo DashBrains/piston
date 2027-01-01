@@ -1,43 +1,138 @@
 ---
 title: Authentication
-description: Planned sign-in code that the application owns, built on a few tested parts.
+description: Password fields, sign-in checks, signed cookies and signed tokens, plus planned sign-in code that the application owns.
 features:
-  Password field: designed
-  Sign-in check: designed
-  Signed cookies: designed
-  Signed tokens: designed
+  Password field: built
+  Sign-in check: built
+  Signed cookies: built
+  Signed tokens: built
   Generated sign-in: designed
   Better Auth add-on: designed
 ---
 
-<Callout title="Draft">
-  Generated code that you own, small building blocks in Piston and Better Auth
-  as an optional add-on are agreed. The authentication parts on this page are
-  planned proposals.
+<Callout title="Status">
+  `password()`, `authenticateBy()`, `this.cookies.signed`, `signedToken()` and
+  `findBySignedToken()` are built in `@pistonjs/core` and `@pistonjs/database`.
+  The sign-in generator (`piston generate auth`) and the Better Auth add-on
+  (`piston add better-auth`) are designed and not built yet.
 </Callout>
 
-Piston does not include a complete sign-in system. It provides the parts that are easy to get wrong, and a generator writes the rest into your application.
+Piston does not include a complete sign-in system. It provides the parts that are easy to get wrong, and a planned generator writes the rest into your application.
+
+## The parts in Piston
+
+| Part                                             | What it does                                                                  |
+| ------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `password()`                                     | A model field that stores only a hash and never appears in JSON               |
+| `User.authenticateBy()`                          | Finds a user and checks its password. It hashes even when no user matches     |
+| `this.cookies.signed`                            | Cookies that a visitor can read but not change                                |
+| `user.signedToken()`, `User.findBySignedToken()` | A signed token tied to a record, a purpose and an expiry, as a password reset |
+
+Rails has the same parts, as `has_secure_password`, `authenticate_by`, signed cookies and `generates_token_for`. You can use each one on its own.
+
+A fix to one of these parts arrives with a Piston update. A fix to generated code does not, so the generated code contains no cryptography.
+
+## Password fields
+
+`password()` is autoloaded from `@pistonjs/database` and stores a password hash in a `text` column.
+
+```ts title="app/models/user.ts"
+import * as z from 'zod'
+
+export class User extends ApplicationModel.fields({
+  email: string().required().unique().check(z.email()),
+  password: password().required(),
+}) {}
+```
+
+```ts
+const user = await User.create({
+  email: 'ada@example.com',
+  password: 'correct horse battery staple',
+})
+
+await user.password.matches('correct horse battery staple') // true
+```
+
+`password()` supports `required()`, `min(count)` (default 8 characters) and `max(count)` (default 128 characters). Assigning text creates a pending `Password` value that validation checks on save and hashes once. Saving the record again without assigning a new password does not hash again.
+
+Piston normalizes passwords with Unicode NFKC before hashing and verifying, and does not trim leading or trailing spaces. Each hash uses 16 random bytes of salt and a 32-byte key stored as `$scrypt$ln=14,r=8,p=5$<salt>$<hash>`. Verification reads the cost parameters from the stored text and compares hashes with `timingSafeEqual`.
+
+A `password()` field is always hidden. Neither the plain text nor the hash appears in `toJSON()`, `JSON.stringify()`, `String(user.password)` (which returns `'[Password]'`), `console.log`, a spread copy (`{ ...user }`), validation errors or HTML forms. `this.params.permit(User, 'password')` returns the plain text as `string`, and `this.form()` gives any `password()` field `type="password"` with no value regardless of its name.
+
+A blank password in a submitted form counts as left out. An edit therefore keeps the saved password, and a new record reports a required one as `Required`. To clear an optional password, save `null`.
+
+Password fields work inside Durable Object models as well, including inside `ctx.storage.transaction()`.
+
+## Sign-in check
+
+Every model with a `password()` field gets `authenticateBy()`. Models without a password field do not have it in JavaScript or TypeScript.
+
+```ts
+const user = await User.authenticateBy({ email, password })
+```
+
+Pass one password field as plain text and at least one other field to find the record. `authenticateBy()` returns the matching record or `null`, the same as `findBy()`. Passing `undefined` for a lookup field throws a `TypeError`; pass `null` to match an empty column.
+
+`authenticateBy()` runs one `scrypt` hash even when no record matches or the matching record has a `null` password, so response time does not reveal whether an account exists. It works on Durable Object models as well.
+
+## Signed cookies
+
+Controllers read and write tamper-evident cookies through `this.cookies.signed`, backed by `SECRET_KEY`.
+
+```ts
+await this.cookies.signed.set('session', String(session.id), {
+  expiresIn: '30 days',
+})
+
+const sessionId = await this.cookies.signed.get('session')
+this.cookies.delete('session')
+```
+
+The signature covers the cookie's name, its host and its expiry. `get()` returns `undefined` for a value that was copied to another name or another host, and for one that is past `expiresIn`. See [Cookies and sessions](/docs/design/controllers/sessions) for options, defaults, limits and secret rotation.
+
+## Signed tokens
+
+Every model has `signedToken()` on its instances and `findBySignedToken()` on the class, so you can create expiring links for password resets, email checks or account invites without storing tokens in the database.
+
+```ts
+const token = await user.signedToken('password reset', {
+  expiresIn: '15 minutes',
+  untilChanged: ['password'],
+})
+
+const found = await User.findBySignedToken('password reset', token)
+```
+
+`expiresIn` is required and takes a whole number of `seconds`, `minutes`, `hours` or `days`. `untilChanged` accepts field names of the model and ends the token when one of their saved database values changes. Unsaved edits in memory do not count, and calling `signedToken()` on an unsaved or destroyed record throws an error.
+
+The signature uses `SECRET_KEY` with its own derived key, separate from signed cookies and temporary file links, and records the model class name, Durable Object ID (or `null` for D1), record ID and purpose. `findBySignedToken()` returns `null` and never throws for missing, malformed, altered or expired tokens, for another model, purpose or Durable Object instance, after the record is deleted, or after any listed `untilChanged` field changes. Invalid or wrong-scope tokens return `null` without querying the database.
+
+A token works more than once until it expires. To make it work once, list a field in `untilChanged` that its use changes.
+
+A signed token is signed, not encrypted, so anyone can read the model, object ID, record ID, purpose and field names in it. It never holds the values of the `untilChanged` fields, only a signature of them that nobody can use to guess a value. See [Signed links and magic links](/docs/design/auth/signed-links).
+
+## Passwords and the Free plan
+
+Hashing a password is slow on purpose. Piston uses `scrypt` from `node:crypto` with `N=16384` (`ln=14`), `r=8` and `p=5`, which is one of [OWASP's options](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). In a local test of the Workers runtime, one hash took about 130 ms. Cloudflare's Free plan [allows 10 ms of CPU time](https://developers.cloudflare.com/workers/platform/limits/) for a request.
+
+Password sign-in therefore needs the Workers Paid plan. Piston does not weaken the hash to fit.
+
+In `piston test`, the generated test setup lowers the hashing cost (`ln=8`, `r=8`, `p=1`) so tests stay fast without exposing an option that could weaken a deployed Worker. Verification always reads the cost stored in the hash string.
+
+## Planned sign-in generator
+
+The sign-in generator is designed and not built yet.
 
 ```sh
 piston generate auth
 ```
 
-This writes a `User` and a `Session` model, their migrations, the sign-in pages, their controllers and the tests. With the mail package installed, it also writes the password reset. Everything it writes is normal application code that you can change or delete.
+It will write a `User` and a `Session` model, their migrations, the sign-in pages, their controllers and the tests. Everything it writes is normal application code that you can change or delete.
 
-## The parts in Piston
-
-| Part                    | What it does                                                                  |
-| ----------------------- | ----------------------------------------------------------------------------- |
-| `password()`            | A model field that stores only a hash and never appears in JSON               |
-| `User.authenticateBy()` | Finds a user by email and password. It hashes even when no user has the email |
-| `this.cookies.signed`   | Cookies that a visitor can read but not change                                |
-| `user.token()`          | A signed token with a purpose and an expiry, such as a password reset         |
-
-Rails has the same parts, as `has_secure_password`, `authenticate_by`, signed cookies and `generates_token_for`. You can use each one without the generator.
-
-A fix to one of these parts arrives with a Piston update. A fix to generated code does not, so the generated code contains no cryptography.
-
-## What the generator writes
+- It creates no sign-up page by default. Pass `--sign-up` to include one.
+- It limits sign-in attempts with Cloudflare's rate limiting binding at 10 attempts a minute for each visitor.
+- Password reset pages arrive with the mail feature (`@pistonjs/mail`).
 
 ```ts title="app/models/user.ts"
 import * as z from 'zod'
@@ -60,7 +155,9 @@ export class SessionsController extends ApplicationController {
     const input = await this.params.parse(LoginForm)
     const user = await User.authenticateBy(input)
 
-    if (!user) return this.render(SignInPage, { failed: true }, 422)
+    if (!user) {
+      return this.render(SignInPage, { failed: true }, { status: 422 })
+    }
 
     await use(Authentication).start(user)
     return this.redirect('/')
@@ -72,15 +169,9 @@ The generated `requireUser` runs before every action, so a page needs sign-in un
 
 Each sign-in is a row in `sessions`, so deleting a user's rows signs them out everywhere.
 
-## Passwords and the Free plan
-
-Hashing a password is slow on purpose. In a local test of the Workers runtime, one `scrypt` hash with N=16384, r=16 and p=1 took about 56 ms. Cloudflare's Free plan [allows 10 ms of CPU time](https://developers.cloudflare.com/workers/platform/limits/) for a request.
-
-Password sign-in therefore needs the Workers Paid plan. Piston does not weaken the hash to fit.
-
 ## More than passwords
 
-Social login, passkeys, two-factor and teams come from [Better Auth](https://better-auth.com/docs/introduction). `piston add better-auth` installs it, and it replaces the generated sign-in. You can also use any other library, because Piston only needs a `user` on the controller.
+Social login, passkeys, two-factor and teams are planned as a separate later step through [Better Auth](https://better-auth.com/docs/introduction). `piston add better-auth` will install it and replace the generated sign-in. You can also use any other library, because Piston only needs a `user` on the controller.
 
 ## Open questions
 
@@ -90,6 +181,7 @@ Social login, passkeys, two-factor and teams come from [Better Auth](https://bet
 
 ## References
 
+- [OWASP: Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 - [Rails: Authentication generator](https://guides.rubyonrails.org/security.html#authentication)
 - [Rails: `generates_token_for`](https://api.rubyonrails.org/classes/ActiveRecord/TokenFor/ClassMethods.html)
 - [Void: Authentication](https://void.cloud/guide/auth)

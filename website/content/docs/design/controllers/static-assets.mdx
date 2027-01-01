@@ -17,6 +17,8 @@ Put static files such as stylesheets, images and icons in `public/`. Vite and Cl
 
 For example, `public/styles.css` is served at `/styles.css` with a CSS content type and without JSX escaping. Link it from a layout with `<link rel="stylesheet" href="/styles.css" />`.
 
+Files in `public/` do not pass through the Worker, so they do not get Piston's default [security headers](/docs/design/auth/security).
+
 In tests, `request` calls the Worker directly and does not serve files from `public/`.
 
 ## To settle

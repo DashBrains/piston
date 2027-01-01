@@ -15,21 +15,23 @@ features:
 <Callout title="Draft">
   The packages, autoloading, project layout and file names are agreed.
   Autoloading (including views in `app/views/`), routing (`routes`, `r.root`,
-  `r.resources`, `r.use`, `pathTo`), controller responses (`render`, `redirect`,
-  `json`, `this.form()`, `rescue`, `static errorPage`, JSON and HTML error
-  answers), `this.params`, `ApplicationForm`, `ApplicationError`,
-  `RouteNotFound`, `static before` and `static skipBefore`, models on D1 (with
-  queries, associations, Zod validations, short validation messages and
-  `hidden()`), automatic `DB` binding, table and column names with `static
-  tableName`, `Post.table`, `db()`, `db/migrate/`, `db/schema.json` and jobs on
-  Cloudflare Queues (`@pistonjs/jobs`, `Job`, `ApplicationJob.args()`, `later`,
-  `laterIn`, `laterAll`, `now`, `static retries`, automatic `JOBS` and
-  `FAILED_JOBS` bindings and `schedule`) and Durable Objects
-  (`@pistonjs/objects`, `DurableObject`, `Channel`, `get`, `named`, `cached`,
-  `laterIn`, `broadcast`, `connections`, `static readonly location`, automatic
-  SQLite class exports, `static models`, the registry behind `static lookup`,
-  `r.inside` and `r.channel`) and storage (`@pistonjs/storage`, `bucket`,
-  `publicFiles`, `file`, `removeUnusedFiles`, `cached`, `uncache`, automatic
+  `r.resources`, `r.use`, `pathTo`), safe response headers, controller responses
+  (`render`, `redirect`, `json`, `this.cookies`, `this.cookies.signed`,
+  `this.form()`, `rescue`, `static errorPage`, JSON and HTML error answers),
+  `this.params`, `ApplicationForm`, `ApplicationError`, `RouteNotFound`, `static
+  before` and `static skipBefore`, models on D1 (with queries, associations, Zod
+  validations, short validation messages, `hidden()`, `password()`,
+  `authenticateBy()`, `signedToken()` and `findBySignedToken()`), automatic `DB`
+  binding, table and column names with `static tableName`, `Post.table`, `db()`,
+  `db/migrate/`, `db/schema.json` and jobs on Cloudflare Queues
+  (`@pistonjs/jobs`, `Job`, `ApplicationJob.args()`, `later`, `laterIn`,
+  `laterAll`, `now`, `static retries`, automatic `JOBS` and `FAILED_JOBS`
+  bindings and `schedule`) and Durable Objects (`@pistonjs/objects`,
+  `DurableObject`, `Channel`, `get`, `named`, `cached`, `laterIn`, `broadcast`,
+  `connections`, `static readonly location`, automatic SQLite class exports,
+  `static models`, the registry behind `static lookup`, `r.inside` and
+  `r.channel`) and storage (`@pistonjs/storage`, `bucket`, `publicFiles`,
+  `file`, `temporaryUrl`, `removeUnusedFiles`, `cached`, `uncache`, automatic
   `BUCKET` binding and optional `CACHE` KV binding) work in the repository and
   have no release yet. Everything else on this page is planned.
 </Callout>
@@ -82,7 +84,7 @@ For `.tsx` files inside `app/views/`, both the folder names under `app/views/` a
 
 A new application gets a base class for each folder, such as `ApplicationController`, `ApplicationModel`, `ApplicationJob` and `ApplicationObject`. Put behavior there when every class of that kind needs it.
 
-Piston works out the default Worker configuration from these files and installed packages. Add [application settings and bindings](/docs/design/foundations/configuration) in an optional `cloudflare.config.ts` at the application root.
+Piston works out the default Worker configuration from these files and installed packages. A new application includes `cloudflare.config.ts` at the application root declaring its Worker name and `SECRET_KEY`, where you can add other [application settings and bindings](/docs/design/foundations/configuration).
 
 ## Packages
 
@@ -105,13 +107,13 @@ Piston is split into packages that share one version number. `@pistonjs/core`, `
 
 Application code uses its own classes, its views in `app/views/` and Piston's names without importing them. A Worker cannot look up files while it runs, so Piston adds the imports at build time. A base class and its subclass can use each other.
 
-| Package              | Autoloaded values                                                                                                                                                             | Autoloaded types                                           |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                                      | `Before`, `Form`                                           |
-| `@pistonjs/database` | `MigrationFailed`, `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates`                                         |
-| `@pistonjs/jobs`     | `Job`, `enqueueJob`, `schedule`                                                                                                                                               | `JobFailure`                                               |
-| `@pistonjs/objects`  | `Channel`, `DurableObject`, and `RegisteredObject` with `@pistonjs/database`                                                                                                  |                                                            |
-| `@pistonjs/storage`  | `bucket`, `publicFiles`, `cached`, `uncache`, and `file`, `removeUnusedFiles` with `@pistonjs/database`                                                                       | `PublicStoredFile`, `StoredFile` with `@pistonjs/database` |
+| Package              | Autoloaded values                                                                                                                                                                         | Autoloaded types                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                                                  | `Before`, `Form`                                           |
+| `@pistonjs/database` | `MigrationFailed`, `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `password`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates`                                         |
+| `@pistonjs/jobs`     | `Job`, `enqueueJob`, `schedule`                                                                                                                                                           | `JobFailure`                                               |
+| `@pistonjs/objects`  | `Channel`, `DurableObject`, and `RegisteredObject` with `@pistonjs/database`                                                                                                              |                                                            |
+| `@pistonjs/storage`  | `bucket`, `publicFiles`, `cached`, `uncache`, and `file`, `removeUnusedFiles` with `@pistonjs/database`                                                                                   | `PublicStoredFile`, `StoredFile` with `@pistonjs/database` |
 
 Piston also writes `.piston/names.ts`, which lists the names for the editor and `tsc`. Git ignores the `.piston` folder, and running, building or testing the application writes it again. `piston types` writes it without starting anything, and also writes `test/.piston/names.ts` for the tests. The list holds no column or argument types, because TypeScript works those out from the classes and views.
 

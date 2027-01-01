@@ -3,15 +3,14 @@ title: Middleware and filters
 description: Hono middleware, controller before hooks and default form protection.
 features:
   Order of middleware and before actions: built
-  Middleware that is on by default: in progress
+  Middleware that is on by default: built
 ---
 
 <Callout title="Draft">
   Hono middleware via `r.use()`, controller `static before` and `static
-  skipBefore` hooks, and default `csrf()` and `_method` middleware on `routes()`
-  are built in `@pistonjs/core`. Before hooks only stop requests and do not pass
-  loaded records to actions. Other default middleware (such as security headers)
-  is not designed yet.
+  skipBefore` hooks, and default safe response headers, cross-site form post
+  blocking and `_method` middleware on `routes()` are built in `@pistonjs/core`.
+  Before hooks only stop requests and do not pass loaded records to actions.
 </Callout>
 
 A filter handles one concern across many actions, such as checking access or setting headers.
@@ -103,13 +102,9 @@ Piston has no hook that loads a record. An action that calls a method shows wher
 
 ## Blocked form posts
 
-`routes()` mounts Hono's `csrf()` middleware first on every application, before `_method` form rewriting and application routes. Cross-site form `POST` requests, including posts carrying `_method` (`PATCH`, `PUT` or `DELETE`), are blocked with status 403. A form on another subdomain of your domain counts as another site.
+`routes()` mounts [safe response headers](/docs/design/auth/security) first on every application, then cross-site form post protection through Hono's `csrf()` middleware, then `_method` form rewriting and application routes. Cross-site form `POST` requests, including posts carrying `_method` (`PATCH`, `PUT` or `DELETE`), are blocked with status 403. A form on another subdomain of your domain counts as another site.
 
 Every browser since 2020 sends an `Origin` or a `Sec-Fetch-Site` header with a post. A request with neither comes from a program, such as a webhook or an API client, so it passes. Go's standard library uses the same rule. JSON requests are not checked, because a browser asks for permission before it sends JSON to another site.
-
-## To settle
-
-- Which other middleware should be on by default
 
 ## References
 

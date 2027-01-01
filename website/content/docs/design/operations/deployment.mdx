@@ -19,7 +19,7 @@ features:
 
 ## First deploy and later deploys
 
-On a first deploy, pass `--secrets-file` if your `cloudflare.config.ts` declares any secrets. Without `--create-resources`, Piston prints the resources it needs and asks `Create these resources? [y/N]` in your terminal before creating them.
+On a first deploy, pass `--secrets-file` when `cloudflare.config.ts` declares secrets (new applications declare `SECRET_KEY` there). Without `--create-resources`, Piston prints the resources it needs and asks `Create these resources? [y/N]` in your terminal before creating them.
 
 ```sh
 piston deploy --create-resources --secrets-file secrets.json
@@ -106,7 +106,7 @@ If a resource with a name Piston chose already exists on your Cloudflare account
 
 ## Secrets
 
-On the first deploy, pass `--secrets-file <file>` with either a JSON object of string values or a `.env` file. Piston checks that every `bindings.secret()` name from `cloudflare.config.ts` is present, ignores JSON `null` values and passes the file to `cf deploy`.
+On the first deploy, pass `--secrets-file <file>` with either a JSON object of string values or a `.env` file. Piston checks that every `bindings.secret()` name from `cloudflare.config.ts` is present, ignores JSON `null` values and passes the file to `cf deploy`. When `SECRET_KEY` is missing on a first or later deploy, the error also tells you to generate one with `openssl rand -hex 32`.
 
 After the Worker exists, update individual secrets with Cloudflare's CLI (or pass `--secrets-file` again):
 
