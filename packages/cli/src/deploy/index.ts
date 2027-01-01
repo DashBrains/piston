@@ -17,7 +17,11 @@ import { objectMigrationsBinding } from './object-migrations.js'
 import { planConnections } from './resource-plan.js'
 import { confirmExisting, connectResources } from './resources.js'
 import { checkSecrets } from './secrets.js'
-import { readProduction, requireSeparateResources } from './shared-resources.js'
+import {
+  productionInAccount,
+  readProduction,
+  requireSeparateResources,
+} from './shared-resources.js'
 import { terminal } from './terminal.js'
 
 const newCodeIsLive = 'The new code is live.'
@@ -36,6 +40,11 @@ export async function deploy(
   const { allowDestructive, createResources, secretsFile } = options
   const environment = resolveEnvironment(options.environment)
   const cli = findCf(root)
+
+  const declared =
+    environment === productionEnvironment
+      ? undefined
+      : await readProduction(root)
 
   terminal.write(`Building the ${environment} Worker.`)
   const output = await buildOutput(root, environment)
@@ -57,12 +66,15 @@ export async function deploy(
     )
   }
 
-  const production =
-    environment === productionEnvironment
-      ? undefined
-      : await readProduction(root, environment, output)
-
   const account = await selectAccount(cli, output.account)
+  const production = productionInAccount(declared, account)
+
+  if (production?.name === output.worker.name) {
+    throw new Error(
+      `Production is also named ${production.name} in ${cloudflareConfigFile}, so this deploy would replace it. Name the Worker without -${environment}. Piston adds it.`,
+    )
+  }
+
   const cf = cli.forAccount(account)
   const unwritten = await modelsWithoutMigration(root)
   const live = await readLiveWorker(cf, output.worker.name)
@@ -176,6 +188,9 @@ async function publish({
     await cf.inherit('deploy', [
       '--prebuilt',
       '--no-provision',
+      // cf refuses the build output of another Worker, such as a later build's.
+      '--worker',
+      name,
       ...(secretsFile === undefined ? [] : ['--secrets-file', secretsFile]),
     ])
   } catch (cause) {

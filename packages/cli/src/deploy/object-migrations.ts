@@ -90,7 +90,7 @@ function readRecord(live: LiveWorker | undefined): Map<string, string[]> {
     return new Map(Object.entries(record))
   } catch (cause) {
     throw new Error(
-      `The live Worker's ${objectMigrationsBinding} binding is not a valid migration record.`,
+      `The live Worker's ${objectMigrationsBinding} binding is not a valid migration record. Delete the variable in the Cloudflare dashboard to start a new one.`,
       { cause },
     )
   }

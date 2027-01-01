@@ -30,9 +30,16 @@ const dataBindings = new Set([
   'artifacts',
   'k2',
   'pipeline',
+  'durable-object',
+  'workflow',
 ])
 
-type Production = Pick<BuildOutput['worker'], 'name' | 'env' | 'triggers'>
+type WorkerOutput = BuildOutput['worker']
+
+interface Production {
+  readonly worker: WorkerOutput
+  readonly account: string | undefined
+}
 
 interface DataResource {
   readonly binding: string
@@ -40,41 +47,49 @@ interface DataResource {
   readonly identifiers: readonly string[]
 }
 
-/** Reads what production declares, without a second build. */
+/**
+ * Reads what production declares, without a second build. Call it before the
+ * build, which copies the environment's `.env` files into `process.env`.
+ */
 export async function readProduction(
   root: string,
-  environment: string,
-  { worker }: BuildOutput,
-): Promise<Production> {
+): Promise<Production | undefined> {
   const file = path.join(root, cloudflareConfigFile)
 
-  const loaded = existsSync(file)
-    ? await loadAndParseConfig(file, {
-        mode: productionEnvironment,
-        isPreview: false,
-      })
-    : undefined
+  if (!existsSync(file)) return undefined
 
-  if (loaded?.config.worker === undefined) {
-    return { name: worker.name.slice(0, -`-${environment}`.length), env: {} }
-  }
+  const { config } = await loadAndParseConfig(file, {
+    mode: productionEnvironment,
+    isPreview: false,
+  })
 
-  const production = workerSchema.parse(loaded.config.worker)
+  return config.worker === undefined
+    ? undefined
+    : {
+        worker: workerSchema.parse(config.worker),
+        account: config.accountId,
+      }
+}
 
-  if (production.name === worker.name) {
-    throw new Error(
-      `Production is also named ${worker.name} in ${cloudflareConfigFile}, so this deploy would replace it. Name the Worker without -${environment}. Piston adds it.`,
-    )
-  }
+/** An environment in an account of its own can use the names of production. */
+export function productionInAccount(
+  production: Production | undefined,
+  account: string,
+): WorkerOutput | undefined {
+  // The variable selects the account of every deploy, whatever the config says.
+  const other =
+    !process.env.CLOUDFLARE_ACCOUNT_ID &&
+    production?.account !== undefined &&
+    production.account !== account
 
-  return production
+  return other ? undefined : production?.worker
 }
 
 interface SharedResourcesOptions {
   readonly cf: Cf
   readonly environment: string
-  readonly production: Production
-  readonly worker: BuildOutput['worker']
+  readonly production: WorkerOutput
+  readonly worker: WorkerOutput
   readonly connections: readonly Connection[]
 }
 
@@ -86,7 +101,7 @@ export async function requireSeparateResources({
   connections,
 }: SharedResourcesOptions): Promise<void> {
   const own = [
-    ...declaredResources(worker.env).filter(({ type }) => !(type in liveTypes)),
+    ...declaredResources(worker).filter(({ type }) => !(type in liveTypes)),
     ...connections.map(({ binding, resource, id }) =>
       dataResource(binding ?? 'A queue trigger', resource.kind, [
         resource.name,
@@ -96,11 +111,8 @@ export async function requireSeparateResources({
   ]
 
   const theirs = [
-    ...declaredResources(production.env),
+    ...declaredResources(production),
     ...defaultResources(production, connections),
-    ...(production.triggers ?? []).map(({ type, name, deadLetterQueue }) =>
-      dataResource('a trigger', type, [name, deadLetterQueue]),
-    ),
     ...(await liveResources(cf, production.name)),
   ]
 
@@ -126,31 +138,53 @@ export async function requireSeparateResources({
     [
       `Deployment stopped because ${environment} would share these with production:`,
       ...shared,
-      `Remove the name or ID in ${cloudflareConfigFile}, so that Piston creates a resource for ${environment}, or choose another one for this mode: defineConfig(({ mode }) => ({ worker: defineWorker({ … }) })).`,
+      `Choose others for ${environment} in ${cloudflareConfigFile}: defineConfig(({ mode }) => ({ worker: defineWorker({ … }) })).`,
+      'Piston creates a D1 database, R2 bucket, KV namespace or queue that has no name or ID there.',
     ].join('\n'),
   )
 }
 
-function declaredResources(
-  env: Readonly<Record<string, BuildBinding>>,
-): DataResource[] {
-  return Object.entries(env)
-    .filter(([, { type }]) => dataBindings.has(type))
-    .map(([binding, { type, id, name, namespace, streamId }]) =>
-      dataResource(binding, type, [
-        id,
-        name,
-        namespace,
-        streamId,
-        // Cloudflare names a dataset after its binding.
-        type === 'analytics-engine-dataset' && !name ? binding : undefined,
+function declaredResources({
+  env,
+  exports = {},
+  triggers = [],
+  domains = [],
+}: WorkerOutput): DataResource[] {
+  return [
+    ...Object.entries(env)
+      .filter(([, { type }]) => dataBindings.has(type))
+      .map(([binding, entry]) =>
+        dataResource(binding, entry.type, bindingIdentifiers(binding, entry)),
+      ),
+    ...Object.entries(exports)
+      .filter(([, { type }]) => type === 'workflow')
+      .map(([binding, { type, name }]) => dataResource(binding, type, [name])),
+    ...triggers.map(({ type, name, deadLetterQueue, pattern }) =>
+      dataResource('A trigger', type, [name, deadLetterQueue, pattern]),
+    ),
+    // cf moves a domain to the Worker that deploys it, without asking in CI.
+    ...domains.map((domain) =>
+      dataResource('A domain', 'domain', [
+        typeof domain === 'string' ? domain : domain.hostname,
       ]),
-    )
+    ),
+  ]
+}
+
+function bindingIdentifiers(
+  binding: string,
+  { type, id, name, namespace, streamId, worker, exportName }: BuildBinding,
+): (string | undefined)[] {
+  // Cloudflare names a dataset after its binding.
+  if (type === 'analytics-engine-dataset') return [name || binding]
+  if (worker !== undefined) return [`${worker}/${exportName}`]
+
+  return [id, name, namespace, streamId]
 }
 
 /** The names that production's first deploy would choose. */
 function defaultResources(
-  { name, env }: Production,
+  { name, env }: WorkerOutput,
   connections: readonly Connection[],
 ): DataResource[] {
   return connections.flatMap(({ binding, resource: { kind } }) =>

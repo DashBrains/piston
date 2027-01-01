@@ -8,9 +8,17 @@ export const workerSettings = {
 
 const unnamedModes = ['production', 'development', 'test']
 
-/** Gives each environment a Worker, and resource names, of its own. */
-export function workerNameForMode(name: string, mode: string): string {
-  return unnamedModes.includes(mode) || name.endsWith(`-${mode}`)
+/**
+ * Gives each environment a Worker, and resource names, of its own. A name that
+ * is not `configured` is the same in every mode, so it always needs the suffix.
+ */
+export function workerNameForMode(
+  name: string,
+  mode: string,
+  configured: boolean,
+): string {
+  return unnamedModes.includes(mode) ||
+    (configured && name.endsWith(`-${mode}`))
     ? name
     : `${name}-${mode}`
 }

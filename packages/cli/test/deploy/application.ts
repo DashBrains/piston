@@ -89,7 +89,13 @@ export const getVersion = [
   '--worker',
   'blog',
 ]
-export const publish = ['deploy', '--prebuilt', '--no-provision']
+export const publish = [
+  'deploy',
+  '--prebuilt',
+  '--no-provision',
+  '--worker',
+  'blog',
+]
 export const whoami = ['auth', 'whoami', '--json']
 export const queryLedger = [
   'd1',

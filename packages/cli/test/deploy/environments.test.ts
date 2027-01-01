@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { workerNameForMode } from '../../src/worker-settings.js'
 import {
   Application,
   database,
   firstMigration,
   nextMigration,
   version,
+  whoami,
 } from './application.js'
 
 let app: Application
@@ -312,7 +314,7 @@ async function expectShared(lines: readonly string[]): Promise<void> {
 
   expect(result.status).toBe(1)
 
-  expect(result.stderr.split('\n').slice(0, -1)).toEqual([
+  expect(result.stderr.split('\n').slice(0, -2)).toEqual([
     'Deployment stopped because staging would share these with production:',
     ...lines,
   ])
@@ -329,6 +331,7 @@ test('stops when the configuration gives staging the data of production', async 
     POSTGRES: { type: 'hyperdrive', id: 'hd-prod' },
     SEARCH: { type: 'ai-search-namespace', namespace: 'search-prod' },
     EVENTS: { type: 'pipeline', streamId: 'stream-prod' },
+    CHAT: { type: 'durable-object', worker: 'chat', exportName: 'Room' },
     VISITS: { type: 'analytics-engine-dataset' },
     // These hold no data of the application.
     FLAGS: { type: 'flagship', id: 'flags' },
@@ -339,8 +342,11 @@ test('stops when the configuration gives staging the data of production', async 
   declareProduction(
     { ...shared, PRIMARY: { type: 'd1', name: 'posts' } },
     {
+      domains: ['www.example.com', 'example.com'],
+      exports: { Checkout: { type: 'workflow', name: 'checkout' } },
       triggers: [
         { type: 'queue', name: 'orders', deadLetterQueue: 'orders-failed' },
+        { type: 'fetch', pattern: 'example.com/blog/*' },
       ],
     },
   )
@@ -354,14 +360,27 @@ test('stops when the configuration gives staging the data of production', async 
       ROOM: { type: 'durable-object', worker: 'blog', exportName: 'Room' },
       OTHER: { type: 'worker', worker: 'accounts' },
     },
-    { name: 'blog-staging', triggers: [{ type: 'queue', name: 'orders' }] },
+    {
+      name: 'blog-staging',
+      domains: [{ hostname: 'www.example.com' }, 'staging.example.com'],
+      exports: { Checkout: { type: 'workflow', name: 'checkout' } },
+      triggers: [
+        { type: 'queue', name: 'orders' },
+        { type: 'fetch', pattern: 'example.com/blog/*' },
+        { type: 'scheduled', schedule: '0 0 * * *' },
+      ],
+    },
   )
 
   await expectShared([
     '  POSTGRES (hyperdrive hd-prod)',
     '  SEARCH (ai-search-namespace search-prod)',
     '  EVENTS (pipeline stream-prod)',
+    '  CHAT (durable-object chat/Room)',
     '  VISITS (analytics-engine-dataset VISITS)',
+    '  Checkout (workflow checkout)',
+    '  A trigger (fetch example.com/blog/*)',
+    '  A domain (domain www.example.com)',
     '  SECONDARY (d1 posts)',
     '  FILES (r2 blog-files)',
     '  REPORTS (r2 blog-reports)',
@@ -422,7 +441,38 @@ test('stops when production has the same Worker name', async () => {
     'Production is also named blog-staging in cloudflare.config.ts, so this deploy would replace it. Name the Worker without -staging. Piston adds it.',
   )
 
-  expect(app.calls()).toEqual([])
+  expect(app.calls()).toEqual([whoami])
+})
+
+test('always adds the environment to a name that no config can vary', () => {
+  expect(workerNameForMode('blog-staging', 'staging', true)).toBe(
+    'blog-staging',
+  )
+
+  expect(workerNameForMode('blog-staging', 'staging', false)).toBe(
+    'blog-staging-staging',
+  )
+})
+
+test('allows the names of production in another account', async () => {
+  app.write(
+    'cloudflare.config.ts',
+    `export default ({ mode }) => ({
+      accountId: mode === 'production' ? '1'.repeat(32) : '0'.repeat(32),
+      worker: {
+        name: 'blog',
+        compatibilityDate: '2026-12-16',
+        env: { FILES: { type: 'r2', name: 'files' } },
+      },
+    })`,
+  )
+
+  app.build({ FILES: { type: 'r2', name: 'files' } })
+
+  const result = await app.deploy({ args: ['staging', '--create-resources'] })
+
+  expect(result.stderr).toBe('')
+  expect(app.state().r2).toEqual([{ name: 'files' }])
 })
 
 test('allows two non-production environments to share resources', async () => {

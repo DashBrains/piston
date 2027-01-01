@@ -23,7 +23,7 @@ Any name that starts with a lowercase letter and uses lowercase letters, digits 
 
 ## Separate Worker and resources
 
-For a non-production environment, Piston appends `-<environment>` to the Worker name, unless the name already ends with it. For a Worker named `blog`, `piston deploy staging` publishes `blog-staging`.
+For a non-production environment, Piston appends `-<environment>` to the Worker name, unless the name in `cloudflare.config.ts` already ends with it. For a Worker named `blog`, `piston deploy staging` publishes `blog-staging`.
 
 Default resource names follow the Worker name: `blog-staging-db` for `DB`, `blog-staging-bucket` for `BUCKET`, `blog-staging-cache` for `CACHE`, `blog-staging-jobs` for `JOBS` and `blog-staging-jobs-failed` for `FAILED_JOBS`. Durable Objects, Worker secrets and D1 migrations are separate too. Because staging is its own Worker, pass `--secrets-file` on its first deploy when `cloudflare.config.ts` declares secrets.
 
@@ -61,14 +61,17 @@ Before creating resources, migrating or publishing, a non-production deploy stop
 Deployment stopped because staging would share these with production:
   DB (d1 posts)
   CACHE (kv 0123456789abcdef0123456789abcdef)
-Remove the name or ID in cloudflare.config.ts, so that Piston creates a resource for staging, or choose another one for this mode: defineConfig(({ mode }) => ({ worker: defineWorker({ … }) })).
+Choose others for staging in cloudflare.config.ts: defineConfig(({ mode }) => ({ worker: defineWorker({ … }) })).
+Piston creates a D1 database, R2 bucket, KV namespace or queue that has no name or ID there.
 ```
 
-Piston checks data bindings (D1, R2, KV, queues and queue triggers, Hyperdrive, Vectorize, Pipelines, Analytics Engine datasets, AI Search, Agent Memory, Artifacts and K2) and bindings that target the production Worker (Durable Objects, workflows and service bindings). It compares them against three sources:
+Piston checks these:
 
-- What production declares in `cloudflare.config.ts`
-- Production's default resource names
-- The live production Worker's D1, R2, KV and queue bindings
+- Bindings that hold data: D1, R2, KV, queues, Hyperdrive, Vectorize, Pipelines, Analytics Engine, AI Search, Agent Memory, Artifacts and K2
+- Durable Objects and workflows of another Worker that both environments bind, and every binding to the production Worker
+- Custom domains, routes, queue triggers and workflow names, because Cloudflare gives each of them to one Worker
+
+It compares them with what production declares in `cloudflare.config.ts` and with production's default resource names. It also compares D1, R2, KV and queue bindings with those of the live production Worker. When the two environments declare a different `accountId`, they can use the same names, and Piston skips the check.
 
 This check does not compare flags, rate limits, secrets, VPC or other settings, and it does not inspect API keys or addresses stored inside secrets.
 

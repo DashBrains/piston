@@ -14,16 +14,22 @@ const bindingSchema = z.looseObject({
   namespace: z.string().optional(),
   streamId: z.string().optional(),
   worker: z.string().optional(),
+  exportName: z.string().optional(),
 })
 
 const exportSchema = z.looseObject({
   type: z.string(),
+  /** The name of a workflow, which is unique in an account. */
+  name: z.string().optional(),
   state: z.string().optional(),
   renamedTo: z.string().optional(),
 })
 
 export const workerSchema = z.looseObject({
   name: z.string().min(1),
+  domains: z
+    .array(z.union([z.string(), z.looseObject({ hostname: z.string() })]))
+    .optional(),
   env: z.record(z.string(), bindingSchema).default({}),
   exports: z.record(z.string(), exportSchema).optional(),
   triggers: z
@@ -32,6 +38,7 @@ export const workerSchema = z.looseObject({
         type: z.string(),
         name: z.string().optional(),
         deadLetterQueue: z.string().optional(),
+        pattern: z.string().optional(),
       }),
     )
     .optional(),
