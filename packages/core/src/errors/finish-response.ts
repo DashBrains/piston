@@ -33,25 +33,36 @@ export function finishResponse(c: Context, response: Response): Response {
 }
 
 /** Answers with a finished response and adds the headers of the request. */
-export function mergeResponse(c: Context, response: Response): Response {
+export function mergeResponse(
+  c: Context,
+  response: Response,
+  prefer: 'response' | 'context' = 'response',
+): Response {
   return replaceResponse(
     c,
     response,
-    combineHeaders(c.res.headers, response.headers),
+    combineHeaders(c.res.headers, response.headers, prefer),
   )
 }
 
-/** The response wins, except that all cookies and `vary` names are kept. */
-function combineHeaders(before: Headers, response: Headers): Headers {
-  const headers = new Headers(before)
+/** All cookies and `vary` names are kept, regardless of precedence. */
+function combineHeaders(
+  before: Headers,
+  response: Headers,
+  prefer: 'response' | 'context' = 'response',
+): Headers {
+  const [base, winner] =
+    prefer === 'context' ? [response, before] : [before, response]
+
+  const headers = new Headers(base)
   const vary = combineVary([before.get('vary'), response.get('vary')])
 
   // The last cookie of a name wins in a browser, so keep them all in order.
-  const cookies = [...before.getSetCookie(), ...response.getSetCookie()]
+  const cookies = [...base.getSetCookie(), ...winner.getSetCookie()]
 
-  headers.delete('content-type')
+  if (prefer === 'response') headers.delete('content-type')
 
-  for (const [name, value] of response) headers.set(name, value)
+  for (const [name, value] of winner) headers.set(name, value)
 
   setCookies(headers, cookies)
 

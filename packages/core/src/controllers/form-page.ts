@@ -61,7 +61,7 @@ export async function answerFailedForm({
     if (response !== undefined) return response
 
     c.status(422)
-    const answer = toResponse(c, await invoke(controller, page), 200)
+    const answer = await toResponse(c, await invoke(controller, page), 200)
 
     const isPage = answer.ok || answer.status === 422
 

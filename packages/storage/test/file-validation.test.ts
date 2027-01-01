@@ -144,9 +144,9 @@ it('reports bad content, detected MIME failures and size limits on the field', a
   })
 })
 
-it('interprets mb as 1024 squared, provides a 10mb default and sets an inclusive limit', async () => {
+it('interprets mb as 1024 squared, provides a 5mb default and sets an inclusive limit', async () => {
   class Upload extends Model.fields({ file: file() }) {}
-  const max = 10 * 1024 * 1024
+  const max = 5 * 1024 * 1024
 
   const sized = (size: number): File =>
     new File([new Uint8Array(size)], 'upload')

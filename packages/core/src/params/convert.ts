@@ -16,12 +16,46 @@ export function convertField(
 ): Promise<unknown> {
   const repeated = source === 'text' && Array.isArray(value)
 
+  if (source === 'text' && holdsFile(type)) {
+    const chosen = (repeated ? value : [value]).filter(
+      (item) => !isBlankFile(item),
+    )
+
+    if (chosen.length === 0) return Promise.resolve(blankFileValue(type))
+
+    return convert(type, acceptsList(type) ? chosen : chosen.at(-1), source)
+  }
+
   // A checkbox can follow a hidden field with the same name, and the last wins.
   return convert(
     type,
     repeated && !acceptsList(type) ? value.at(-1) : value,
     source,
   )
+}
+
+function holdsFile(type: Type): boolean {
+  const def = defOf(unwrap(type))
+
+  return def.type === 'file' || (def.type === 'array' && holdsFile(def.element))
+}
+
+/**
+ * A browser sends a nameless, empty file for an input where nobody chose one.
+ * workerd reads that as an empty text.
+ */
+function isBlankFile(value: unknown): boolean {
+  return (
+    value === '' ||
+    (value instanceof File && value.name === '' && value.size === 0)
+  )
+}
+
+/** Left out where the type allows it, so that an edit keeps the saved file. */
+function blankFileValue(type: Type): null | undefined {
+  const canLeaveOut = type._zod.optin === 'optional'
+
+  return !canLeaveOut && emptyValue(type) === null ? null : undefined
 }
 
 async function convert(

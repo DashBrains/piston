@@ -3,6 +3,7 @@ import { acceptsList, emptyValue } from '../params/index.js'
 import {
   acceptsEmptyText,
   fieldText,
+  fileAccept,
   initialValue,
   inputStep,
   inputType,
@@ -35,6 +36,7 @@ interface Control {
 
 interface Input extends Control {
   readonly type: string
+  readonly accept?: string
   readonly step?: 'any'
   readonly value?: string
   readonly checked?: boolean
@@ -85,6 +87,17 @@ export class FormBuilder<Subject> implements Form<Subject> {
     const type = inputType(name, schema)
     const control = this.#control(name, schema)
 
+    if (type === 'file') {
+      const accept = fileAccept(schema)
+
+      return {
+        ...control,
+        type,
+        required: control.required && !this.#fields.editing,
+        ...(accept !== undefined && { accept }),
+      }
+    }
+
     if (type === 'checkbox') {
       return {
         ...control,
@@ -100,7 +113,7 @@ export class FormBuilder<Subject> implements Form<Subject> {
         ? inputStep(schema)
         : undefined
 
-    const value = type === 'file' ? undefined : this.value(name)
+    const value = this.value(name)
 
     return {
       ...control,

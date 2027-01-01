@@ -1,0 +1,11 @@
+export class PhotosController extends ApplicationController {
+  async create() {
+    return Photo.create(await this.params.permit(Photo, 'image'))
+  }
+
+  async show() {
+    const photo = await Photo.find(this.params.id)
+
+    return photo.image
+  }
+}

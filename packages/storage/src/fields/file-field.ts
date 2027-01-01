@@ -16,7 +16,12 @@ import {
 } from './stored-file.js'
 
 type Size = number | `${number}kb` | `${number}mb`
-const defaultMaximum = 10 * 1024 * 1024
+
+/**
+ * Reading a form holds each of its files about four times. In workerd, four
+ * uploads of 5 MB at once took 90 MB of the 128 MB that they share.
+ */
+const defaultMaximum = 5 * 1024 * 1024
 
 const column = customType<{ data: StoredFile; driverData: string }>({
   dataType: () => 'text',
@@ -98,7 +103,9 @@ class FileField<B extends SQLiteColumnBuilderBase, Hidden extends boolean> {
   }
 
   toZod(): ZodFile {
-    return zodFile({
+    const { types } = this.#rules
+
+    const schema = zodFile({
       error: ({ input }) =>
         input === undefined || input === null || input === ''
           ? 'Required'
@@ -107,6 +114,12 @@ class FileField<B extends SQLiteColumnBuilderBase, Hidden extends boolean> {
       // Zod checks instanceof File but its portable type omits Blob methods.
       await checkedType(this.#rules, value as File, ctx)
     })
+
+    // Zod's own mime() would check the type that the browser claims. This only
+    // lists the types, which a form shows in its input.
+    if (types !== undefined) Object.assign(schema._zod.bag, { mime: types })
+
+    return schema
   }
 }
 
