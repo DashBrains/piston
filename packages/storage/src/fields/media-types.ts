@@ -2,6 +2,8 @@ interface Signature {
   readonly types: readonly [string, ...string[]]
   readonly description: string
   readonly matches: (bytes: Uint8Array) => boolean
+  /** Other files can start with these bytes, so they only confirm a claim. */
+  readonly isWeak?: true
 }
 
 const prefixBytes = 64
@@ -35,11 +37,13 @@ const signatures: readonly Signature[] = [
   {
     types: ['image/bmp', 'image/x-bmp', 'image/x-ms-bmp'],
     description: 'BMP image',
+    isWeak: true,
     matches: (bytes) => ascii(bytes, 'BM'),
   },
   {
     types: ['image/vnd.microsoft.icon', 'image/x-icon'],
     description: 'ICO image',
+    isWeak: true,
     matches: magic(0, 0, 1, 0),
   },
   {
@@ -69,6 +73,7 @@ const signatures: readonly Signature[] = [
       'video/mov',
     ],
     description: 'MP4 file',
+    isWeak: true,
     matches: (bytes) => ascii(bytes, 'ftyp', 4),
   },
   {
@@ -84,6 +89,7 @@ const signatures: readonly Signature[] = [
   {
     types: ['audio/mpeg', 'audio/mp3', 'audio/x-mp3', 'audio/mpeg3'],
     description: 'MP3 audio file',
+    isWeak: true,
     matches: (bytes) =>
       ascii(bytes, 'ID3') ||
       (bytes.length >= 4 &&
@@ -106,6 +112,7 @@ const signatures: readonly Signature[] = [
   {
     types: ['audio/aac', 'audio/aacp', 'audio/x-aac'],
     description: 'AAC audio file',
+    isWeak: true,
     matches: (bytes) =>
       ascii(bytes, 'ADIF') ||
       (bytes.length >= 7 &&
@@ -131,13 +138,15 @@ export type MediaType = { type: string } | { error: string }
 export async function detectType(file: File): Promise<MediaType> {
   const claimed = normalizedType(file.type)
   const prefix = new Uint8Array(await file.slice(0, prefixBytes).arrayBuffer())
-  const detected = signatures.find(({ matches }) => matches(prefix))
+  const found = signatures.filter(({ matches }) => matches(prefix))
 
-  if (detected !== undefined) {
-    return {
-      type: detected.types.includes(claimed) ? claimed : detected.types[0],
-    }
+  if (found.some(({ types }) => types.includes(claimed))) {
+    return { type: claimed }
   }
+
+  const detected = found.find(({ isWeak }) => isWeak !== true)
+
+  if (detected !== undefined) return { type: detected.types[0] }
 
   const expected = signatures.find(({ types }) => types.includes(claimed))
 

@@ -13,18 +13,13 @@ it.each([
   ['image/gif', 'GIF89a'],
   ['image/webp', 'RIFF0000WEBP'],
   ['image/avif', '\0\0\0\x18ftypmif1\0\0\0\0avifmif1'],
-  ['image/bmp', 'BM'],
-  ['image/vnd.microsoft.icon', toBytes(0, 0, 1, 0)],
   ['application/pdf', '%PDF-'],
-  ['video/mp4', '\0\0\0\x18ftypmp42'],
   ['audio/mp4', '\0\0\0\x18ftypM4A \0\0\0\0'],
   ['video/quicktime', '\0\0\0\x18ftypqt  \0\0\0\0'],
   ['video/webm', toBytes(0x1a, 0x45, 0xdf, 0xa3)],
   ['application/ogg', 'OggS'],
-  ['audio/mpeg', toBytes(0xff, 0xfb, 0x90, 0x00)],
   ['audio/wav', 'RIFF0000WAVE'],
   ['audio/flac', 'fLaC'],
-  ['audio/aac', toBytes(0xff, 0xf1, 0x50, 0x80, 0, 0, 0)],
 ])(
   'detects %s from the signature despite a different claim',
   async (type, data) => {
@@ -47,6 +42,28 @@ it.each([
   })
 
   expect(await detectType(upload)).toEqual({ type })
+})
+
+it.each([
+  ['image/bmp', 'BM'],
+  ['image/x-icon', toBytes(0, 0, 1, 0)],
+  ['video/mp4', '\0\0\0\x18ftypmp42'],
+  ['audio/mpeg', toBytes(0xff, 0xfb, 0x90, 0x00)],
+  ['audio/aac', toBytes(0xff, 0xf1, 0x50, 0x80, 0, 0, 0)],
+])('confirms a claim of %s with a short signature', async (type, data) => {
+  expect(await detectType(new File([data], 'file', { type }))).toEqual({ type })
+
+  expect(
+    await detectType(new File(['other'], 'file', { type })),
+  ).toHaveProperty('error')
+})
+
+it.each([
+  ['image/heic', '\0\0\0\x18ftypheic\0\0\0\0mif1heic'],
+  ['text/csv', 'BMW,42'],
+  ['text/plain', toBytes(0xff, 0xfe, 0x69, 0x00)],
+])('keeps %s when a short signature also matches it', async (type, data) => {
+  expect(await detectType(new File([data], 'file', { type }))).toEqual({ type })
 })
 
 it('reads a bounded prefix and retains unrecognized or empty claimed types', async () => {
