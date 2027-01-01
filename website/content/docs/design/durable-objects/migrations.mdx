@@ -76,7 +76,7 @@ Calling `this.ctx.storage.deleteAll()` also removes the object's tables and its 
 
 ## Renaming or removing a class
 
-Piston adds `{ type: 'durable-object', storage: 'sqlite' }` to `worker.exports` for every live class in `app/objects/` (excluding `application_object.ts` and `abstract` classes). Cloudflare needs an explicit entry when a deployed class is renamed or deleted, so declare those transitions in `cloudflare.config.ts` under `exports`. Piston keeps every entry you write there alongside the live classes it generates.
+Piston adds `{ type: 'durable-object', storage: 'sqlite' }` to `worker.exports` for every live class in `app/objects/` (excluding `application_object.ts` and `abstract` classes). Cloudflare needs an explicit entry when a deployed class is renamed or deleted, so declare those transitions in `cloudflare.config.ts` under `exports`. Piston keeps every entry you write there alongside the live classes it generates, and [`piston deploy`](/docs/design/operations/deployment#renamed-or-removed-durable-object-classes) stops before changing anything on Cloudflare if a live class is missing without one.
 
 <Callout type="warn" title="Deleting a class erases its data">
   Marking a Durable Object class as deleted permanently deletes every instance

@@ -16,7 +16,7 @@ const file = await bucket().get('exports/june.csv')
 
 Piston wraps none of its methods, so the [Cloudflare R2 Workers API documentation](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) applies as written.
 
-An application with `@pistonjs/storage` in `package.json` gets the `BUCKET` binding in `piston dev`, tests, seeds and builds without configuration. Each test starts with an empty bucket. To keep your own settings, such as the name of an existing bucket, declare `BUCKET` as an R2 binding in `cloudflare.config.ts`. Declaring `BUCKET` as another binding type fails the build.
+An application with `@pistonjs/storage` in `package.json` gets the `BUCKET` binding in `piston dev`, tests, seeds and builds without configuration. Each test starts with an empty bucket. The first [`piston deploy`](/docs/design/operations/deployment#resource-names) creates the bucket on Cloudflare if it does not exist yet. To keep your own settings, such as the name of an existing bucket, declare `BUCKET` as an R2 binding in `cloudflare.config.ts`. Declaring `BUCKET` as another binding type fails the build.
 
 Model [attachments](/docs/design/storage/attachments) use the `files/`, `public/` and `objects/` prefixes. Do not store your own keys under those prefixes.
 
@@ -54,7 +54,6 @@ File fields (`file()`), public files (`publicFiles()`) and unused-file cleanup (
 ## Open questions
 
 - How does an application set an expiry for a group of files?
-- Who creates the bucket, the first deploy or a command?
 
 ## References
 

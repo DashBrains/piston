@@ -1,28 +1,32 @@
 ---
 title: Environments and previews
-description: Planned production and staging copies of one application.
+description: Production deploys today, with staging copies planned and pull request previews left to documentation.
 features:
-  Production by default: designed
+  Production by default: built
   Staging copy: designed
   Preview for each pull request: not designed
 ---
 
 <Callout title="Draft">
-  Starting with production only and adding staging by name are agreed. The rest
-  is a proposal. Nothing on this page is built.
+  [`piston deploy`](/docs/design/operations/deployment) publishes production
+  today. Adding staging by name, running cron jobs in staging and stopping a
+  staging deploy that points at a production resource are agreed and not built
+  yet. Pull request previews stay outside Piston.
 </Callout>
 
-A new application has one environment, which is production.
+A new application has one environment, which is production, and [`piston deploy`](/docs/design/operations/deployment) publishes it today.
 
-`piston deploy staging` creates a second copy on its first run. The copy has its own database, queues, files, objects and secrets, and it never reads production data. Piston adds the environment to the name of each resource, as in `blog-staging`.
+In the agreed staging design, `piston deploy staging` creates a second copy on its first run. The copy has its own database, queues, files, objects and secrets, and it never reads production data. Piston adds the environment to the name of each resource, as in `blog-staging`.
 
 Any name works, so a team can have more than one copy.
 
-A copy for each pull request may come after the first version.
+Cron jobs run in staging too. A staging deploy stops when one of its bindings points at a production resource.
+
+Previews for each pull request stay outside Piston, as documentation only.
 
 ## Open questions
 
-- Do cron jobs and email run outside production?
+- Does email send outside production?
 - What data does a new copy start with?
 - Which command deletes a copy, and how does it confirm?
 

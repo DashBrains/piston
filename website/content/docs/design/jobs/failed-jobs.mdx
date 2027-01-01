@@ -10,8 +10,9 @@ features:
 <Callout title="Draft">
   `piston generate failed-jobs`, `FailedJob`, `JobFailure`, `enqueueJob`, the
   failed queue consumer, `piston jobs failed` and `piston jobs retry` are agreed
-  and built for local development, builds and tests. Running the commands
-  against remote environments waits for deployments.
+  and built for local development, builds and tests. Running `piston jobs
+  failed` and `piston jobs retry` against a deployed application is not built
+  yet.
 </Callout>
 
 Without a `FailedJob` model, failed jobs wait in `<worker-name>-jobs-failed` until Cloudflare Queues expires them. Adding `FailedJob` stores each failure in your database so you can inspect it, hide private values and run the job again.

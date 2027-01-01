@@ -30,7 +30,7 @@ export default {
 }
 ```
 
-Use `bindings.text()` for a string and `bindings.json()` for a JSON value. A text setting of `'false'` is a string, so compare it with `'true'` to check whether the setting is on. `bindings.secret()` declares the name without a value. The same `bindings` export also has Cloudflare's service bindings, such as `bindings.kv()`.
+Use `bindings.text()` for a string and `bindings.json()` for a JSON value. A text setting of `'false'` is a string, so compare it with `'true'` to check whether the setting is on. `bindings.secret()` declares the name without a value. The same `bindings` export also has Cloudflare's service bindings, such as `bindings.kv()`, and [`piston deploy`](/docs/design/operations/deployment#resource-names) uses the resource names and IDs you declare there.
 
 `defineWorker()` fills in Piston's compatibility date and flags. Set the Worker name when you add the config file. With no file, Cloudflare derives the name from the project. If you write the Worker config as a plain object, set `name` and `compatibilityDate` yourself. Keep using `bindings`, which gives each value its type.
 
@@ -44,7 +44,7 @@ An application class hides the Cloudflare type of the same name. If you have a c
 
 Create a `.dev.vars` file beside `cloudflare.config.ts` with one `NAME=value` line per secret. Never commit this file. New Piston applications ignore it in Git. When a declared secret is missing, `piston dev` prints a warning with its name and where to add it.
 
-Set secrets for a deployed Worker through Cloudflare. Follow [Cloudflare's secrets guide](https://developers.cloudflare.com/workers/configuration/secrets/) for local file syntax and deployed Worker secrets.
+Pass `--secrets-file <file>` to [`piston deploy`](/docs/design/operations/deployment#secrets) on the first deploy, and update secrets on a deployed Worker later with `cf workers secrets update <name> --worker <worker> --type secret_text` or `--secrets-file`. Follow [Cloudflare's secrets guide](https://developers.cloudflare.com/workers/configuration/secrets/) for local file syntax and deployed Worker secrets.
 
 ## Test settings and secrets
 
