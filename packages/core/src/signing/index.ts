@@ -1,4 +1,3 @@
-import { env } from 'cloudflare:workers'
 import { decodeBase64Url, encodeBase64Url } from 'hono/utils/encode'
 
 /**
@@ -17,15 +16,22 @@ const utf8 = new TextEncoder()
  * time after which `readSigned()` refuses it.
  */
 export async function signValue(
-  purpose: SigningPurpose,
-  value: string,
-  expiresAt?: number,
+  env: object,
+  {
+    purpose,
+    value,
+    expiresAt,
+  }: {
+    readonly purpose: SigningPurpose
+    readonly value: string
+    readonly expiresAt?: number
+  },
 ): Promise<string> {
   const payload = encode(
     utf8.encode(JSON.stringify([value, expiresAt ?? null])).buffer,
   )
 
-  const key = await signingKey(currentSecret(), purpose)
+  const key = await signingKey(currentSecret(env), purpose)
 
   const signature = await crypto.subtle.sign(
     algorithm,
@@ -38,10 +44,13 @@ export async function signValue(
 
 /** Returns the signed value, or nothing when it is false or too old. */
 export async function readSigned(
-  purpose: SigningPurpose,
-  signed: string,
+  env: object,
+  {
+    purpose,
+    signed,
+  }: { readonly purpose: SigningPurpose; readonly signed: string },
 ): Promise<string | undefined> {
-  const secrets = [currentSecret(), ...previousSecrets()]
+  const secrets = [currentSecret(env), ...previousSecrets(env)]
   const [, payload, encoded] = /^([\w-]+)\.([\w-]{43})$/.exec(signed) ?? []
 
   if (payload === undefined || encoded === undefined) return undefined
@@ -97,8 +106,8 @@ async function signingKey(
   )
 }
 
-function currentSecret(): string {
-  const secret = readSecret('SECRET_KEY')
+function currentSecret(env: object): string {
+  const secret = readSecret(env, 'SECRET_KEY')
 
   if (secret === undefined) {
     throw new Error(
@@ -110,13 +119,13 @@ function currentSecret(): string {
 }
 
 /** A replaced secret, which still proves what it signed but signs nothing new. */
-function previousSecrets(): string[] {
-  const secret = readSecret('SECRET_KEY_PREVIOUS')
+function previousSecrets(env: object): string[] {
+  const secret = readSecret(env, 'SECRET_KEY_PREVIOUS')
 
   return secret === undefined ? [] : [secret]
 }
 
-function readSecret(name: string): string | undefined {
+function readSecret(env: object, name: string): string | undefined {
   const secret: unknown = Reflect.get(env, name)
 
   if (secret === undefined || secret === '') return undefined

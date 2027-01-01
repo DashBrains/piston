@@ -1,6 +1,9 @@
 import { type Context } from 'hono'
 import { type ContentfulStatusCode } from 'hono/utils/http-status'
-import { mergeResponse } from '../errors/finish-response.js'
+import {
+  mergeActionResponse,
+  mergeResponse,
+} from '../errors/finish-response.js'
 
 interface ResponseSource {
   '~response'(request: Request): Promise<Response>
@@ -23,7 +26,7 @@ export async function toResponse(
   result: unknown,
   dataStatus: 200 | 201,
 ): Promise<Response> {
-  if (result instanceof Response) return result
+  if (result instanceof Response) return mergeActionResponse(c, result)
 
   if (isResponseSource(result)) {
     const response = await result['~response'](c.req.raw)

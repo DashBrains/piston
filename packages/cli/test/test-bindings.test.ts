@@ -244,8 +244,8 @@ test('provides SECRET_KEY for signing', async () => {
   expect(bindingsMap.SECRET_KEY).toBe(${JSON.stringify(testSecretKey)})
   expect(bindingsMap.SECRET_KEY_PREVIOUS).toBeUndefined()
 
-  const signed = await signValue('token', 'signed-in-test')
-  expect(await readSigned('token', signed)).toBe('signed-in-test')
+  const signed = await signValue(env, { purpose: 'token', value: 'signed-in-test' })
+  expect(await readSigned(env, { purpose: 'token', signed })).toBe('signed-in-test')
 })
 `,
   )

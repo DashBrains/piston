@@ -130,8 +130,8 @@ test('SECRET_KEY is typed as string and signing works in tests', async () => {
   expect(env.SECRET_KEY.length).toBeGreaterThan(32)
   expect(env.SECRET_KEY).not.toBe(${JSON.stringify(generatedSecret)})
 
-  const signed = await signValue('token', 'hello')
-  expect(await readSigned('token', signed)).toBe('hello')
+  const signed = await signValue(env, { purpose: 'token', value: 'hello' })
+  expect(await readSigned(env, { purpose: 'token', signed })).toBe('hello')
 })
 `,
     )

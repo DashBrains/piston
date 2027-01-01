@@ -5,7 +5,7 @@ import {
   type ControllerClass,
   runAction,
 } from '../controllers/index.js'
-import { RouteNotFound, runRescue } from '../errors/index.js'
+import { RouteNotFound, addMissingHeaders, runRescue } from '../errors/index.js'
 import { parentId, resourceName } from '../names/index.js'
 import { createChannelHandler } from './channel.js'
 import { formMethod } from './form-method.js'
@@ -64,6 +64,23 @@ const resourceRoutes = [
 const checkOrigin = csrf()
 
 /**
+ * Adds the headers that are safe for every application. The application's own
+ * win. HSTS and the cross-origin headers are left to it, because they can break
+ * its subdomains, its images on other sites and sign-in windows.
+ */
+const safeHeaders: MiddlewareHandler = async (c, next) => {
+  await next()
+
+  addMissingHeaders(c, {
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'SAMEORIGIN',
+    'x-permitted-cross-domain-policies': 'none',
+    'x-xss-protection': '0',
+  })
+}
+
+/**
  * Blocks form posts that a browser sends from another site. Every browser since
  * 2020 sends one of these headers with a post, so a request without both comes
  * from a program, such as a webhook, and carries no visitor's cookies.
@@ -82,6 +99,7 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
   const insideBlocks: InsideBlock[] = []
   const overrideFormMethod = formMethod(app)
 
+  app.use(safeHeaders)
   app.use(blockOtherSites)
   app.post('*', overrideFormMethod)
 
@@ -286,7 +304,7 @@ export function routes(draw: (r: RouteBuilder) => void): Hono {
   rememberPaths(
     app,
     drawnActions,
-    [blockOtherSites, overrideFormMethod],
+    [safeHeaders, blockOtherSites, overrideFormMethod],
     handlerAliases,
   )
 

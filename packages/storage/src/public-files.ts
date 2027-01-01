@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers'
 import { type Duration, parseDuration } from '@pistonjs/core/duration'
 import { readSigned, signValue } from '@pistonjs/core/signing'
 import { keyForPublicPath, pathForPublicKey } from './file-keys.js'
@@ -42,10 +43,10 @@ export function publicFiles(path = '/files'): PublicFilesMiddleware {
     const isTemporary = relativePath.startsWith(temporaryPrefix)
 
     const key = isTemporary
-      ? await readSigned(
-          'file-link',
-          relativePath.slice(temporaryPrefix.length),
-        )
+      ? await readSigned(env, {
+          purpose: 'file-link',
+          signed: relativePath.slice(temporaryPrefix.length),
+        })
       : keyForPublicPath(relativePath)
 
     if (key === undefined) return context.notFound()
@@ -92,7 +93,12 @@ export async function temporaryFileURL(
   }
 
   const milliseconds = parseDuration(expiresIn, 'temporaryUrl() expiresIn')
-  const signed = await signValue('file-link', key, Date.now() + milliseconds)
+
+  const signed = await signValue(env, {
+    purpose: 'file-link',
+    value: key,
+    expiresAt: Date.now() + milliseconds,
+  })
 
   return `${path}/${temporaryPrefix}${signed}`
 }

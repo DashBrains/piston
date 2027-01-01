@@ -212,7 +212,7 @@ export class DiagnosticsController extends ApplicationController {
     })
   }
 
-  cookies(): Response {
+  sendCookies(): Response {
     this.c.header('set-cookie', 'inner_one=1; Path=/', { append: true })
     this.c.header('set-cookie', 'inner_two=2; Path=/', { append: true })
 
@@ -396,7 +396,7 @@ export function drawInsideRoutes(r: RouteBuilder): void {
   r.inside(TenantStore, { by: 'domain' }, (r) => {
     r.resources(ProductsController)
     r.get('/diag/env-cf', DiagnosticsController, 'envAndCf')
-    r.get('/diag/cookies', DiagnosticsController, 'cookies')
+    r.get('/diag/cookies', DiagnosticsController, 'sendCookies')
     r.get('/diag/head', DiagnosticsController, 'headInfo')
     r.post('/diag/wait-until', DiagnosticsController, 'waitUntilAction')
     r.post('/diag/upload', DiagnosticsController, 'uploadMultipart')
