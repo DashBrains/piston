@@ -29,10 +29,7 @@ export async function findResource(
   switch (kind) {
     case 'd1':
       return findOnPages(cf, 'd1 list', ['--name', name], d1, (item) =>
-        item.name === name &&
-        (!jurisdiction || item.jurisdiction === jurisdiction)
-          ? item.uuid
-          : undefined,
+        item.name === name ? item.uuid : undefined,
       )
     case 'r2':
       return findBucket(cf, name, jurisdiction)

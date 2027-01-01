@@ -28,7 +28,9 @@ export async function selectAccount(
     accounts = await readAccounts(cf)
 
     if (accounts === undefined)
-      throw new Error('Cloudflare sign-in did not complete.')
+      throw new Error(
+        'Cloudflare sign-in did not complete. Run cf auth login, then deploy again.',
+      )
   }
 
   const [only] = accounts

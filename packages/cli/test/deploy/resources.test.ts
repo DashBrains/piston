@@ -208,7 +208,7 @@ test('asks once before reusing inferred names even with --create-resources', asy
   const existing = [
     'These resources already exist on the account, and this Worker does not use them yet:',
     '  R2 bucket blog-bucket for BUCKET',
-    '  KV namespace blog-cache for CACHE',
+    '  KV namespace blog-cache (two) for CACHE',
   ].join('\n')
 
   const unattended = await app.deploy({ args: ['--create-resources'] })
@@ -360,13 +360,40 @@ test('stops when the live database is outside the declared jurisdiction', async 
   expect(result.status).toBe(1)
 
   expect(result.stderr).toBe(
-    'The live D1 database of DB is not in the jurisdiction eu. D1 sets a jurisdiction only when it creates a database. Remove the jurisdiction, or declare the name of another database for DB in cloudflare.config.ts.',
+    'The D1 database of DB exists outside the jurisdiction eu. D1 sets a jurisdiction only when it creates a database. Remove the jurisdiction, or declare the name of another database for DB in cloudflare.config.ts.',
   )
 
   expect(app.state().applied).toBeUndefined()
 
+  app.prepare({ live: undefined })
+  app.build({ DB: { type: 'd1', name: 'blog-db', jurisdiction: 'eu' } })
+
+  // D1 would refuse a second database with this name.
+  expect((await app.deploy({ args: ['--create-resources'] })).stderr).toBe(
+    result.stderr,
+  )
+
   app.prepare({ d1: [{ ...database, jurisdiction: 'eu' }] })
   expect((await app.deploy()).status).toBe(0)
+})
+
+test('stops when two bindings would share a resource by accident', async () => {
+  app.build({ DB: { type: 'd1' }, READ_DB: { type: 'd1', name: 'blog-db' } })
+  const result = await app.deploy({ args: ['--create-resources'] })
+
+  expect(result.stderr).toBe(
+    'The bindings DB and READ_DB would share the name blog-db. Set a name for both in cloudflare.config.ts.',
+  )
+
+  expect(app.state().d1).toEqual([])
+
+  app.build({
+    DB: { type: 'd1', name: 'blog-db' },
+    READ_DB: { type: 'd1', name: 'blog-db' },
+  })
+
+  expect((await app.deploy({ args: ['--create-resources'] })).status).toBe(0)
+  expect(app.state().d1).toHaveLength(1)
 })
 
 test('names a bucket that is too long for R2 before it creates anything', async () => {
@@ -375,7 +402,7 @@ test('names a bucket that is too long for R2 before it creates anything', async 
   const result = await app.deploy({ args: ['--create-resources'] })
 
   expect(result.stderr).toBe(
-    `The bucket name ${name}-bucket has 67 characters. R2 allows 63. Set a shorter name for BUCKET in cloudflare.config.ts.`,
+    `The bucket name ${name}-bucket has 67 characters. Cloudflare allows 63. Set a shorter name for BUCKET in cloudflare.config.ts.`,
   )
 
   expect(app.state().d1).toEqual([])

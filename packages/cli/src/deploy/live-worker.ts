@@ -17,18 +17,20 @@ const deploymentsSchema = z.object({
 })
 
 const versionSchema = z.object({
-  bindings: z.array(
-    z.object({
-      name: z.string(),
-      type: z.string(),
-      database_id: z.string().optional(),
-      id: z.string().optional(),
-      namespace_id: z.string().optional(),
-      bucket_name: z.string().optional(),
-      queue_name: z.string().optional(),
-      jurisdiction: z.string().optional(),
-    }),
-  ),
+  bindings: z
+    .array(
+      z.object({
+        name: z.string(),
+        type: z.string(),
+        database_id: z.string().nullish(),
+        id: z.string().nullish(),
+        namespace_id: z.string().nullish(),
+        bucket_name: z.string().nullish(),
+        queue_name: z.string().nullish(),
+        jurisdiction: z.string().nullish(),
+      }),
+    )
+    .default([]),
   exports: z
     .record(
       z.string(),

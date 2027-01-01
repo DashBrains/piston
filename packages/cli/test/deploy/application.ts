@@ -33,7 +33,7 @@ interface LiveVersion {
 interface AccountState {
   calls: Call[]
   accounts: { name: string; id: string }[]
-  live?: LiveVersion
+  live?: LiveVersion | undefined
   d1: { name: string; uuid: string; jurisdiction?: string }[]
   r2: { name: string }[]
   kv: { title: string; id: string }[]
