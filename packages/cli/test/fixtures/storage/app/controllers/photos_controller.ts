@@ -8,4 +8,8 @@ export class PhotosController extends ApplicationController {
 
     return photo.image
   }
+
+  async destroy() {
+    await (await Photo.find(this.params.id)).destroy()
+  }
 }

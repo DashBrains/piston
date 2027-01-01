@@ -1,5 +1,4 @@
-/** HEAD and range rejection have only metadata. For GET, this also identifies
- * which HTTP status to send when R2 leaves the body out. */
+/** Checks HTTP conditions against the object's metadata before reading its body. */
 export function conditionalStatus(
   headers: Headers,
   object: R2Object,

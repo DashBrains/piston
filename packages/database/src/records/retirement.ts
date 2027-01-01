@@ -24,8 +24,18 @@ export class Retirement {
   async remove(connection?: ObjectConnection): Promise<void> {
     if (this.#keys.size === 0) return
 
+    if (connection?.afterCommit !== undefined) {
+      connection.afterCommit.push(() => this.#remove(connection.storage))
+
+      return
+    }
+
+    await this.#remove(connection?.storage)
+  }
+
+  async #remove(storage?: DurableObjectStorage): Promise<void> {
     try {
-      await connection?.storage.sync()
+      await storage?.sync()
     } catch (error) {
       reportCleanupFailure(
         'Could not confirm the database write before removing field data.',

@@ -133,6 +133,7 @@ it('reports bad content, detected MIME failures and size limits on the field', a
     path: ['pdf'],
     code: 'invalid_value',
     values: ['application/pdf'],
+    message: 'Invalid input: expected "application/pdf"',
   })
 
   expect(
@@ -141,7 +142,63 @@ it('reports bad content, detected MIME failures and size limits on the field', a
     path: ['pdf'],
     code: 'too_big',
     maximum: 1024,
+    message: 'Too big: expected file to have <=1024 bytes',
   })
+})
+
+it.each([
+  ['image/jpeg', 'image/jpg', toBytes(0xff, 0xd8, 0xff)],
+  ['image/jpg', 'image/jpeg', toBytes(0xff, 0xd8, 0xff)],
+  ['audio/mp4', 'audio/x-m4a', '\0\0\0\x18ftypM4A \0\0\0\0'],
+  ['audio/x-m4a', 'audio/mp4', '\0\0\0\x18ftypM4A \0\0\0\0'],
+])('accepts %s and its alias %s', async (allowed, claimed, data) => {
+  const schema = file().mime([allowed]).toZod()
+  const upload = new File([data], 'file', { type: claimed })
+
+  expect(await schema.safeParseAsync(upload)).toMatchObject({ success: true })
+
+  expect(schema._zod.bag.mime).toEqual(
+    expect.arrayContaining([allowed, claimed]),
+  )
+})
+
+it.each([
+  ['video/mp4', 'audio/mp4', '\0\0\0\x18ftypisom'],
+  ['video/webm', 'audio/webm', toBytes(0x1a, 0x45, 0xdf, 0xa3)],
+  ['video/webm', 'video/x-matroska', toBytes(0x1a, 0x45, 0xdf, 0xa3)],
+])('distinguishes %s from %s', async (allowed, claimed, data) => {
+  const schema = file().mime([allowed]).toZod()
+  const upload = new File([data], 'file', { type: claimed })
+
+  expect(await schema.safeParseAsync(upload)).toMatchObject({ success: false })
+})
+
+it.each([
+  ['image/avif', '\0\0\0\x18ftypmif1\0\0\0\0avifmif1'],
+  ['video/quicktime', '\0\0\0\x18ftypqt  \0\0\0\0'],
+  ['audio/mp4', '\0\0\0\x18ftypM4A \0\0\0\0'],
+])('detects %s when a file claims generic MP4', async (type, data) => {
+  const upload = new File([data], 'file', { type: 'video/mp4' })
+
+  expect(await detectType(upload)).toEqual({ type })
+
+  expect(
+    await file().mime(['video/mp4']).toZod().safeParseAsync(upload),
+  ).toMatchObject({ success: false })
+})
+
+it.each([
+  ['video/x-m4v', '\0\0\0\x18ftypM4V \0\0\0\0M4A qt  '],
+  ['video/mp4', '\0\0\0\x18ftypmp42\0\0\0\0M4A qt  '],
+  ['image/heic', '\0\0\0\x18ftypheic\0\0\0\0M4A qt  '],
+])('keeps %s with compatible M4A and QuickTime brands', async (type, data) => {
+  expect(await detectType(new File([data], 'file', { type }))).toEqual({ type })
+})
+
+it('rejects an empty MIME list', () => {
+  expect(() => file().mime([])).toThrow(
+    new TypeError('Name at least one MIME type.'),
+  )
 })
 
 it('interprets mb as 1024 squared, provides a 5mb default and sets an inclusive limit', async () => {

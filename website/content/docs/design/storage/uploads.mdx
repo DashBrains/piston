@@ -16,6 +16,19 @@ Every upload uses a normal `multipart/form-data` HTML form that passes through t
 </form>
 ```
 
+For a multipart edit form, put `_method=PATCH` in the action URL because Piston reads the override from the query string.
+
+```tsx
+<form
+  method="post"
+  action={`/invoices/${invoice.id}?_method=PATCH`}
+  encType="multipart/form-data"
+>
+  <input type="file" name="pdf" />
+  <button>Save</button>
+</form>
+```
+
 A blank file input means the visitor chose no file. On a new record it counts as left out, and on an update it keeps the present file. An empty text value does not clear a file. To remove an optional file, the action updates the record with `null`, for example after a checkbox.
 
 ## Limits

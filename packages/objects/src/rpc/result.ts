@@ -5,6 +5,11 @@ interface RecordValue {
   toJSON(): object
 }
 
+interface ResponseValue {
+  '~response'(request: Request): Promise<Response>
+  toJSON(): object
+}
+
 interface StubValue {
   readonly [Rpc.__RPC_STUB_BRAND]: unknown
 }
@@ -12,7 +17,7 @@ interface StubValue {
 /** What the caller of an object's method receives. `any` stays `any`. */
 export type ObjectResult<T> = 0 extends 1 & T
   ? T
-  : T extends RecordValue
+  : T extends RecordValue | ResponseValue
     ? ObjectResult<ReturnType<T['toJSON']>>
     : T extends Rpc.DurableObjectBranded
       ? never
@@ -44,7 +49,7 @@ function convert(value: unknown, seen: WeakMap<object, unknown>): unknown {
     return array
   }
 
-  if (isRecord(value)) {
+  if (isRecord(value) || isResponseValue(value)) {
     const data = {}
     seen.set(value, data)
     writeFields(data, value.toJSON(), seen)
@@ -67,6 +72,15 @@ export function isRecord(value: object): value is RecordValue {
   return (
     '~input' in value &&
     typeof value['~input'] === 'function' &&
+    'toJSON' in value &&
+    typeof value.toJSON === 'function'
+  )
+}
+
+function isResponseValue(value: object): value is ResponseValue {
+  return (
+    '~response' in value &&
+    typeof value['~response'] === 'function' &&
     'toJSON' in value &&
     typeof value.toJSON === 'function'
   )

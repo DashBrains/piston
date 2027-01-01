@@ -6,7 +6,12 @@ import {
 } from 'drizzle-orm/sqlite-core'
 import { type RefinementCtx, type ZodFile, custom, file as zodFile } from 'zod'
 import { removeFiles, storeFile } from './file-storage.js'
-import { detectType, normalizedType } from './media-types.js'
+import {
+  acceptedTypes,
+  claimedType,
+  detectType,
+  normalizedType,
+} from './media-types.js'
 import {
   StoredFile,
   fromFile,
@@ -35,9 +40,13 @@ interface Rules {
   readonly required?: boolean
 }
 
-class FileField<B extends SQLiteColumnBuilderBase, Hidden extends boolean> {
+export class FileField<
+  B extends SQLiteColumnBuilderBase,
+  Hidden extends boolean,
+> {
   declare readonly _: B
   declare readonly '~values': File | StoredFile
+  declare readonly '~request': File
 
   readonly '~effects': FieldEffects
   readonly isRequiredText = false
@@ -68,10 +77,12 @@ class FileField<B extends SQLiteColumnBuilderBase, Hidden extends boolean> {
     }
   }
 
-  /** Limits the detected content type, including any aliases in the list. */
+  /** Limits the detected content type. Aliases of a listed type also match. */
   mime(types: readonly string[]): FileField<B, Hidden> {
+    if (types.length === 0) throw new TypeError('Name at least one MIME type.')
+
     return new FileField(
-      { ...this.#rules, types: types.map(normalizedType) },
+      { ...this.#rules, types: types.map(claimedType) },
       this.isHidden,
     )
   }
@@ -106,10 +117,13 @@ class FileField<B extends SQLiteColumnBuilderBase, Hidden extends boolean> {
     const { types } = this.#rules
 
     const schema = zodFile({
-      error: ({ input }) =>
-        input === undefined || input === null || input === ''
+      error: ({ code, input }) => {
+        if (code !== 'invalid_type') return undefined
+
+        return input === undefined || input === null || input === ''
           ? 'Required'
-          : 'Must be a file',
+          : 'Must be a file'
+      },
     }).superRefine(async (value, ctx) => {
       // Zod checks instanceof File but its portable type omits Blob methods.
       await checkedType(this.#rules, value as File, ctx)
@@ -117,7 +131,8 @@ class FileField<B extends SQLiteColumnBuilderBase, Hidden extends boolean> {
 
     // Zod's own mime() would check the type that the browser claims. This only
     // lists the types, which a form shows in its input.
-    if (types !== undefined) Object.assign(schema._zod.bag, { mime: types })
+    if (types !== undefined)
+      Object.assign(schema._zod.bag, { mime: acceptedTypes(types) })
 
     return schema
   }
@@ -169,7 +184,12 @@ async function checkedType(
     return undefined
   }
 
-  if (rules.types !== undefined && !rules.types.includes(result.type)) {
+  const detected = normalizedType(result.type)
+
+  if (
+    rules.types !== undefined &&
+    !rules.types.some((type) => normalizedType(type) === detected)
+  ) {
     ctx.addIssue({
       code: 'invalid_value',
       values: [...rules.types],

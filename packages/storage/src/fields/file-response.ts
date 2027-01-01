@@ -1,5 +1,6 @@
 import { bucket } from '../bucket.js'
 import { disposition, fileName } from './file-name.js'
+import { canOpenInline } from './media-types.js'
 import { canUseRange, conditionalStatus } from './request-conditions.js'
 import { type StoredMetadata, StoredFileNotFound } from './stored-file.js'
 
@@ -9,21 +10,27 @@ export async function fileResponse(
   file: StoredMetadata,
   request: Request,
 ): Promise<Response> {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } })
-  }
-
   const storage = bucket()
   const { key } = file
-  const rangeHeader = request.headers.get('range')
+  const { method, headers: sent } = request
 
   let range =
-    request.method === 'GET' ? byteRange(rangeHeader, file.size) : undefined
+    method === 'GET' ? byteRange(sent.get('range'), file.size) : undefined
 
-  const ifRange = request.headers.get('if-range')
+  const ifRange = sent.get('if-range')
+
+  const conditional =
+    method === 'GET' &&
+    [
+      'if-match',
+      'if-none-match',
+      'if-modified-since',
+      'if-unmodified-since',
+    ].some((header) => sent.has(header))
 
   if (
-    request.method === 'HEAD' ||
+    method === 'HEAD' ||
+    conditional ||
     range === 'unsatisfiable' ||
     (range !== undefined && ifRange !== null)
   ) {
@@ -32,10 +39,10 @@ export async function fileResponse(
     if (object === null) throw new StoredFileNotFound(key)
 
     const headers = responseHeaders(file, object)
-    const status = conditionalStatus(request.headers, object)
+    const status = conditionalStatus(sent, object)
 
     if (status !== undefined) return withoutBody(status, headers)
-    if (request.method === 'HEAD') return new Response(null, { headers })
+    if (method === 'HEAD') return new Response(null, { headers })
 
     if (ifRange !== null && !canUseRange(ifRange, object)) range = undefined
 
@@ -46,35 +53,28 @@ export async function fileResponse(
     }
   }
 
-  const options = range === undefined ? {} : { range: request.headers }
-  const object = await storage.get(key, { ...options, onlyIf: request.headers })
+  const options =
+    range === undefined
+      ? undefined
+      : {
+          range: { offset: range.start, length: range.end - range.start + 1 },
+        }
+
+  const object = await storage.get(key, options)
 
   if (object === null) throw new StoredFileNotFound(key)
 
   const headers = responseHeaders(file, object)
-  const status = conditionalStatus(request.headers, object)
-
-  if (status !== undefined) {
-    if ('body' in object) await object.body.cancel()
-
-    return withoutBody(status, headers)
-  }
-
-  // Some R2 implementations exclude equality for If-Unmodified-Since.
-  // The HTTP condition passed against this immutable key's metadata.
-  const content = 'body' in object ? object : await storage.get(key, options)
-
-  if (content === null) throw new StoredFileNotFound(key)
 
   if (range !== undefined) {
     const { start, end } = range
     headers.set('content-range', `bytes ${start}-${end}/${object.size}`)
     headers.set('content-length', String(end - start + 1))
 
-    return new Response(content.body, { status: 206, headers })
+    return new Response(object.body, { status: 206, headers })
   }
 
-  return new Response(content.body, { headers })
+  return new Response(object.body, { headers })
 }
 
 function byteRange(header: string | null, size: number): Range | undefined {
@@ -90,25 +90,30 @@ function byteRange(header: string | null, size: number): Range | undefined {
     return undefined
   }
 
-  if (size === 0) return 'unsatisfiable'
-
   if (first === '') {
     const suffix = Number(last)
 
-    return suffix === 0
+    return suffix === 0 || size === 0
       ? 'unsatisfiable'
       : { start: Math.max(0, size - suffix), end: size - 1 }
   }
 
+  if (last !== '' && BigInt(first) > BigInt(last)) return undefined
+
   const start = Number(first)
+
+  if (start >= size) return 'unsatisfiable'
+
   const end = last === '' ? size - 1 : Math.min(Number(last), size - 1)
 
-  return start > end ? 'unsatisfiable' : { start, end }
+  return { start, end }
 }
 
 function responseHeaders(file: StoredMetadata, object: R2Object): Headers {
   return new Headers({
-    'content-type': file.type,
+    'content-type': canOpenInline(file.type)
+      ? file.type
+      : 'application/octet-stream',
     'content-length': String(object.size),
     'content-disposition': disposition(file.type, fileName(file.name)),
     'last-modified': object.uploaded.toUTCString(),

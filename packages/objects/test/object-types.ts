@@ -79,6 +79,7 @@ function calls(): void {
   expectTypeOf(library.note()).toEqualTypeOf<Promise<NoteJSON>>()
   expectTypeOf(library.noteArray()).toEqualTypeOf<Promise<NoteJSON[]>>()
   expectTypeOf(library.notes()).toEqualTypeOf<Promise<NoteJSON[]>>()
+  expectTypeOf(library.downloads()).toEqualTypeOf<Promise<{ name: string }[]>>()
   expectTypeOf(library.findNote(1)).toEqualTypeOf<Promise<NoteJSON>>()
 
   expectTypeOf(library.nested()).toEqualTypeOf<

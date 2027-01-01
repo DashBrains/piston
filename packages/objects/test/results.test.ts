@@ -70,6 +70,10 @@ test('preserves native RPC results', async () => {
   expect(await new Response(stream).text()).toBe('stream')
 })
 
+test('serializes response values with toJSON before sending them through RPC', async () => {
+  expect(await Library.get().downloads()).toEqual([{ name: 'file' }])
+})
+
 const answers = [
   ['missing', RecordNotFound, 404],
   ['children', RecordHasChildren, 409],

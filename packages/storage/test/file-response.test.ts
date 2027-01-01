@@ -57,27 +57,37 @@ it('streams the file with browser headers and a safe filename', async () => {
   expect(await responseText(reply)).toBe(await pdf('content').text())
 })
 
-it.each(['text/html', 'image/svg+xml', 'text/plain', ''])(
-  'downloads unrecognized content with type %s',
-  async (type) => {
-    const file = await save(
-      new File(['data'], `path/${'x'.repeat(200)}`, { type }),
-    )
+it.each([
+  'text/html',
+  'image/svg+xml',
+  'text/javascript',
+  'text/css',
+  'text/plain',
+  '',
+])('downloads unrecognized content with type %s', async (type) => {
+  const file = await save(
+    new File(['data'], `path/${'x'.repeat(200)}`, { type }),
+  )
 
-    const response = await file['~response'](request())
+  const response = await file['~response'](request())
 
-    expect(file.name).toHaveLength(180)
-    expect(response.headers.get('content-disposition')).toMatch(/^attachment; /)
+  expect(file.name).toHaveLength(180)
+  expect(response.headers.get('content-disposition')).toMatch(/^attachment; /)
 
-    expect(response.headers.get('content-type')).toBe(
-      type || 'application/octet-stream',
-    )
+  const storedType = type || 'application/octet-stream'
+  expect(file.type).toBe(storedType)
+  expect(file.toJSON().type).toBe(storedType)
 
-    expect(await responseText(response)).toBe('data')
-  },
-)
+  expect((await bucket().head(file.key ?? ''))?.httpMetadata?.contentType).toBe(
+    storedType,
+  )
 
-it('uses head for HEAD and responds with 405 to other methods', async () => {
+  expect(response.headers.get('content-type')).toBe('application/octet-stream')
+
+  expect(await responseText(response)).toBe('data')
+})
+
+it('uses head for HEAD', async () => {
   const file = await save()
   const head = vi.spyOn(bucket(), 'head')
   const get = vi.spyOn(bucket(), 'get')
@@ -88,10 +98,21 @@ it('uses head for HEAD and responds with 405 to other methods', async () => {
   expect(reply.body).toBeNull()
   expect(head).toHaveBeenCalledWith(file.key)
   expect(get).not.toHaveBeenCalled()
+})
 
-  const other = await file['~response'](request({}, 'POST'))
-  expect(other.status).toBe(405)
-  expect(other.headers.get('allow')).toBe('GET, HEAD')
+it('ignores range and conditional headers for POST', async () => {
+  const file = await save()
+
+  const reply = await file['~response'](
+    request(
+      { range: 'bytes=0-2', 'if-match': '"wrong"', 'if-none-match': '*' },
+      'POST',
+    ),
+  )
+
+  expect(reply.status).toBe(200)
+  expect(reply.headers.get('content-range')).toBeNull()
+  expect(await responseText(reply)).toBe(await pdf('content').text())
 })
 
 it.each([
@@ -113,17 +134,25 @@ it.each([
   )
 })
 
-it('returns 416 with the full length for an unsatisfiable range and 200 for multiple ranges', async () => {
+it('returns 416 with the full length for an unsatisfiable range', async () => {
   const file = await save()
   const unsatisfied = await file['~response'](request({ range: 'bytes=50-' }))
-  const multiple = await file['~response'](request({ range: 'bytes=0-1,3-4' }))
 
   expect(unsatisfied.status).toBe(416)
   expect(unsatisfied.headers.get('content-range')).toBe('bytes */16')
   expect(unsatisfied.body).toBeNull()
-  expect(multiple.status).toBe(200)
-  expect(await responseText(multiple)).toBe(await pdf('content').text())
 })
+
+it.each(['bytes=5-2', 'bytes=50-30', 'bytes=0-1,3-4'])(
+  'ignores range %s',
+  async (range) => {
+    const file = await save()
+    const reply = await file['~response'](request({ range }))
+
+    expect(reply.status).toBe(200)
+    expect(await responseText(reply)).toBe(await pdf('content').text())
+  },
+)
 
 it.each(['GET', 'HEAD'])(
   'returns 304 and 412 for %s conditional requests',
@@ -154,10 +183,31 @@ it.each(['GET', 'HEAD'])(
     expect(unmatched.status).toBe(412)
     expect(unmatched.body).toBeNull()
 
-    if (method === 'GET') {
-      expect(get.mock.calls[0]?.[1]?.onlyIf).toBeInstanceOf(Headers)
+    expect(get).not.toHaveBeenCalled()
+  },
+)
+
+it.each([
+  ['if-none-match', 200],
+  ['if-match', 412],
+] as const)(
+  'handles a malformed %s without passing it to R2',
+  async (header, status) => {
+    const file = await save()
+    const head = vi.spyOn(bucket(), 'head')
+    const get = vi.spyOn(bucket(), 'get')
+    const reply = await file['~response'](request({ [header]: 'abc' }))
+
+    expect(reply.status).toBe(status)
+    expect(head).toHaveBeenCalledExactlyOnceWith(file.key)
+
+    if (status === 200) {
+      expect(get).toHaveBeenCalledTimes(1)
+      expect(get.mock.calls[0]?.[1]?.onlyIf).toBeUndefined()
+      expect(await responseText(reply)).toBe(await pdf('content').text())
     } else {
       expect(get).not.toHaveBeenCalled()
+      expect(reply.body).toBeNull()
     }
   },
 )
