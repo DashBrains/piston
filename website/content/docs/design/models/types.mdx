@@ -16,7 +16,7 @@ features:
   yet.
 </Callout>
 
-Six field types are built on D1 today. `string()` and `text()` store text, `integer()` stores whole numbers, `float()` stores decimals in `real` columns, `boolean()` stores booleans in `integer` columns and `datetime()` exposes JavaScript `Date` values stored in milliseconds.
+Six field types are built on D1 today. `string()` and `text()` store text, `integer()` stores whole numbers, `float()` stores decimals in `real` columns, `boolean()` stores booleans in `integer` columns and `datetime()` exposes JavaScript `Date` values stored in milliseconds. With `@pistonjs/storage` installed, `file()` adds file fields stored in R2 with JSON metadata in a `text` column (see [Attachments](/docs/design/storage/attachments)).
 
 For a fixed set of text values today, `string().check(z.enum(['draft', 'published']))` narrows the TypeScript type and checks values on save (see [Validations](/docs/design/models/validations)). Custom attribute types will let a model expose richer TypeScript values, such as dedicated enums, money, calendar dates or parsed JSON, on top of raw database columns.
 

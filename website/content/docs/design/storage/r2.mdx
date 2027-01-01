@@ -1,38 +1,32 @@
 ---
 title: R2 buckets
-description: Planned access to R2 without a model.
+description: Direct access to R2 through bucket().
 features:
-  bucket(): designed
+  bucket(): built
   Several buckets: designed
-  Files for one tenant: designed
+  Files for one tenant: built
 ---
 
-<Callout title="Draft">
-  This is a first proposal. Nothing on this page is built.
-</Callout>
-
-`bucket()` returns Cloudflare's own R2 object, for exports, backups and generated files.
+`bucket()` returns Cloudflare's `R2Bucket` object, for exports, backups and generated files.
 
 ```ts
 await bucket().put('exports/june.csv', csv)
 const file = await bucket().get('exports/june.csv')
 ```
 
-Piston wraps none of its methods, so the [Cloudflare documentation](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) applies as written.
+Piston wraps none of its methods, so the [Cloudflare R2 Workers API documentation](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) applies as written.
 
-## Several buckets
+An application with `@pistonjs/storage` in `package.json` gets the `BUCKET` binding in `piston dev`, tests, seeds and builds without configuration. Each test starts with an empty bucket. To keep your own settings, such as the name of an existing bucket, declare `BUCKET` as an R2 binding in `cloudflare.config.ts`. Declaring `BUCKET` as another binding type fails the build.
 
-A new application has one bucket, which also holds [attachments](/docs/design/storage/attachments). Name another one to use it. Piston adds the binding at build time.
-
-```ts
-await bucket('backups').put(key, data)
-```
-
-The name must be written in the code as text, because the build has to find it.
+Model [attachments](/docs/design/storage/attachments) use the `files/` and `objects/` prefixes. Do not store your own keys under `files/` or `objects/`.
 
 ## Inside a Durable Object
 
-`bucket()` is the same bucket everywhere. Attachments get a key that starts with the object's ID, but keys that you choose do not. Add the store's ID yourself when two stores could pick the same key.
+`bucket()` returns the same bucket everywhere. Attachments inside a Durable Object get keys under `objects/<object id>/files/`, and destroying a registered object deletes everything under that prefix. Keys that you write with `bucket()` do not get a prefix automatically, so add the object's ID yourself under another prefix when two objects could pick the same key.
+
+## Several buckets
+
+Extra buckets are planned. You will declare them in `cloudflare.config.ts` with Cloudflare's `bindings.r2()`, and `bucket('BACKUPS')` will accept only declared names. Piston will not scan code to discover bucket names.
 
 ## Open questions
 
@@ -41,7 +35,7 @@ The name must be written in the code as text, because the build has to find it.
 
 ## References
 
-- [Void: Object storage](https://void.cloud/guide/storage)
-- [Stratal: Storage](https://stratal.dev/integrations/storage/)
-- [Cloudflare: R2 Workers API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/)
-- [Cloudflare: Object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
+- [Void object storage](https://void.cloud/guide/storage)
+- [Stratal storage](https://stratal.dev/integrations/storage/)
+- [Cloudflare R2 Workers API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/)
+- [Cloudflare object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
