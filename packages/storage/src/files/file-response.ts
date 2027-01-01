@@ -12,12 +12,18 @@ interface DownloadDetails {
   readonly size: number
 }
 
+interface FileResponseOptions {
+  readonly file?: DownloadDetails
+  readonly cache: 'public' | 'private'
+}
+
 export async function fileResponse(
   key: string,
   request: Request,
-  file?: DownloadDetails,
+  options: FileResponseOptions,
 ): Promise<Response> {
   const storage = bucket()
+  const { file } = options
   const { method, headers: sent } = request
 
   const rangeHeader = method === 'GET' ? sent.get('range') : null
@@ -45,7 +51,7 @@ export async function fileResponse(
 
     if (object === null) throw new StoredFileNotFound(key)
 
-    const headers = responseHeaders(object, file)
+    const headers = responseHeaders(object, options)
     const status = conditionalStatus(sent, object)
 
     if (status !== undefined) return withoutBody(status, headers)
@@ -62,18 +68,18 @@ export async function fileResponse(
     }
   }
 
-  const options =
+  const rangeOptions =
     range === undefined
       ? undefined
       : {
           range: { offset: range.start, length: range.end - range.start + 1 },
         }
 
-  const object = await storage.get(key, options)
+  const object = await storage.get(key, rangeOptions)
 
   if (object === null) throw new StoredFileNotFound(key)
 
-  const headers = responseHeaders(object, file)
+  const headers = responseHeaders(object, options)
 
   if (range !== undefined) {
     const { start, end } = range
@@ -118,7 +124,10 @@ function byteRange(header: string | null, size: number): Range | undefined {
   return { start, end }
 }
 
-function responseHeaders(object: R2Object, file?: DownloadDetails): Headers {
+function responseHeaders(
+  object: R2Object,
+  { cache, file }: FileResponseOptions,
+): Headers {
   const { httpMetadata } = object
 
   const type =
@@ -138,7 +147,7 @@ function responseHeaders(object: R2Object, file?: DownloadDetails): Headers {
     'accept-ranges': 'bytes',
     'x-content-type-options': 'nosniff',
     'cache-control':
-      file === undefined
+      cache === 'public'
         ? 'public, max-age=31536000, immutable'
         : 'private, no-cache',
   })

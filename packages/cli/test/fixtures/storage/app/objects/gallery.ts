@@ -18,6 +18,12 @@ export class Gallery extends ApplicationObject {
     return (await this.photo(id)).previewImage?.url()
   }
 
+  async temporaryImageURL(id: number): Promise<string> {
+    return (await this.photo(id)).image.temporaryUrl({
+      expiresIn: '15 minutes',
+    })
+  }
+
   async undoRemoval(id: number): Promise<void> {
     await this.ctx.storage.transaction(async (txn) => {
       await (await this.photo(id)).destroy()

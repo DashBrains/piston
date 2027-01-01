@@ -16,7 +16,10 @@ export default defineConfig({
         d1Databases: ['DB'],
         kvNamespaces: ['CACHE'],
         r2Buckets: ['BUCKET', 'BACKUPS'],
-        bindings: { LABEL: 'storage-test' },
+        bindings: {
+          LABEL: 'storage-test',
+          SECRET_KEY: 'piston-storage-unit-test-secret-key',
+        },
       },
     }),
   ],
