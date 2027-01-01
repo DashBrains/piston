@@ -9,12 +9,15 @@ import {
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
+import { type KVNamespace, type R2Bucket } from '@cloudflare/workers-types'
 import ts from 'typescript'
 import { afterEach, expect, expectTypeOf, test, vi } from 'vitest'
 import { writeTypes } from '../src/autoload/index.js'
 import {
   type ConfigBucketNames,
+  type ConfigEnv,
   bindings,
+  defineConfig,
   defineWorker,
 } from '../src/config/index.js'
 import { bin, fixtures, runPiston } from './support/models-fixture.js'
@@ -654,4 +657,41 @@ test('ConfigBucketNames handles functions, promises, conditional and empty confi
 
   expectTypeOf<ConfigBucketNames<typeof noEnvConfig>>().toEqualTypeOf<never>()
   expectTypeOf<ConfigBucketNames<Record<never, never>>>().toEqualTypeOf<never>()
+
+  const modeConfig = defineConfig(({ mode }) => ({
+    worker: defineWorker({
+      name: 'blog',
+      env: {
+        STAGE: bindings.text(mode === 'staging' ? 'staging' : 'production'),
+        BACKUPS: bindings.r2({
+          name: mode === 'staging' ? 'blog-staging-backups' : 'blog-backups',
+        }),
+        STAGING_CACHE: mode === 'staging' ? bindings.kv() : false,
+      },
+    }),
+  }))
+
+  expect(modeConfig({ mode: 'staging', isPreview: false }).worker.name).toBe(
+    'blog',
+  )
+
+  expectTypeOf<keyof ConfigEnv<typeof modeConfig>>().toEqualTypeOf<
+    'STAGE' | 'BACKUPS' | 'STAGING_CACHE'
+  >()
+
+  expectTypeOf<ConfigEnv<typeof modeConfig>['STAGE']>().toEqualTypeOf<
+    'staging' | 'production'
+  >()
+
+  expectTypeOf<
+    ConfigEnv<typeof modeConfig>['BACKUPS']
+  >().toEqualTypeOf<R2Bucket>()
+
+  expectTypeOf<ConfigEnv<typeof modeConfig>['STAGING_CACHE']>().toEqualTypeOf<
+    KVNamespace | undefined
+  >()
+
+  expectTypeOf<
+    ConfigBucketNames<typeof modeConfig>
+  >().toEqualTypeOf<'BACKUPS'>()
 })

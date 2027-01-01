@@ -1,20 +1,21 @@
 ---
 title: Deployment
-description: Build, check, create resources, migrate D1 and publish the production Worker with piston deploy.
+description: Build, check, create resources, migrate D1 and publish a Worker with piston deploy.
 features:
   Checks before a deploy: built
   Creating resources: built
   Migrations before code: built
-  Stop on unsafe migrations: in progress
+  Stop on unsafe migrations: built
 ---
 
 <Callout title="Status">
-  `piston deploy` builds the production Worker, runs pre-deploy checks, creates
-  missing Cloudflare resources, applies pending D1 migrations and publishes the
-  Worker. Stopping on unsafe migrations comes next.
+  `piston deploy` builds the Worker, runs pre-deploy checks, stops on
+  destructive changes, creates missing Cloudflare resources, applies pending D1
+  migrations and publishes the Worker. It targets production by default and
+  accepts another environment name such as `staging`.
 </Callout>
 
-`piston deploy` publishes your application to production on your Cloudflare account. It uses the `cf` CLI (`cf@^1.4.0`), which `create-piston` installs as a development dependency.
+`piston deploy` publishes your application to your Cloudflare account, targeting production by default. Pass an environment name such as `piston deploy staging` to publish a separate copy (see [Environments and previews](/docs/design/operations/environments)). It uses the `cf` CLI (`cf@^1.4.0`), which `create-piston` installs as a development dependency.
 
 ## First deploy and later deploys
 
@@ -59,20 +60,23 @@ https://blog.example.workers.dev
 
 `piston deploy` runs five steps in order and stops at the first failure:
 
-1. Build the production Worker with Vite into `.cloudflare/output/v1/`.
-2. Check the deployment before changing anything on Cloudflare. In a terminal, Piston signs you in when needed and asks which account to use when you have more than one. Set `CLOUDFLARE_ACCOUNT_ID` to choose one without a question. It then stops if one of these is true:
+1. Build the target environment's Worker with Vite into `.cloudflare/output/v1/`, using the environment name as the Vite mode.
+2. Check the deployment and look up existing Cloudflare resources before creating or changing anything. In a terminal, Piston signs you in when needed and asks which account to use when you have more than one. Set `CLOUDFLARE_ACCOUNT_ID` to choose one without a question. It then stops if one of these is true:
+   - `cloudflare.config.ts` declares the reserved binding `PISTON_OBJECT_MIGRATIONS`, or `CLOUDFLARE_CI_OVERRIDE_WORKER_NAME` disagrees with the built Worker name.
    - The live Worker splits traffic across versions. Finish any [gradual deployment](https://developers.cloudflare.com/workers/versions-and-deployments/gradual-deployments/) before deploying.
    - A model has changes without a migration file in `db/migrate/` or `db/objects/`.
    - A declared Worker secret is missing from both `--secrets-file` and the live Worker.
    - You removed or renamed a live Durable Object class without adding a transition entry in `cloudflare.config.ts`.
-   - A binding that Piston cannot create, such as a dispatch namespace, has no ID or name in `cloudflare.config.ts`.
-3. Look up and create missing D1 databases, R2 buckets, KV namespaces and queues. In a terminal, Piston lists all missing resources once and asks before creating them, because some can cost money.
-4. Apply pending SQL files from `db/migrate/` to the production D1 database when `@pistonjs/database` is installed.
+   - A binding that Piston cannot create, such as a dispatch namespace or Flagship binding, has no ID or name in `cloudflare.config.ts`.
+   - A non-production deploy would overwrite the production Worker name or [share production's data](/docs/design/operations/environments#keeping-staging-away-from-production-data).
+   - A pending D1 migration, a new Durable Object migration or a `deleted` Durable Object class makes a [destructive change](#destructive-changes), unless `--allow-destructive` is set.
+3. Create missing D1 databases, R2 buckets, KV namespaces and queues. In a terminal, Piston lists all missing resources once and asks before creating them, because some can cost money.
+4. Apply pending SQL files from `db/migrate/` to the target D1 database when `@pistonjs/database` is installed.
 5. Publish the prebuilt Worker with `cf deploy --prebuilt --no-provision`. [Durable Objects migrate themselves](/docs/design/durable-objects/migrations) when they next wake.
 
 ## Resource names
 
-When `cloudflare.config.ts` does not name a resource, Piston chooses `<worker>-<binding>` in lowercase, replacing characters outside `a-z`, `0-9` and `-` with `-`. For a Worker named `blog`, that gives `blog-db` for `DB`, `blog-bucket` for `BUCKET` and `blog-cache` for `CACHE`. Job queues default to `<worker>-jobs` and `<worker>-jobs-failed`, as in `blog-jobs` and `blog-jobs-failed`.
+When `cloudflare.config.ts` does not name a resource, Piston chooses `<worker>-<binding>` in lowercase, replacing characters outside `a-z`, `0-9` and `-` with `-`. For a Worker named `blog`, that gives `blog-db` for `DB`, `blog-bucket` for `BUCKET` and `blog-cache` for `CACHE`. Job queues default to `<worker>-jobs` and `<worker>-jobs-failed`, as in `blog-jobs` and `blog-jobs-failed`. For non-production environments, Piston adds `-<environment>` to the Worker name first, so resources get names such as `blog-staging-db` (see [Environments and previews](/docs/design/operations/environments)).
 
 Declare another name or an existing ID on the binding in `cloudflare.config.ts` when you want to point at a specific resource:
 
@@ -113,6 +117,8 @@ Follow [Cloudflare's secrets guide](https://developers.cloudflare.com/workers/co
 ## Renamed or removed Durable Object classes
 
 Before changing anything on Cloudflare, Piston compares the Durable Object classes on the live Worker against the new build. If a live class is missing without a transition in `cloudflare.config.ts`, the deploy stops and shows the `renamed` transition first, because marking a class as `deleted` permanently erases the data of every instance of that class.
+
+Publishing a `deleted` transition for a live class also triggers the [destructive changes check](#destructive-changes) and requires `--allow-destructive`. Once deleted, the tombstone stays in `cloudflare.config.ts` without stopping later deploys.
 
 See [Object migrations](/docs/design/durable-objects/migrations#renaming-or-removing-a-class) for how to write `renamed` and `deleted` entries.
 
@@ -163,20 +169,52 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
-## Unsafe migrations
+## Destructive changes
 
-This check is planned and not built yet.
+Before creating resources, migrating D1 or publishing, `piston deploy` checks for three kinds of destructive changes:
 
-The old code keeps running between the migrate and publish steps. If a migration drops or renames a column that the live code reads, visitors see errors.
+- A pending D1 migration drops or renames a table, view, virtual table or column that the database already has.
+- A Durable Object migration that the live Worker does not have drops or renames a table, view, virtual table or column for a live class (including across a `renamed` class transition).
+- `cloudflare.config.ts` marks a live Durable Object class as `deleted`.
 
-In the planned design, before migrating, Piston compares the tables before and after each pending migration and stops when one drops or renames a table or column. Passing `--allow-destructive` continues anyway. The check covers `db/objects/` too, because objects apply their migrations when they wake and cannot undo them.
+When it finds any of these, Piston prints the migration files and table, column or class names and stops before changing anything on Cloudflare:
 
-Dropping a column safely takes two deploys:
+```text
+Deployment stopped because it can lose data or break the live code.
+  db/migrate/20270102090000_drop_draft.sql removes column "draft" from table "posts".
+  db/objects/store/20270102090500_drop_products.sql removes table "products" in Durable Object class Store.
+  Publishing deletes Durable Object class OldStore and permanently erases every instance and its data.
+The live Worker still uses the old D1 tables and columns until the publish step.
+First deploy code that stops using the old table or column. Make a required column optional in that deploy if it has no default.
+Then deploy the drop. For a rename, add the new name and copy the data before dropping the old one.
+Durable Objects apply these migrations when they wake and cannot undo them. Other instances may still be running the old code.
+Pass --allow-destructive to continue.
+```
 
-1. Remove the field from the model and deploy without dropping the column. A required column without a default needs a migration that makes it optional first.
-2. Generate the migration that drops the column and deploy again.
+Passing `--allow-destructive` prints the list of destructive changes and continues with the deploy.
 
-To rename a column, add the new one, copy the data, and then drop the old one in the same way.
+### Dropping or renaming a column safely
+
+D1 migrations run before the new Worker code is live, so the old Worker still reads the old column for a moment. Dropping a column safely takes two deploys:
+
+1. Deploy code that stops using the column. If the column is required without a default, make it optional first so inserts from the new code keep working. Remove the field from the model and code, run `piston generate migration` so `db/schema.json` matches the model, hold back the `DROP COLUMN` SQL file for this deploy and run `piston deploy`.
+2. Add the `DROP COLUMN` migration file back and run `piston deploy --allow-destructive`.
+
+To rename a column, add the new column, copy the data, switch your code to the new column and then drop the old one in the same way.
+
+### Tracking Durable Object migrations
+
+Durable Objects apply their SQL migrations when they wake, and Cloudflare keeps no list of applied object migrations that a deploy can read. On every deploy with `@pistonjs/database`, Piston records the timestamps of each class's migration files in a plain-text binding named `PISTON_OBJECT_MIGRATIONS` on the Worker. A file without a SQL statement is left out. Cloudflare allows 5 KB for the binding, which holds about 300 migrations.
+
+`PISTON_OBJECT_MIGRATIONS` is reserved by Piston. Declaring it in `cloudflare.config.ts` stops the deploy even when `--allow-destructive` is set.
+
+The first deploy that writes `PISTON_OBJECT_MIGRATIONS` for a live class has no prior record to compare against, so it cannot report destructive migrations for that class. Later deploys check every migration file that the record does not have, also one with an older timestamp that merged late. A deploy stops when a recorded file is missing from `db/objects/`.
+
+### Limits of the check
+
+Piston replays the applied and pending migrations on a blank local SQLite database and compares the resulting schemas. When a migration fails there, for example because it needs existing rows or a table that someone made by hand, Piston says that it could not check the folder and asks for `--allow-destructive`.
+
+The check does not see `DELETE` or `UPDATE` statements that lose rows, and it does not catch a new constraint (such as `NOT NULL` or `UNIQUE`) that the old live code breaks. A file that drops a table and creates it again with the same columns passes too, although the rows are lost. Tables that no migration in `db/migrate/` created are unknown to the check.
 
 ## Going back
 

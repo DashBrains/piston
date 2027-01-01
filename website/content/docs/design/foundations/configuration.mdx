@@ -6,7 +6,7 @@ features:
   Local Worker secrets: built
   Text and JSON settings in tests: built
   KV and R2 bindings in tests: built
-  Settings for each environment: not designed
+  Settings for each environment: built
   piston secrets: not designed
   Secrets Store integration: not designed
 ---
@@ -33,6 +33,27 @@ export default {
 Use `bindings.text()` for a string and `bindings.json()` for a JSON value. A text setting of `'false'` is a string, so compare it with `'true'` to check whether the setting is on. `bindings.secret()` declares the name without a value. The same `bindings` export also has Cloudflare's service bindings, such as `bindings.kv()`, and [`piston deploy`](/docs/design/operations/deployment#resource-names) uses the resource names and IDs you declare there.
 
 `defineWorker()` fills in Piston's compatibility date and flags. Set the Worker name when you add the config file. With no file, Cloudflare derives the name from the project. If you write the Worker config as a plain object, set `name` and `compatibilityDate` yourself. Keep using `bindings`, which gives each value its type.
+
+`PISTON_OBJECT_MIGRATIONS` is reserved by Piston for [tracking Durable Object migrations on deploy](/docs/design/operations/deployment#tracking-durable-object-migrations). Do not declare it in `cloudflare.config.ts`.
+
+## Settings for each environment
+
+Export `defineConfig` from `@pistonjs/cli/config` when settings or resource names differ by Vite mode, such as `production` and `staging`:
+
+```ts title="cloudflare.config.ts"
+import { bindings, defineConfig, defineWorker } from '@pistonjs/cli/config'
+
+export default defineConfig(({ mode }) => ({
+  worker: defineWorker({
+    name: 'blog',
+    env: {
+      ADMIN_OPEN: bindings.text(mode === 'staging' ? 'true' : 'false'),
+    },
+  }),
+}))
+```
+
+TypeScript still infers `Cloudflare.Env` and named R2 buckets from a function export. See [Environments and previews](/docs/design/operations/environments) for how `piston deploy <environment>` names resources and keeps staging away from production data.
 
 ## Read bindings in code
 
@@ -62,4 +83,4 @@ const response = await app.fetch(new Request('https://app.test/checkout'), {
 
 `piston test --watch` starts again when you change `cloudflare.config.ts` or a file that it imports. If the new version has a mistake, it prints the error and keeps the old bindings until you correct it.
 
-Piston has no design for values per environment, a `piston secrets` command or Secrets Store integration.
+Piston has no design for a `piston secrets` command or Secrets Store integration.

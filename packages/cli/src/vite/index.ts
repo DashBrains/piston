@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { type Plugin, type PluginOption, normalizePath } from 'vite'
 import {
@@ -23,7 +23,11 @@ import {
   scheduleFile,
 } from '../schedules/read.js'
 import { withStorage } from '../storage/binding.js'
-import { cloudflareConfigFile, workerSettings } from '../worker-settings.js'
+import {
+  cloudflareConfigFile,
+  workerNameForMode,
+  workerSettings,
+} from '../worker-settings.js'
 import {
   type SettingsPluginApi,
   queuesWithoutName,
@@ -42,12 +46,16 @@ export function piston(): PluginOption[] {
   let storage = false
   let objects: AppClasses = new Map()
   let schedule: ScheduleConfig | undefined
+  let workerName = (name: string): string => name
 
   const packages: Plugin<SettingsPluginApi> = {
     name: settingsPlugin,
     api: { defaultQueues: () => defaultQueues },
     async config(config, { command, isPreview, mode }) {
       const root = normalizePath(realpathSync(config.root ?? process.cwd()))
+      const configured = existsSync(`${root}/${cloudflareConfigFile}`)
+
+      workerName = (name) => workerNameForMode(name, mode, configured)
       const dependencies = applicationPackages(root)
       const classes = findAppClasses(root)
       database = dependencies.has(databasePackage)
@@ -115,6 +123,7 @@ export function piston(): PluginOption[] {
         const worker = {
           ...workerSettings,
           ...config.worker,
+          name: workerName(config.worker.name),
           entrypoint: workerEntry,
         }
 

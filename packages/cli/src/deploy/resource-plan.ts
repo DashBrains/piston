@@ -1,7 +1,7 @@
 import { cloudflareConfigFile } from '../worker-settings.js'
 import { type BuildBinding, type BuildOutput } from './build-output.js'
 import { type Cf } from './cf.js'
-import { type LiveWorker } from './live-worker.js'
+import { type LiveBinding, type LiveWorker } from './live-worker.js'
 import {
   type Resource,
   type ResourceKind,
@@ -12,7 +12,7 @@ import {
 
 const maxName = 63
 
-const liveTypes = {
+export const liveTypes = {
   d1: 'd1',
   r2: 'r2_bucket',
   kv: 'kv_namespace',
@@ -44,12 +44,7 @@ export async function planConnections(
 
       const declared = Boolean(entry.name) && !defaultQueues.has(binding)
 
-      const name =
-        entry.name ||
-        `${worker.name}-${binding}`
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/-$/, '')
+      const name = entry.name || defaultResourceName(worker.name, binding)
 
       if ((kind === 'r2' || kind === 'queue') && name.length > maxName) {
         throw new Error(
@@ -121,6 +116,13 @@ export async function planConnections(
   return connections
 }
 
+function defaultResourceName(worker: string, binding: string): string {
+  return `${worker}-${binding}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-$/, '')
+}
+
 /** cf refuses a trigger whose queue does not exist, after the migrations. */
 function triggerQueues({ triggers = [] }: BuildOutput['worker']): Set<string> {
   const names = triggers
@@ -164,12 +166,28 @@ function liveResource(
   )
 
   if (binding === undefined) return undefined
-  if (kind === 'd1') return binding.database_id || binding.id || undefined
-  if (kind === 'kv') return binding.namespace_id || undefined
-  if (kind === 'queue') return binding.queue_name || undefined
 
-  return (entry.jurisdiction ?? 'default') ===
-    (binding.jurisdiction ?? 'default')
-    ? binding.bucket_name || undefined
-    : undefined
+  const sameJurisdiction =
+    (entry.jurisdiction ?? 'default') === (binding.jurisdiction ?? 'default')
+
+  return kind === 'r2' && !sameJurisdiction
+    ? undefined
+    : liveIdentifier(kind, binding)
+}
+
+/** The value that selects the resource in the build, an ID or a name. */
+export function liveIdentifier(
+  kind: ResourceKind,
+  binding: LiveBinding,
+): string | undefined {
+  switch (kind) {
+    case 'd1':
+      return binding.database_id || binding.id || undefined
+    case 'r2':
+      return binding.bucket_name || undefined
+    case 'kv':
+      return binding.namespace_id || undefined
+    case 'queue':
+      return binding.queue_name || undefined
+  }
 }

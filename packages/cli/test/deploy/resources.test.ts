@@ -94,20 +94,13 @@ test('creates resources in order, migrates and publishes, then reads existing re
     ['r2', 'buckets', 'create', '--name', 'blog-bucket'],
     ['kv', 'namespaces', 'create', '--title', 'blog-cache'],
     ['queues', 'create', '--queue-name', 'blog-jobs'],
-    [
-      'd1',
-      'query',
-      uuid,
-      '--sql',
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'd1_migrations'",
-    ],
     ['d1', 'migrations', 'apply', uuid, '--dir', 'db/migrate'],
     [...publish, '--secrets-file', 'secrets.json'],
     workersList,
   ])
 
   expect(created.calls.slice(1).map((call) => call.account)).toEqual(
-    Array(13).fill(account.id),
+    Array(12).fill(account.id),
   )
 
   app.prepare({ calls: [], secrets: ['TOKEN'] })
@@ -138,7 +131,13 @@ test('creates resources in order, migrates and publishes, then reads existing re
       '--sql',
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'd1_migrations'",
     ],
-    ['d1', 'query', uuid, '--sql', 'SELECT name FROM d1_migrations'],
+    [
+      'd1',
+      'query',
+      uuid,
+      '--sql',
+      'SELECT name FROM d1_migrations ORDER BY id',
+    ],
     publish,
     workersList,
   ])
@@ -461,4 +460,18 @@ test('asks about a queue that Piston named, and not about a declared or a live o
       },
     ]),
   })
+})
+
+test('asks about a database of another project before reading it', async () => {
+  app.useDatabase()
+  app.build({ DB: { type: 'd1' } })
+  app.prepare({ d1: [database], applied: ['0001_other_project.sql'] })
+
+  const result = await app.deploy({ args: ['--create-resources'] })
+
+  expect(result.stderr).toContain(
+    'These resources already exist on the account, and this Worker does not use them yet:',
+  )
+
+  expect(app.calls().some((call) => call.includes('query'))).toBe(false)
 })

@@ -13,7 +13,7 @@ features:
   Durable Object exports from app/objects/: built
   Bindings worked out from classes: not designed
   Your own Cloudflare settings: built
-  Resource names for each environment: not designed
+  Resource names for each environment: built
 ---
 
 An application with `@pistonjs/database` in its `package.json` gets a D1 database named `DB` without a config file, in development, builds and tests.
@@ -47,7 +47,9 @@ Piston reads the config's binding types into `Cloudflare.Env` and keeps its own 
 
 ## Configure resources
 
-Set resource options on the matching binding in `worker.env`. Piston uses these binding names in application code, and the first [`piston deploy`](/docs/design/operations/deployment#resource-names) creates missing D1 databases, R2 buckets, KV namespaces and queues from these settings.
+Set resource options on the matching binding in `worker.env`. Piston uses these binding names in application code, and the first [`piston deploy`](/docs/design/operations/deployment#resource-names) creates missing D1 databases, R2 buckets, KV namespaces and queues from these settings. When you deploy another [environment](/docs/design/operations/environments), Piston adds `-<environment>` to the Worker name (unless it already ends with it), so default resource names follow, such as `blog-staging-db`, `blog-staging-bucket` and `blog-staging-jobs`. Use `defineConfig(({ mode }) => ({ worker: defineWorker({ ... }) }))` when bindings differ by mode.
+
+`PISTON_OBJECT_MIGRATIONS` is reserved by Piston during deploys to [track Durable Object migrations](/docs/design/operations/deployment#tracking-durable-object-migrations).
 
 | Resource                 | Binding                            | Default                                                                                           | How to change it                                                                        |
 | ------------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
