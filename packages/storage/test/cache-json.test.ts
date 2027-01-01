@@ -26,6 +26,10 @@ test.each([
   { value: Infinity, reason: 'Infinity at the root' },
   { value: 1n, reason: 'bigint at the root' },
   { value: { value: Symbol('x') }, reason: 'symbol at .value' },
+  {
+    value: { [Symbol.iterator]: undefined },
+    reason: 'a symbol property at [Symbol(Symbol.iterator)]',
+  },
   { value: cycle, reason: 'a circular reference at .next' },
 ])('refuses $reason and leaves the cache empty', async ({ value, reason }) => {
   await withEnv({ CACHE }, async () => {

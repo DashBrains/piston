@@ -8,7 +8,7 @@ export type JsonValue =
   | readonly JsonValue[]
   | {
       readonly [key: string]: JsonValue | undefined
-      readonly [key: symbol]: undefined
+      readonly [key: symbol]: never
     }
 
 type CachedStoresOnlyJsonValues = {
@@ -28,7 +28,7 @@ export type JsonInput<T> = unknown extends T
         : T extends object
           ? {
               [K in keyof T]: K extends typeof Symbol.dispose
-                ? T[K]
+                ? () => void
                 : K extends symbol
                   ? CachedStoresOnlyJsonValues
                   : | JsonInput<Exclude<T[K], undefined>>
@@ -110,10 +110,6 @@ export function encodeValue(value: unknown, key: string): string {
       for (const property of Reflect.ownKeys(input)) {
         if (isRpcDisposer(input, property)) continue
 
-        const value: unknown = Reflect.get(input, property)
-
-        if (value === undefined) continue
-
         const location = propertyPath(path, property)
 
         if (typeof property === 'symbol') refuse(location, 'a symbol property')
@@ -122,7 +118,9 @@ export function encodeValue(value: unknown, key: string): string {
           refuse(location, 'a non-enumerable property')
         }
 
-        fields[property] = copy(value, location)
+        const value: unknown = Reflect.get(input, property)
+
+        if (value !== undefined) fields[property] = copy(value, location)
       }
 
       return fields

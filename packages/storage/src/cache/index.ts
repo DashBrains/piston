@@ -20,17 +20,22 @@ type CacheStore =
 
 type Load<T> = () => T | PromiseLike<T>
 
+// A loader that returns JSON keeps its own type. Another one is compared with
+// the JSON form of its value, so that the error shows the wrong property.
+type JsonLoad<T> = [T] extends [JsonInput<T>] ? unknown : Load<JsonInput<T>>
+
 /** Reads a cached JSON value or loads and stores it for the given duration. */
+export function cached<T>(
+  key: string,
+  duration: Duration,
+  load: Load<T> & NoInfer<JsonLoad<T>>,
+): Promise<T>
+
+// For generic callers, whose type parameter the check above cannot resolve.
 export function cached<T extends JsonValue>(
   key: string,
   duration: Duration,
   load: Load<T>,
-): Promise<T>
-
-export function cached<T>(
-  key: string,
-  duration: Duration,
-  load: Load<T> & NoInfer<Load<JsonInput<T>>>,
 ): Promise<T>
 
 export async function cached<T>(

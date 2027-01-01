@@ -47,6 +47,15 @@ export function checkCacheTypes(
     cached('maybe', '1 day', () => rates.source ?? null),
   ).toEqualTypeOf<Promise<NonNullable<Rates['source']> | null>>()
 
+  // A literal widens, as it does for any other function.
+  expectTypeOf(cached('text', '1 day', () => 'idle')).toEqualTypeOf<
+    Promise<string>
+  >()
+
+  expectTypeOf(
+    cached('literals', '1 day', async () => ({ ready: false, ids: [1] })),
+  ).toEqualTypeOf<Promise<{ ready: boolean; ids: number[] }>>()
+
   void cached('optional', '1 second', () => ({ value: undefined }))
   void cached('scalars', '1 second', () => [[], 1, true, 'x', null])
   // @ts-expect-error A Date does not round trip as a Date.
@@ -65,6 +74,8 @@ export function checkCacheTypes(
   void cached('bigint', '1 day', () => 1n)
   // @ts-expect-error A symbol cannot be stored.
   void cached('symbol', '1 day', () => Symbol('rates'))
+  // @ts-expect-error A property name cannot be a symbol.
+  void cached('symbol-key', '1 day', () => ({ [Symbol.iterator]: undefined }))
   // @ts-expect-error Array entries cannot be undefined.
   void cached('empty-array-entry', '1 day', () => [undefined])
   // @ts-expect-error Undefined cannot be the whole value.

@@ -75,7 +75,7 @@ The cache stores only JSON values:
 - Strings, finite numbers, booleans and `null`
 - Arrays of JSON values
 - Plain objects with JSON values (properties whose value is `undefined` are left out)
-- Plain objects and arrays that a Durable Object method returned (the hidden `Symbol.dispose` function that Cloudflare adds to them is left out)
+- Plain objects and arrays that a Durable Object method returned (the hidden `Symbol.dispose` function that Cloudflare adds to them is left out, so do not declare the cached value with `using`)
 
 TypeScript accepts interfaces and optional properties of JSON values without a string index signature. Anything else, such as a `Date`, model record, `Map`, class instance, function, `NaN`, `Infinity`, `bigint`, `symbol`, circular reference, array item that is `undefined` or `undefined` as the whole value, fails at compile time when TypeScript sees the type and at run time with a `TypeError` naming the key and path (for example `cached('rates') cannot store the Date at .updatedAt. Return a string, number, boolean, null, array or plain object.`).
 
