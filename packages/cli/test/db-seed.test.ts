@@ -124,6 +124,8 @@ test('db seed runs top-level await in workerd with autoloaded classes, explicit 
       'await Book.create({ title: `Book for ${post.id}`, authorId: author.id })',
       'const rows = await db().$client.prepare("SELECT count(*) AS count FROM posts").first<{ count: number }>()',
       'if (rows?.count !== 1) throw new Error("Expected 1 post")',
+      "console.log('Created %s', post.title)",
+      "console.warn('No covers yet')",
     ].join('\n'),
   )
 
@@ -131,8 +133,8 @@ test('db seed runs top-level await in workerd with autoloaded classes, explicit 
 
   expect(seeded).toEqual({
     status: 0,
-    stdout: 'Seeded database from db/seeds.ts.',
-    stderr: '',
+    stdout: 'Created From workerd\nSeeded database from db/seeds.ts.',
+    stderr: 'No covers yet',
   })
 
   expect(await queryAll<{ title: string }>('SELECT title FROM posts')).toEqual([
