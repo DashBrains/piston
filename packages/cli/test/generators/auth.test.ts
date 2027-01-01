@@ -169,6 +169,22 @@ test('honors the normal conflict rules for an existing User', async () => {
   expect(read(user)).toContain('z.email().toLowerCase()')
 })
 
+test('adds sign-up later without touching an edited sign-in page', async () => {
+  expect(await auth()).toMatchObject({ status: 0, stderr: '' })
+
+  const page = 'app/views/sign_in_page.tsx'
+  const edited = read(page).replace('<h1>Sign in</h1>', '<h1>Welcome</h1>')
+  write(page, edited)
+
+  const result = await auth('--sign-up')
+
+  expect(result).toMatchObject({ status: 0, stderr: '' })
+  expect(result.stdout).toContain(`Add a link to the sign-up page in ${page}.`)
+  expect(read(page)).toBe(edited)
+  expect(read('app/views/sign_up_page.tsx')).toContain('SignUpPage')
+  expect(read('config/routes.ts')).toContain("r.get('/sign-up'")
+})
+
 test('a dry run stages both models without writing files', async () => {
   const before = readdirSync(root, { recursive: true }).sort()
   const result = await auth('--dry-run')

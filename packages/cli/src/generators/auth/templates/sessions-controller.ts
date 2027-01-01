@@ -26,7 +26,7 @@ export const sessionsController: GeneratedFile = {
 
     // The destination comes from the address, so it must stay on this site.
     const { url } = this.c.req
-    const target = URL.parse(this.c.req.query('return_to') ?? '/', url)
+    const target = URL.parse(this.c.req.query('return_to') || '/', url)
 
     return this.redirect(
       target?.origin === new URL(url).origin ? target.href : '/',

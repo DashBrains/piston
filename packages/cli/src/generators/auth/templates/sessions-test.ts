@@ -54,7 +54,8 @@ test.each([
   '//example.com',
   '/\\\\example.com',
   'javascript:alert(1)',
-])('sign-in does not lead to %s', async (returnTo) => {
+  '',
+])('sign-in does not lead to "%s"', async (returnTo) => {
   const user = await UserFactory.create()
   const query = new URLSearchParams({ return_to: returnTo })
 

@@ -143,6 +143,8 @@ The generator also changes `ApplicationController` to extend `AuthenticatedContr
 | `GET /sign-up`     | `SignUpsController#new`      | Added with `--sign-up`                  |
 | `POST /sign-up`    | `SignUpsController#create`   | Added with `--sign-up` and rate-limited |
 
+To add sign-up later, run the command again with `--sign-up`. It keeps the sign-in page and prints the link to add to it.
+
 Password reset pages wait for `@pistonjs/mail` and are still planned.
 
 ```ts title="app/models/user.ts"
@@ -225,7 +227,7 @@ export class SessionsController extends ApplicationController {
 
     // The destination comes from the address, so it must stay on this site.
     const { url } = this.c.req
-    const target = URL.parse(this.c.req.query('return_to') ?? '/', url)
+    const target = URL.parse(this.c.req.query('return_to') || '/', url)
 
     return this.redirect(
       target?.origin === new URL(url).origin ? target.href : '/',

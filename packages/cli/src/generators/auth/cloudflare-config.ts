@@ -27,9 +27,10 @@ export async function planAuthConfig(
 
     const workerName =
       (name || path.basename(root))
-        .replace(/[^a-z0-9-]/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 63) || 'my-worker'
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .slice(0, 63)
+        .replace(/^-|-$/g, '') || 'my-worker'
 
     return {
       path: file,
@@ -80,7 +81,8 @@ function editConfig(previous: string): GeneratedFile | { warning: string } {
   const env = fields.get('env')
   const bindings = propertiesOf(env)
 
-  if (env !== undefined && !bindings) return manual(bindingNames)
+  if (env !== undefined && (env.type !== 'ObjectExpression' || !bindings))
+    return manual(bindingNames)
 
   const missing = bindingNames.filter((name) => !bindings?.has(name))
   const edit = { verb: 'update', previous } as const
@@ -93,7 +95,7 @@ function editConfig(previous: string): GeneratedFile | { warning: string } {
   if (imported === undefined && /\bbindings\b/.test(previous))
     return manual(missing)
 
-  const object = env?.type === 'ObjectExpression' ? env : worker
+  const object = env ?? worker
   const outer = indentAt(previous, object.start)
   const indent = outer + '  '
   const newline = previous.includes('\r\n') ? '\r\n' : '\n'
@@ -115,25 +117,29 @@ function editConfig(previous: string): GeneratedFile | { warning: string } {
   result.appendLeft(object.start + 1, newline + text + tail)
 
   if (imported === undefined) {
-    result.appendLeft(
-      exported.start,
-      `import { bindings } from '${configPackage}'${newline}${newline}`,
-    )
+    const last = program.body.findLast(isConfigImport)?.specifiers.at(-1)
+
+    if (last?.type === 'ImportSpecifier')
+      result.appendLeft(last.end, ', bindings')
+    else result.prepend(`import { bindings } from '${configPackage}'${newline}`)
   }
 
   return { path: file, content: result.toString(), edit }
+}
+
+function isConfigImport(node: ESTree.Node): node is ESTree.ImportDeclaration {
+  return (
+    node.type === 'ImportDeclaration' &&
+    node.importKind !== 'type' &&
+    node.source.value === configPackage
+  )
 }
 
 function configImports(program: ESTree.Program): ReadonlyMap<string, string> {
   const names = new Map<string, string>()
 
   for (const node of program.body) {
-    if (
-      node.type !== 'ImportDeclaration' ||
-      node.importKind === 'type' ||
-      node.source.value !== configPackage
-    )
-      continue
+    if (!isConfigImport(node)) continue
 
     for (const item of node.specifiers) {
       if (item.type !== 'ImportSpecifier' || item.importKind === 'type')

@@ -16,6 +16,13 @@ export async function planApplicationController(
 
   if (errors.length > 0) return undefined
 
+  // An imported Controller is the application's own, or an import to remove.
+  const importsController = program.body.some(
+    (node) =>
+      node.type === 'ImportDeclaration' &&
+      node.specifiers.some(({ local }) => local.name === 'Controller'),
+  )
+
   for (const statement of program.body) {
     const declaration =
       statement.type === 'ExportNamedDeclaration'
@@ -40,9 +47,12 @@ export async function planApplicationController(
       }
     }
 
-    if (base.name !== 'Controller' || declaration.superTypeArguments) {
+    if (
+      base.name !== 'Controller' ||
+      importsController ||
+      declaration.superTypeArguments
+    )
       return undefined
-    }
 
     return {
       path: file,

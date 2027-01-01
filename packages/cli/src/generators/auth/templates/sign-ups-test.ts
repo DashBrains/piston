@@ -5,8 +5,6 @@ export const signUpsTest: GeneratedFile = {
   content: `import { expect, test } from 'vitest'
 
 test('a visitor can sign up and gets a session', async () => {
-  const page = await request.get('/sign-in')
-  expect(await page.text()).toContain('<a href="/sign-up">Sign up</a>')
   expect((await request.get('/sign-up')).status).toBe(200)
 
   const response = await request.post('/sign-up', {
@@ -21,6 +19,18 @@ test('a visitor can sign up and gets a session', async () => {
 
   expect(await Session.where({ userId: user.id }).count()).toBe(1)
   expect(response.headers.get('set-cookie')).not.toBeNull()
+})
+
+test('the form explains a taken email', async () => {
+  const user = await UserFactory.create()
+
+  const response = await request.post('/sign-up', {
+    email: user.email.toUpperCase(),
+    password: 'sample password',
+  })
+
+  await assertInvalid(response, 'email')
+  expect(await Session.count()).toBe(0)
 })
 `,
 }

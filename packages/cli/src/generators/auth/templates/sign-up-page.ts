@@ -8,7 +8,7 @@ export const signUpPage: GeneratedFile = {
       <title>Sign up</title>
       <h1>Sign up</h1>
       <form method="post">
-        <p {...form.error('base')} />
+        <p role="alert" {...form.error('base')} />
         <div>
           <label {...form.label('email')}>Email</label>
           <input {...form.input('email')} autocomplete="username" />

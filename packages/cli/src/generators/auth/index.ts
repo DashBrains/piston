@@ -101,9 +101,19 @@ export async function generateAuthFiles(
   const classes = findAppClasses(root)
   const factories = findFactories(root, classes)
 
+  const page = signInPage(signUp)
+  const currentPage = await readTarget(root, page.path)
+
+  // Adding sign-up later keeps the page that this generator wrote before.
+  const needsSignUpLink =
+    signUp &&
+    !options.force &&
+    currentPage?.includes('SignInForm') === true &&
+    !currentPage.includes('/sign-up')
+
   const files = [
     ...baseFiles,
-    signInPage(signUp),
+    ...(needsSignUpLink ? [] : [page]),
     ...(signUp ? signUpFiles : []),
   ]
 
@@ -157,7 +167,13 @@ export async function generateAuthFiles(
           "  sessions = hasMany(() => Session, { onDelete: 'delete' })",
         ]
       : []),
-    ...(options['no-migration']
+    ...(needsSignUpLink
+      ? [
+          `Add a link to the sign-up page in ${page.path}.`,
+          '  <a href="/sign-up">Sign up</a>',
+        ]
+      : []),
+    ...(options['no-migration'] && !options['dry-run']
       ? ['Run piston generate migration, then piston db migrate.']
       : []),
     'Controllers that extend ApplicationController require sign-in by default.',

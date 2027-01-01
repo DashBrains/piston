@@ -99,6 +99,7 @@ test('adds env and the bindings import to a Worker that has neither', async () =
     config,
     `import { defineWorker } from '@pistonjs/cli/config'
 
+// The settings of the site.
 export default { worker: defineWorker({ name: 'my-worker' }) }
 `,
   )
@@ -106,7 +107,12 @@ export default { worker: defineWorker({ name: 'my-worker' }) }
   expect(await auth('--no-migration')).toMatchObject({ status: 0, stderr: '' })
 
   const settings = read(config)
-  expect(settings).toContain("import { bindings } from '@pistonjs/cli/config'")
+
+  expect(settings).toContain(
+    "import { defineWorker, bindings } from '@pistonjs/cli/config'",
+  )
+
+  expect(settings).toContain('// The settings of the site.\nexport default')
   expect(settings).toContain("name: 'my-worker'")
   expect(settings).toContain('env: {')
   expect(settings).toContain('SECRET_KEY: bindings.secret()')
@@ -145,4 +151,37 @@ test('leaves unusual config and controller shapes intact and prints manual edits
   expect(result.stdout).toContain(
     'Run piston generate migration, then piston db migrate.',
   )
+})
+
+test('leaves a parenthesized env and an imported Controller intact', async () => {
+  const settings = `import { bindings, defineWorker } from '@pistonjs/cli/config'
+
+export default {
+  worker: defineWorker({ name: 'site', env: ({ MODE: bindings.text('a') }) }),
+}
+`
+
+  const currentController = `import { Controller } from '../../lib/controller.js'
+
+export class ApplicationController extends Controller {}
+`
+
+  write(config, settings)
+  write(controller, currentController)
+
+  const result = await auth('--no-migration')
+
+  expect(result).toMatchObject({ status: 0, stderr: '' })
+  expect(read(config)).toBe(settings)
+  expect(read(controller)).toBe(currentController)
+  expect(result.stdout).toContain('Add the missing auth bindings')
+  expect(result.stdout).toContain('Make ApplicationController extend')
+})
+
+test('names a new Worker after the package', async () => {
+  const manifest = JSON.parse(read('package.json')) as object
+  write('package.json', JSON.stringify({ ...manifest, name: '@Acme/My_Shop' }))
+
+  expect(await auth('--no-migration')).toMatchObject({ status: 0, stderr: '' })
+  expect(read(config)).toContain("name: 'acme-my-shop'")
 })

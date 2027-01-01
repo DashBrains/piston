@@ -16,7 +16,7 @@ export function signInPage(signUp: boolean): GeneratedFile {
       <title>Sign in</title>
       <h1>Sign in</h1>
       <form method="post">
-        <p {...form.error('base')} />
+        <p role="alert" {...form.error('base')} />
         <div>
           <label {...form.label('email')}>Email</label>
           <input {...form.input('email')} autocomplete="username" />

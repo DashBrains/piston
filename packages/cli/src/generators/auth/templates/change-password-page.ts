@@ -13,7 +13,7 @@ export const changePasswordPage: GeneratedFile = {
       <h1>Change password</h1>
       <form method="post">
         <input type="hidden" name="_method" value="PATCH" />
-        <p {...form.error('base')} />
+        <p role="alert" {...form.error('base')} />
         <div>
           <label {...form.label('currentPassword')}>Current password</label>
           <input
