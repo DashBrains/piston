@@ -78,7 +78,7 @@ export class RoomChannel extends ApplicationChannel.in({ room: Room }).message({
 }
 ```
 
-`ApplicationChannel.in({ room: Room })` takes one key and gives each channel instance that property. Reading `this.room` reaches the live Durable Object instance that its RPC methods use. Piston refuses property names that the channel uses itself.
+`ApplicationChannel.in({ room: Room })` takes one key and gives each channel instance that property. Reading `this.room` reaches the live Durable Object instance that its RPC methods use. Piston refuses property names that the channel uses itself, including `cookies`.
 
 `ApplicationChannel.message(...)` takes a Zod shape or a `z.object(...)` schema, like `Job.args()`. Call `.in(...)` and `.message(...)` in either order, each at most once. `.in(...)` is required. `.message(...)` is optional. Without `.message(...)`, `received()` has no `this.message` and any message from a browser is invalid.
 
@@ -128,6 +128,16 @@ Define `connected()` to run code after a connection is accepted, and `disconnect
 
 ## Sessions and middleware
 
+Inside `authorize()`, `this.cookies` reads cookies from the upgrade request. With [generated sign-in](/docs/design/auth/authentication#sign-in-generator), load the current session with `await Session.current(this.cookies)`.
+
+```ts title="app/channels/room_channel.ts"
+async authorize() {
+  const session = await Session.current(this.cookies)
+  if (!session) return false
+  return { userId: session.userId }
+}
+```
+
 Middleware registered with `r.use`, both outside and inside `r.inside`, runs before `authorize()`, just as it does for other routes.
 
 A value that middleware sets with `c.set` stays on its side of the object. Register the middleware that reads the session inside `r.inside`, so that `authorize()` finds the value with `this.c.get`. Middleware outside the block can refuse the request or add response headers. Cookies and other request headers reach `this.c` either way.
@@ -143,7 +153,7 @@ r.inside(
 )
 ```
 
-`this.c` exists only while `authorize()` runs. Reading `this.c` in `connected()`, `received()` or `disconnected()` throws an error telling you to return what you need from `authorize()`.
+`this.c` and `this.cookies` exist only while `authorize()` runs. Reading either one in `connected()`, `received()` or `disconnected()` throws an error telling you to return what you need from `authorize()`.
 
 ## Messages and errors
 
@@ -202,7 +212,7 @@ Reconnecting, backoff and catching up on missed messages after a disconnect are 
 
 ## Testing
 
-Use `request.connect` in tests to open a channel connection, send messages, read answers and close the socket. A refused connection rejects with the status and body of the answer. `receive` waits up to two seconds and rejects when no message arrives or the connection closes.
+Use `request.connect` in tests to open a channel connection, send messages, read answers and close the socket. A client returned by `request.withCookies` or `signIn(user)` also provides `connect()` for testing channels that read cookies. A refused connection rejects with the status and body of the answer. `receive` waits up to two seconds and rejects when no message arrives or the connection closes.
 
 ```ts title="test/channels/room_channel_test.ts"
 import { expect, test } from 'vitest'

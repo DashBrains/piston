@@ -5,6 +5,7 @@ import { dbReset } from './db-reset.js'
 import { dbSeed } from './db-seed.js'
 import { deploy } from './deploy.js'
 import { dev } from './dev.js'
+import { generateAuth } from './generate-auth.js'
 import { generateCache } from './generate-cache.js'
 import { generateChannel } from './generate-channel.js'
 import { generateController } from './generate-controller.js'
@@ -31,6 +32,7 @@ const commands: readonly Command[] = [
   test,
   routes,
   types,
+  generateAuth,
   generateModel,
   generateController,
   generateResource,

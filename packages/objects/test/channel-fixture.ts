@@ -57,7 +57,12 @@ export class EchoChannel extends Channel.message(
   }),
 ).in({ room: ChannelRoom }) {
   override authorize() {
-    const user = this.c.req.header('x-user')
+    const name = this.c.req.header('x-user')
+
+    // What authorize() writes, it also reads back.
+    if (name !== undefined) this.cookies.set('user', name)
+
+    const user = this.cookies.get('user')
 
     if (user === undefined) return false as const
 
@@ -72,6 +77,19 @@ export class EchoChannel extends Channel.message(
     if (this.message.body === 'context') {
       // A message handler must not be able to read the upgrade request.
       void this.c
+    }
+
+    if (this.message.body === 'cookies') {
+      // Reading cookies after authorize() throws the same error as this.c.
+      try {
+        void this.cookies
+      } catch (error) {
+        this.connection.send({
+          cookiesError: error instanceof Error ? error.message : String(error),
+        })
+
+        return
+      }
     }
 
     this.connection.send({

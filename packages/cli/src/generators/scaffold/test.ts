@@ -1,3 +1,4 @@
+import { controllerTestClient } from '../controller-test-client.js'
 import {
   createRecord,
   inputLines,
@@ -26,6 +27,7 @@ export function scaffoldTest(
     (field): field is FileField => field.type === 'file',
   )
 
+  const { client, setup } = controllerTestClient(subject.signedIn)
   const hasFiles = fileFields.length > 0
   const optionalFile = fileFields.find((field) => !field.required)
 
@@ -51,21 +53,21 @@ export function scaffoldTest(
   }
 
   return [
-    "import { expect, test } from 'vitest'",
+    setup,
     '',
     `const collection = ${literal(`/${resource}`)}`,
     '',
     testCase('the index links to records', [
       createRecord(subject),
       '',
-      '  const response = await request.get(collection)',
+      `  const response = await ${client}.get(collection)`,
       '  const page = await response.text()',
       '',
       '  expect(response.status).toBe(200)',
       '  expect(page).toContain(`href="${collection}/${record.id}"`)',
     ]),
     testCase('the new page renders the form', [
-      '  const response = await request.get(`${collection}/new`)',
+      `  const response = await ${client}.get(\`\${collection}/new\`)`,
       '  const page = await response.text()',
       '',
       '  expect(response.status).toBe(200)',
@@ -86,7 +88,7 @@ export function scaffoldTest(
     testCase('a form creates a record and redirects to it', [
       ...inputLines(subject, 'form'),
       '',
-      '  const response = await request.post(collection, input)',
+      `  const response = await ${client}.post(collection, input)`,
       `  const record = await ${model}.order('id', 'desc').first()`,
       '',
       ...matchInput('record'),
@@ -96,7 +98,7 @@ export function scaffoldTest(
     testCase('the show page links to editing the record', [
       createRecord(subject),
       '',
-      '  const response = await request.get(`${collection}/${record.id}`)',
+      `  const response = await ${client}.get(\`\${collection}/\${record.id}\`)`,
       '  const page = await response.text()',
       '',
       '  expect(response.status).toBe(200)',
@@ -122,7 +124,7 @@ export function scaffoldTest(
     testCase('the edit page renders the update form', [
       createRecord(subject),
       '',
-      '  const response = await request.get(`${collection}/${record.id}/edit`)',
+      `  const response = await ${client}.get(\`\${collection}/\${record.id}/edit\`)`,
       '',
       '  const page = await response.text()',
       '',
@@ -144,8 +146,8 @@ export function scaffoldTest(
       '',
       '  const path = `${collection}/${record.id}`',
       hasFiles
-        ? '  const response = await request.post(`${path}?_method=PATCH`, input)'
-        : "  const response = await request.post(path, { ...input, _method: 'PATCH' })",
+        ? `  const response = await ${client}.post(\`\${path}?_method=PATCH\`, input)`
+        : `  const response = await ${client}.post(path, { ...input, _method: 'PATCH' })`,
       '',
       '  assertRedirect(response, path, 303)',
       '',
@@ -160,7 +162,7 @@ export function scaffoldTest(
             '',
             '  const path = `${collection}/${record.id}`',
             '',
-            '  const response = await request.post(`${path}?_method=PATCH`, {',
+            `  const response = await ${client}.post(\`\${path}?_method=PATCH\`, {`,
             ...fileFields.map(
               ({ inputName }) => `    ${inputName}: new File([], ''),`,
             ),
@@ -185,7 +187,7 @@ export function scaffoldTest(
             '',
             '  const path = `${collection}/${record.id}`',
             '',
-            '  const response = await request.post(`${path}?_method=PATCH`, {',
+            `  const response = await ${client}.post(\`\${path}?_method=PATCH\`, {`,
             `    ${optionalFile.inputName}: new File([], ''),`,
             `    remove_${optionalFile.inputName}: 'true',`,
             '  })',
@@ -200,7 +202,7 @@ export function scaffoldTest(
         `  const uploaded = ${sample(field)}`,
         `  const record = await ${model}Factory.create({ ${field.name}: uploaded })`,
         '',
-        `  const response = await request.get(\`\${collection}/\${record.id}/${segment}\`)`,
+        `  const response = await ${client}.get(\`\${collection}/\${record.id}/${segment}\`)`,
         '',
         '  expect(response.status).toBe(200)',
         '',
@@ -213,7 +215,7 @@ export function scaffoldTest(
               '',
               `  const empty = await ${model}Factory.create({ ${field.name}: null })`,
               '',
-              `  const missing = await request.get(\`\${collection}/\${empty.id}/${segment}\`)`,
+              `  const missing = await ${client}.get(\`\${collection}/\${empty.id}/${segment}\`)`,
               '',
               '  expect(missing.status).toBe(404)',
             ]),
@@ -223,13 +225,13 @@ export function scaffoldTest(
       createRecord(subject),
       '',
       '  const path = `${collection}/${record.id}`',
-      "  const response = await request.post(path, { _method: 'DELETE' })",
+      `  const response = await ${client}.post(path, { _method: 'DELETE' })`,
       '',
       '  assertRedirect(response, collection, 303)',
       '',
       `  await expect(${model}.find(record.id)).rejects.toThrow(RecordNotFound)`,
     ]),
-    ...(invalid === undefined ? [] : invalidTests(invalid, subject)),
+    ...(invalid === undefined ? [] : invalidTests(invalid, subject, client)),
   ].join('\n')
 }
 
@@ -252,7 +254,11 @@ function invalidValue(field: ParsedField): string {
   return "new File(['Invalid'], 'invalid.txt')"
 }
 
-function invalidTests(field: ParsedField, subject: ModelController): string[] {
+function invalidTests(
+  field: ParsedField,
+  subject: ModelController,
+  client: string,
+): string[] {
   const { inputName } = field
   const model = subject.model.className
   const key = literal(inputName)
@@ -260,7 +266,7 @@ function invalidTests(field: ParsedField, subject: ModelController): string[] {
 
   return [
     testCase('an invalid create shows the field error and saves nothing', [
-      '  const response = await request.post(collection, {',
+      `  const response = await ${client}.post(collection, {`,
       `    ${input},`,
       '  })',
       '',
@@ -272,7 +278,7 @@ function invalidTests(field: ParsedField, subject: ModelController): string[] {
       '',
       '  const path = `${collection}/${record.id}`',
       '',
-      '  const response = await request.patch(path, {',
+      `  const response = await ${client}.patch(path, {`,
       `    ${input},`,
       '  })',
       '',

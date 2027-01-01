@@ -4,6 +4,7 @@ description: Add models, controllers, views, forms, errors, jobs, Durable Object
 features:
   New application: built
   Model generator: built
+  Auth generator: built
   Form and error generators: built
   Controller generator: built
   Resource generator: built
@@ -57,6 +58,7 @@ Run these commands from the application's root. `piston g` is short for `piston 
 
 ```sh
 piston generate model Post title:string:required:max=120 body:text
+piston generate auth --sign-up
 piston generate form Login email:string:required password:string:required:min=8
 piston generate error PlanLimitReached --status 402
 piston generate job FetchFeed feedId:integer url:string:max=500
@@ -70,6 +72,8 @@ piston generate channel Room body:string:required:max=2000
 The model command creates `app/models/post.ts`, `test/models/post_test.ts`, and a test factory at `test/factories/post_factory.ts`. It generates SQL in `db/migrate/` and updates `db/schema.json`. Use `--no-migration` to create the source files alone. Run `piston db migrate` to apply the SQL. For a model that belongs inside a Durable Object, generate it with `--no-migration`, add it to `static models`, then run `piston generate migration`.
 
 The generated factory creates records through `factory()` with defaults that vary by `index` and stay within each field's `min`, `max` and `unique` rules so `createMany()` works immediately. Required references create their parent through the parent's factory unless the caller supplies an ID, and optional references stay out of the factory. Generating a model with a required reference fails before writing files if the parent's factory does not exist in `test/factories/`.
+
+The auth command requires `@pistonjs/database` in `package.json`. It writes `User`, `Session`, their migration, controllers, forms, pages, factories, tests and `test/support/sign_in.ts`, updates `ApplicationController`, `config/routes.ts` and `cloudflare.config.ts`, and prints manual steps when an existing file has an unusual shape. Pass `--sign-up` to include sign-up, plus `--no-migration`, `--force`, `--skip` or `--dry-run`. See [Sign-in generator](/docs/design/auth/authentication#sign-in-generator).
 
 The form command creates `app/forms/login_form.ts` and a test. The error command creates `app/errors/plan_limit_reached.ts` and a test. Omit `--status` to inherit status 422.
 
@@ -101,7 +105,7 @@ The resource command writes the model files, a JSON controller and its test. It 
 
 When a resource or scaffold includes `file` fields, the model test and factory use `sampleFile()` with the first listed MIME type. A resource sends multipart requests in its tests and returns the record's JSON with each file's plain details. A scaffold adds `encType="multipart/form-data"` and `?_method=PATCH` to the edit form, shows the name of each stored file there, adds a checkbox (`remove_<field>`) to clear an optional one, shows an `<img>` with the record's heading as its alt text for public image fields with non-SVG image MIME types or a link for other files, writes a download action and `GET` route for each visible private file field, and adds `r.use(publicFiles())` as the first line of `config/routes.ts` when any field is `public` and it is not already there. Its tests cover uploads, blank file inputs on edit, removing optional files and private downloads.
 
-Both commands accept the model generator's field syntax, `--no-migration` and `--force-plural`. Run `piston db migrate` to apply the generated SQL. When the generator cannot edit a custom `config/routes.ts`, it prints the registration to add.
+Both commands accept the model generator's field syntax, `--no-migration` and `--force-plural`. Run `piston db migrate` to apply the generated SQL. When the generator cannot edit a custom `config/routes.ts`, it prints the registration to add. After `piston generate auth` creates `test/support/sign_in.ts`, later `controller`, `resource` and `scaffold` generators write tests that sign in with `signIn()`.
 
 ## Fields
 

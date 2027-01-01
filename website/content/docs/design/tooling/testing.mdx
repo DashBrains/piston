@@ -7,7 +7,8 @@ features:
   Factories: built
   Sample files: built
   Clean storage for each test: built
-  Declared KV and R2 bindings in tests: built
+  Declared KV, R2 and rate limit bindings in tests: built
+  Signed-in test clients: built
   Recorded jobs: built
   Durable Object tests and runInObject: built
   WebSocket channel tests: built
@@ -17,12 +18,12 @@ features:
 
 <Callout title="Draft">
   Tests in the Workers runtime with a local `DB` binding, automatic D1
-  migrations before each test attempt, local `BUCKET`, declared KV and R2
-  bindings, empty cache resets, recorded jobs, Durable Object resets,
-  `runInObject`, `runTimers`, `request.connect`, factories, `sampleFile`,
-  request helpers, response checks, schedules and `piston test` are built. Fake
-  services and the other helpers in the table at the end of this page are
-  planned proposals.
+  migrations before each test attempt, local `BUCKET`, declared KV, R2 and rate
+  limit bindings, empty cache resets, recorded jobs, Durable Object resets,
+  `runInObject`, `runTimers`, `request.connect`, `request.withCookies`,
+  factories, `sampleFile`, request helpers, response checks, schedules and
+  `piston test` are built. Fake services and the other helpers in the table at
+  the end of this page are planned proposals.
 </Callout>
 
 Add `pistonTest()` from `@pistonjs/cli/vitest` to the plugins in `vitest.config.ts`. Run `piston test` to run the suite once inside the Workers runtime. Add a file name, `-t`, or `--watch` to select tests or rerun them after edits. For `--coverage`, install the version of `@vitest/coverage-istanbul` that matches your Vitest version.
@@ -44,7 +45,7 @@ test('publishing a post notifies followers', async () => {
 })
 ```
 
-A helper that signs a user in comes with the sign-in feature.
+`piston generate auth` writes a `signIn(user)` helper in `test/support/sign_in.ts`. See [Cookies and signing in](#cookies-and-signing-in).
 
 ## Requests and response checks
 
@@ -74,6 +75,25 @@ To send JSON and ask for a JSON response, use `request.json.post(path, data)`. I
 `assertRedirect(response, path, status?)` compares addresses after resolving them against the request URL. Omit the status to allow any redirect status, or pass a status such as 302 or 303 to require it.
 
 `await assertInvalid(response, field, message?)` checks for status 422 and an error on the named field. It reads the field's JSON messages or the HTML text linked from an invalid control through `aria-describedby`. The name of a list also covers its items, such as `tags.1`. Pass a message to require it: a JSON message must be equal, and the text on a page must contain it. The check leaves the original body available for further assertions.
+
+### Cookies and signing in
+
+`request.withCookies(write)` runs `write` against a cookie jar for `https://app.test` and returns a `TestClient` with the same `get`, `post`, `put`, `patch`, `delete`, `json` and `connect` methods. That client sends those cookies on every request and merges any extra `cookie` header passed in `{ headers }`.
+
+[`piston generate auth`](/docs/design/auth/authentication#sign-in-generator) writes `test/support/sign_in.ts` on top of `request.withCookies`:
+
+```ts title="test/support/sign_in.ts"
+import { type TestClient } from '@pistonjs/cli/testing'
+
+/** Returns a browser that is signed in as the user. */
+export function signIn(user: User): Promise<TestClient> {
+  return request.withCookies((cookies) => Session.start(user, cookies))
+}
+```
+
+A client from `request.withCookies` does not take over cookies returned by responses. It sends its cookies with every request, whatever path or domain they have. Signed cookies from `request.withCookies` work only on `https://app.test`.
+
+Once `test/support/sign_in.ts` exists, later `controller`, `resource` and `scaffold` generators write tests that create a user and sign in with `signIn()`.
 
 ## Test data
 
@@ -105,11 +125,11 @@ const report = sampleFile('text/csv', 'report.csv')
 
 The generated `test/tsconfig.json` extends the application config. It includes the tests, Piston's declarations for the application and tests, `lib/`, and the application's own `.d.ts` files. The application config also includes `lib/` and its own declarations. Running the tests or `piston types` writes Piston's declarations.
 
-The test Worker reads declared text and JSON values, KV namespaces and R2 buckets from `cloudflare.config.ts`. Local KV and R2 bindings ignore namespace IDs, bucket names and remote development options so tests never touch remote resources. Each binding gets its own store in tests, so two bindings for the same bucket or namespace do not share data. `piston test` always supplies a fixed test `SECRET_KEY` (without reading `.dev.vars` or warning about `SECRET_KEY` or `SECRET_KEY_PREVIOUS`), and lowers `password()` hashing cost so password tests stay fast. When Vitest starts, it names any other bindings of your own that tests cannot provide, such as other secrets or service bindings. See [Configuration and secrets](/docs/design/foundations/configuration#test-settings-and-secrets) for how to supply another fake secret.
+The test Worker reads declared text and JSON values, KV namespaces, R2 buckets and rate limiters from `cloudflare.config.ts`. Local KV and R2 bindings ignore namespace IDs, bucket names and remote development options so tests never touch remote resources. Each KV or R2 binding gets its own store in tests, so two bindings for the same bucket or namespace do not share data. Rate limiters with the same namespace share counters, just as on Cloudflare. `piston test` always supplies a fixed test `SECRET_KEY` (without reading `.dev.vars` or warning about `SECRET_KEY` or `SECRET_KEY_PREVIOUS`), and lowers `password()` hashing cost so password tests stay fast. When Vitest starts, it names any other bindings of your own that tests cannot provide, such as other secrets or service bindings. See [Configuration and secrets](/docs/design/foundations/configuration#test-settings-and-secrets) for how to supply another fake secret.
 
 ## A clean start
 
-Piston [resets local storage](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/) before each test attempt and reapplies the migrations. That reset empties local D1, Durable Objects, R2 buckets (both `BUCKET` and declared buckets) and declared KV namespaces, so the [application cache](/docs/design/storage/cache) starts empty in every test whether it uses D1 or KV. Rows inserted by a migration are present at the start of every test. Create other records in `beforeEach` or in the test body. Do not create records in `beforeAll`. It runs before the first migration, and the reset clears what it wrote later.
+Piston [resets local storage](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/) before each test attempt and reapplies the migrations. That reset empties local D1, Durable Objects, R2 buckets (both `BUCKET` and declared buckets), declared KV namespaces and rate limiter counters, so the [application cache](/docs/design/storage/cache) and rate limiters start empty in every test and retry. Rows inserted by a migration are present at the start of every test. Create other records in `beforeEach` or in the test body. Do not create records in `beforeAll`. It runs before the first migration, and the reset clears what it wrote later.
 
 Before the reset, Piston waits up to 30 seconds for work that a request passed to `waitUntil`, and a test fails when that work fails. Tests within a file run one at a time. In watch mode, adding, editing or removing a SQL migration reruns the tests with the updated SQL.
 

@@ -1,5 +1,6 @@
 import { html } from 'hono/html'
 import { afterEach, expect, test, vi } from 'vitest'
+import { cookieHeader } from '../src/cookies/index.js'
 import { type Duration } from '../src/duration/index.js'
 import { ApplicationError, Controller, routes } from '../src/index.js'
 import { signValue } from '../src/signing/index.js'
@@ -317,4 +318,48 @@ test('sends cookies in order with a hook that answers and with a rescued error',
     'step=two',
     'step=one',
   ])
+})
+
+test('cookieHeader builds a request cookie header and propagates errors', async () => {
+  const header = await cookieHeader(
+    'https://app.test',
+    env,
+    async (cookies) => {
+      cookies.set('theme', 'dark')
+      cookies.set('theme', 'light')
+      cookies.set('note', 'a=b; été')
+      cookies.set('empty', '')
+      cookies.set('removed', '1')
+      cookies.delete('removed')
+      cookies.delete('never_set')
+      await cookies.signed.set('session', 'user-7', { expiresIn: '1 day' })
+    },
+  )
+
+  const response = await run(
+    async ({ cookies }) => ({
+      theme: cookies.get('theme') ?? null,
+      note: cookies.get('note') ?? null,
+      empty: cookies.get('empty') ?? null,
+      removed: cookies.get('removed') ?? null,
+      session: (await cookies.signed.get('session')) ?? null,
+    }),
+    { cookie: header },
+  )
+
+  expect(await response.json()).toEqual({
+    theme: 'light',
+    note: 'a=b; été',
+    empty: '',
+    removed: null,
+    session: 'user-7',
+  })
+
+  expect(await cookieHeader('https://app.test', env, () => {})).toBe('')
+
+  await expect(
+    cookieHeader('https://app.test', env, () => {
+      throw new Error('boom')
+    }),
+  ).rejects.toThrow('boom')
 })

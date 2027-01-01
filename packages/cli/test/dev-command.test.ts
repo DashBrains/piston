@@ -11,9 +11,11 @@ import {
 } from 'node:fs'
 import { createServer as createNetServer } from 'node:net'
 import path from 'node:path'
+import { createBuilder, preview } from 'vite'
 import { afterEach, expect, test, vi } from 'vitest'
 import { dev } from '../src/commands/dev.js'
 import { pendingMigrations } from '../src/migrations/pending.js'
+import { piston } from '../src/vite/index.js'
 import {
   copyModelsFixture,
   fixtures,
@@ -237,7 +239,9 @@ test('piston dev uses declared bindings and warns once about a missing secret', 
     `const app = routes(() => {})
     app.get('/', async (c) => {
       await c.env.CACHE.put('test', 'value')
-      const limit = await c.env.LIMIT.limit({ key: 'test' })
+      const limit = await c.env.LIMIT.limit({
+        key: c.req.query('key') ?? 'test',
+      })
       return c.json({
         open: c.env.ADMIN_OPEN,
         settings: c.env.SETTINGS,
@@ -261,6 +265,10 @@ test('piston dev uses declared bindings and warns once about a missing secret', 
     allowed: true,
   })
 
+  expect(await (await fetch(server.url)).json()).toMatchObject({
+    allowed: false,
+  })
+
   const log = server.stdout() + server.stderr()
 
   const warnings = log
@@ -271,6 +279,45 @@ test('piston dev uses declared bindings and warns once about a missing secret', 
   expect(warnings[0]).toContain('.dev.vars')
   expect(log).not.toContain('placeholder')
   expect(await server.stop()).toBe(130)
+
+  const builder = await createBuilder({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    plugins: [piston()],
+  })
+
+  await builder.buildApp()
+
+  const previewServer = await preview({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    plugins: [piston()],
+    preview: { port: 0 },
+  })
+
+  try {
+    const previewUrl = previewServer.resolvedUrls?.local[0]
+
+    if (previewUrl === undefined) {
+      throw new Error('Expected a local preview URL.')
+    }
+
+    expect(
+      await (await fetch(`${previewUrl}?key=preview`)).json(),
+    ).toMatchObject({
+      allowed: true,
+    })
+
+    expect(
+      await (await fetch(`${previewUrl}?key=preview`)).json(),
+    ).toMatchObject({
+      allowed: false,
+    })
+  } finally {
+    await previewServer.close()
+  }
 })
 
 test('piston dev starts without .dev.vars and warns about missing SECRET_KEY', async () => {

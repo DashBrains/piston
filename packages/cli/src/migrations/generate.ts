@@ -86,7 +86,10 @@ export async function writeChanges(
 /** Rehearses D1 schema changes for a model generator without writing files. */
 export async function planMigration(
   root: string,
-  { name, staged }: { name?: string | undefined; staged?: StagedClass },
+  {
+    name,
+    staged,
+  }: { name?: string | undefined; staged?: readonly StagedClass[] },
 ): Promise<MigrationPlan | undefined> {
   const { loadSchemas } = await import('../database/load-tables.js')
   const { askRename } = await import('./ask-rename.js')

@@ -8,6 +8,7 @@ import { findObjectClasses } from '../src/autoload/objects.js'
 import {
   namesByPackage,
   reservedPistonNames,
+  typeDeclarationsFor,
 } from '../src/autoload/piston-names.js'
 
 let root = ''
@@ -89,12 +90,17 @@ test('every value that core exports is autoloaded', () => {
     Object.keys(core).sort(),
   )
 
+  expect(reservedPistonNames.has('Cookies')).toBe(true)
   expect(reservedPistonNames.has('bucket')).toBe(true)
   expect(reservedPistonNames.has('file')).toBe(true)
   expect(reservedPistonNames.has('StoredFile')).toBe(true)
   expect(reservedPistonNames.has('PublicStoredFile')).toBe(true)
   expect(reservedPistonNames.has('publicFiles')).toBe(true)
   expect(reservedPistonNames.has('removeUnusedFiles')).toBe(true)
+
+  expect(typeDeclarationsFor(new Set(['@pistonjs/core']))).toContain(
+    "  type Cookies = import('@pistonjs/core').Cookies",
+  )
 })
 
 test('findObjectClasses finds concrete classes in app/objects/ and its subfolders', () => {

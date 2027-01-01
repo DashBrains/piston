@@ -43,7 +43,7 @@ export async function generateModelFiles(
 
   const plan = new FilePlan(root, options)
   await plan.collect(files)
-  await writeModelPlan(plan, files[0], options)
+  await writeModelPlan(plan, [files[0]], options)
 }
 
 export function requireStorageForFiles(
@@ -103,13 +103,15 @@ export function modelFiles(
 
 export async function writeModelPlan(
   plan: FilePlan,
-  model: GeneratedFile,
+  models: readonly GeneratedFile[],
   options: ModelOptions,
 ): Promise<void> {
+  const staged = models.filter((model) => !plan.keeps(model))
+
   const migration =
-    options['no-migration'] || plan.keeps(model)
+    options['no-migration'] || staged.length === 0
       ? undefined
-      : await planMigration(plan.root, { staged: model })
+      : await planMigration(plan.root, { staged })
 
   if (migration !== undefined) {
     const { path, content, previous } = migration.schema

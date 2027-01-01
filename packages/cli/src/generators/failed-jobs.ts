@@ -145,5 +145,5 @@ export async function generateFailedJobFiles(
 
   const plan = new FilePlan(root, options)
   await plan.collect(files)
-  await writeModelPlan(plan, files[0], options)
+  await writeModelPlan(plan, [files[0]], options)
 }

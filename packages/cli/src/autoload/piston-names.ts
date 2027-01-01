@@ -42,6 +42,7 @@ const typesByPackage: Readonly<
 > = {
   '@pistonjs/core': {
     Before: { parameters: '<C extends Controller = never>', arguments: '<C>' },
+    Cookies: { parameters: '', arguments: '' },
     Form: { parameters: '<Subject>', arguments: '<Subject>' },
   },
   '@pistonjs/database': {

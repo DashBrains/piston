@@ -194,6 +194,7 @@ export function pistonTest(): PluginOption[] {
     // A function, because bindings and classes are known only after config.
     cloudflareTest(() => {
       const kvNamespaces = testBindings?.kvNamespaces ?? {}
+      const ratelimits = testBindings?.ratelimits ?? {}
 
       const r2Buckets = {
         ...testBindings?.r2Buckets,
@@ -213,6 +214,7 @@ export function pistonTest(): PluginOption[] {
           }),
           ...(Object.keys(kvNamespaces).length > 0 && { kvNamespaces }),
           ...(Object.keys(r2Buckets).length > 0 && { r2Buckets }),
+          ...(Object.keys(ratelimits).length > 0 && { ratelimits }),
           ...(objectClasses.size > 0 && {
             additionalUnboundDurableObjects: [...objectClasses.keys()].map(
               (className) => ({ className, useSQLite: true }),

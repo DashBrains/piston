@@ -24,6 +24,7 @@ import {
   wantsHtml,
 } from '../responses/index.js'
 import { type Before } from './before.js'
+import { visitorNetwork } from './visitor-network.js'
 
 type ControllerContext = Context<{ Bindings: Cloudflare.Env }>
 
@@ -62,6 +63,15 @@ export class Controller {
   /** Whether a browser asks for a page. Other clients get JSON errors. */
   get wantsHtml(): boolean {
     return wantsHtml(this.c)
+  }
+
+  /**
+   * Who to count in a rate limit: the visitor's IPv4 address, or the /64
+   * network of an IPv6 address. It is `local` for a request that did not pass
+   * through Cloudflare.
+   */
+  get visitorNetwork(): string {
+    return visitorNetwork(this.c)
   }
 
   /**

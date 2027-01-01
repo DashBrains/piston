@@ -261,8 +261,42 @@ test('answers unknown registered IDs with 404 and closes sockets on destroy', as
   expect((await closed).type).toBe('close')
 })
 
+test('reads cookies in authorize() and refuses them afterwards', async () => {
+  const response = await exports.default.fetch('https://app.test/echo/cookie', {
+    headers: {
+      upgrade: 'websocket',
+      accept: 'application/json',
+      cookie: 'user=ada',
+    },
+  })
+
+  expect(response.status).toBe(101)
+  const socket = response.webSocket
+
+  if (socket === null) throw new Error('Expected a WebSocket.')
+
+  socket.accept()
+  await receive(socket)
+
+  try {
+    expect(await ChannelRoom.named('cookie').online()).toEqual(['ada'])
+
+    const reply = receive(socket)
+    socket.send(JSON.stringify({ body: 'cookies' }))
+
+    expect(await reply).toEqual({
+      cookiesError:
+        'The request context is available only in authorize(). Return what you need from authorize().',
+    })
+  } finally {
+    const closed = closing(socket)
+    socket.close(1000)
+    await closed
+  }
+})
+
 test('rejects unsafe channel declarations during route drawing', () => {
-  for (const name of ['c', 'message', 'authorize', 'received']) {
+  for (const name of ['c', 'cookies', 'message', 'authorize', 'received']) {
     expect(() => Channel.in({ [name]: ChannelRoom } as never)).toThrow(
       /channel property/,
     )

@@ -14,7 +14,7 @@ import { type StagedClass, autoload } from './autoload/index.js'
 
 export interface NodeRunOptions {
   readonly routes: boolean
-  readonly staged?: StagedClass | undefined
+  readonly staged?: readonly StagedClass[] | undefined
   readonly write?: boolean | undefined
 }
 

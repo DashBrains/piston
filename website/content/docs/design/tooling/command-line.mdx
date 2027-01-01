@@ -9,6 +9,7 @@ features:
   piston types: built
   piston generate migration: built
   piston generate model: built
+  piston generate auth: built
   piston generate form and error: built
   piston generate job: built
   piston generate failed-jobs: built
@@ -52,6 +53,7 @@ npm create piston@latest blog
 | `piston generate migration [name]`                                                               | Writes SQL for D1 and object model changes to `db/migrate/` and `db/objects/` and updates their `schema.json` files                                        |
 | `piston generate migration <name> --empty [--object <Class>]`                                    | Writes a blank SQL migration in `db/migrate/` or `db/objects/<name>/` (`--object` works only with `--empty`)                                               |
 | `piston generate model <name>`                                                                   | [Creates a model, test, factory and migration](/docs/design/tooling/generators)                                                                            |
+| `piston generate auth [--sign-up]`                                                               | [Creates sign-in, sign-out, password change and optional sign-up](/docs/design/auth/authentication#sign-in-generator)                                      |
 | `piston generate controller <name> [action ...]`                                                 | [Creates a controller, test and pages for its actions](/docs/design/tooling/generators)                                                                    |
 | `piston generate resource <name> [field ...]`                                                    | [Creates the model and a JSON CRUD controller](/docs/design/tooling/generators)                                                                            |
 | `piston generate scaffold <name> [field ...]`                                                    | [Creates the model, HTML CRUD controller, views and tests](/docs/design/tooling/generators)                                                                |

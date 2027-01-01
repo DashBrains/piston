@@ -16,6 +16,7 @@ export default routes((r) => {
         })
 
         r.channel('/live', RoomChannel)
+        r.channel('/cookie', CookieChannel)
       },
     )
   })

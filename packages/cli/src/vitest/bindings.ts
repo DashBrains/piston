@@ -32,14 +32,16 @@ export interface TestBindings {
   readonly bindings: LegacyWorkerOptions['bindings']
   readonly kvNamespaces: Record<string, string>
   readonly r2Buckets: Record<string, string>
+  readonly ratelimits: NonNullable<LegacyWorkerOptions['ratelimits']>
   readonly unsupported: readonly UnsupportedBinding[]
   readonly files: readonly string[]
 }
 
 /**
  * Reads the bindings declared in `cloudflare.config.ts` that tests can emulate
- * locally: text and JSON values, KV namespaces and R2 buckets. Resource IDs,
- * bucket names and remote dev options are ignored so tests stay local.
+ * locally: text and JSON values, KV namespaces, R2 buckets and rate limiters.
+ * Resource IDs, bucket names and remote dev options are ignored so tests stay
+ * local.
  */
 export async function readTestBindings(
   root: string,
@@ -72,9 +74,11 @@ export async function readTestBindings(
   ])
 
   type Value = NonNullable<LegacyWorkerOptions['bindings']>[string]
+  type RateLimit = NonNullable<LegacyWorkerOptions['ratelimits']>[string]
   const values: [string, Value][] = []
   const kvNamespaces: [string, string][] = []
   const r2Buckets: [string, string][] = []
+  const ratelimits: [string, RateLimit][] = []
   const unsupported: UnsupportedBinding[] = []
 
   for (const [name, binding] of Object.entries(declaredEnv ?? {})) {
@@ -87,6 +91,14 @@ export async function readTestBindings(
       kvNamespaces.push([name, name])
     } else if (binding.type === 'r2') {
       r2Buckets.push([name, name])
+    } else if (binding.type === 'rate-limit') {
+      ratelimits.push([
+        name,
+        {
+          namespace_id: binding.namespace,
+          simple: binding.simple,
+        },
+      ])
     } else {
       unsupported.push({ name, type: binding.type })
     }
@@ -96,6 +108,7 @@ export async function readTestBindings(
     bindings: values.length > 0 ? Object.fromEntries(values) : undefined,
     kvNamespaces: Object.fromEntries(kvNamespaces),
     r2Buckets: Object.fromEntries(r2Buckets),
+    ratelimits: Object.fromEntries(ratelimits),
     unsupported,
     files: [...new Set([...dependencies].map(normalizeFilePath))],
   }

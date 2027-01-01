@@ -5,17 +5,17 @@ features:
   Cookies in controllers: built
   Signed cookies: built
   Rotating secrets: built
-  Session model generator: designed
+  Session model generator: built
 ---
 
 <Callout title="Status">
-  `this.cookies`, `this.cookies.signed` and secret rotation through
-  `SECRET_KEY_PREVIOUS` are built in `@pistonjs/core`. The `Session` model comes
-  with the planned [`piston generate auth`](/docs/design/auth/authentication)
-  generator.
+  `this.cookies`, `this.cookies.signed`, secret rotation through
+  `SECRET_KEY_PREVIOUS` and the `Session` model from [`piston generate
+  auth`](/docs/design/auth/authentication#sign-in-generator) are built in
+  `@pistonjs/core` and `@pistonjs/cli`.
 </Callout>
 
-Every controller has a `this.cookies` jar for the current request. It reads cookies sent by the browser, writes `Set-Cookie` headers with safe defaults and signs cookies with `SECRET_KEY`.
+Every controller has a `this.cookies` jar for the current request. It reads cookies sent by the browser, writes `Set-Cookie` headers with safe defaults and signs cookies with `SECRET_KEY`. The `Cookies` type is autoloaded from `@pistonjs/core`, so applications cannot define a class named `Cookies`. Channels also expose `this.cookies` inside `authorize()`. See [Rooms and channels](/docs/design/durable-objects/rooms#sessions-and-middleware).
 
 ## Reading, writing and deleting cookies
 
@@ -57,14 +57,14 @@ Cookies set on `this.cookies` stay on every kind of answer: `this.render()`, `th
 
 ## Signed cookies
 
-Use `this.cookies.signed` for values that the visitor may not change, such as a session ID.
+Use `this.cookies.signed` for values that the visitor may not change, such as a session token.
 
 ```ts
-await this.cookies.signed.set('session', String(session.id), {
+await this.cookies.signed.set('session', session.token, {
   expiresIn: '30 days',
 })
 
-const sessionId = await this.cookies.signed.get('session')
+const token = await this.cookies.signed.get('session')
 this.cookies.delete('session')
 ```
 
@@ -97,7 +97,7 @@ To replace `SECRET_KEY` without signing out visitors or breaking active tokens a
 
 ## Sessions
 
-Piston does not include a cookie-based session store. Sessions are rows in a `Session` model written by the planned [`piston generate auth`](/docs/design/auth/authentication#planned-sign-in-generator) generator, with the session ID stored in a signed cookie through `this.cookies.signed`. Because each sign-in is a database row, deleting a user's rows signs them out on every device.
+Piston does not include a cookie-based session store. [`piston generate auth`](/docs/design/auth/authentication#sign-in-generator) writes a `Session` model and stores a random token in a 30-day signed cookie through `this.cookies.signed`. See [Authentication](/docs/design/auth/authentication#sessions-and-rate-limits) for the session methods and cleanup behavior.
 
 ## References
 

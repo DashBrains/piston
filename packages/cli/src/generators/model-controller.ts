@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { pluralName, resourceName } from '@pistonjs/core/names'
 import {
   type AppClasses,
@@ -5,6 +7,7 @@ import {
   findFactories,
 } from '../autoload/app-classes.js'
 import { controllerBase } from './controller.js'
+import { signInSupportPath } from './controller-test-client.js'
 import { type ParsedField, parseFields } from './fields.js'
 import { type DownloadAction, downloadActions } from './model-action.js'
 import {
@@ -31,6 +34,7 @@ export interface ModelController {
   readonly base: string
   readonly fields: readonly ParsedField[]
   readonly factories: AppClasses
+  readonly signedIn: boolean
 }
 
 export function generateResourceFiles(
@@ -81,6 +85,7 @@ async function generate(
       factories,
       resource,
       base: controllerBase(classes),
+      signedIn: existsSync(path.join(root, signInSupportPath)),
     },
     downloads,
   )
@@ -114,7 +119,7 @@ async function generate(
 
   if (route?.file !== undefined) await plan.collect([route.file])
 
-  await writeModelPlan(plan, source[0], options)
+  await writeModelPlan(plan, [source[0]], options)
 
   if (route?.warning !== undefined) process.stdout.write(`${route.warning}\n`)
 }

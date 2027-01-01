@@ -40,8 +40,8 @@ export interface StagedClass {
 interface AutoloadOptions {
   readonly routes?: boolean
   readonly tests?: boolean
-  /** Nothing is written to `.piston/` with a class that has no file yet. */
-  readonly staged?: StagedClass | undefined
+  /** Nothing is written to `.piston/` while checking staged classes. */
+  readonly staged?: readonly StagedClass[] | undefined
   /** Skips writing `.piston/` when a check only reads application classes. */
   readonly write?: boolean | undefined
 }
@@ -54,6 +54,11 @@ export function autoload({
   write = true,
 }: AutoloadOptions = {}): Plugin {
   const virtual = staged !== undefined || !write
+
+  const stagedFiles = new Map(
+    staged?.map(({ path, content }) => [path, content]),
+  )
+
   let root = ''
   let classes: AppClasses = new Map()
   let pistonNames: ReadonlyMap<string, string> = new Map()
@@ -68,7 +73,10 @@ export function autoload({
     classes = findAppClasses(root)
 
     if (staged !== undefined) {
-      const files = [...classes.values(), staged.path].sort()
+      const files = [
+        ...new Set([...classes.values(), ...stagedFiles.keys()]),
+      ].sort()
+
       classes = new Map(files.map((file) => [appNameOf(file), file]))
 
       return
@@ -151,12 +159,10 @@ export function autoload({
         file = root + id
       }
 
-      if (staged !== undefined) {
-        const candidate = `${root}/${staged.path}`
+      if (file.startsWith(`${root}/`)) {
+        const relative = file.slice(root.length + 1).replace(/\.js$/, '.ts')
 
-        if (file === candidate || file.replace(/\.js$/, '.ts') === candidate) {
-          return candidate
-        }
+        if (stagedFiles.has(relative)) return `${root}/${relative}`
       }
 
       if (
@@ -170,12 +176,14 @@ export function autoload({
     load(id) {
       if (!virtual) return
 
-      if (staged !== undefined && id === `${root}/${staged.path}`)
-        return staged.content
       if (id === `${root}/${classesFile}`)
         return renderClasses(classes, pistonNames.has('file'))
       if (id === `${root}/${loadedClassesFile}`)
         return renderLoadedClasses(classes)
+
+      if (id.startsWith(`${root}/`)) {
+        return stagedFiles.get(id.slice(root.length + 1))
+      }
     },
 
     transform(code, id) {

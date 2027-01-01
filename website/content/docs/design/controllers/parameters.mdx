@@ -140,7 +140,13 @@ A failed `parse`, `permit` or malformed JSON or multipart body throws `InvalidIn
 
 ## When a form fails
 
-`this.params.permit()` and `this.params.parse(FormClass)` remember the submission of the current request: its subject, its field names and the values as sent. A plain Zod object schema has no subject. `InvalidInput` from that call, or a `RecordInvalid` thrown later when saving the same model (such as `Already taken`), attaches its errors to that submission before `rescue` runs. A `RecordInvalid` from another model does not belong to the form.
+`this.params.permit()` and `this.params.parse(FormClass)` remember the submission of the current request, including its subject, its field names and the values as sent. A plain Zod object schema has no subject.
+
+Errors attach to that submission before `rescue` runs in three cases:
+
+- `this.params.permit()` or `this.params.parse(FormClass)` throws `InvalidInput`.
+- The action throws `InvalidInput` itself and read exactly one form. A form that a before hook read counts too.
+- A model save throws `RecordInvalid` for the same record, or for any record when the single form read by the action is an `ApplicationForm`. A model's form still shows only errors of its own record.
 
 Inside the default `Controller.rescue`, Piston runs `new` in place of `create`, or `edit` in place of `update`, on the same controller instance and answers with status 422 when all of these hold:
 
@@ -187,22 +193,16 @@ export class CommentsController extends ApplicationController {
 
 `this.form(Comment)` carries the visitor's submitted text and validation errors back into `PostsShow`, while any other error (such as `RecordNotFound` for a missing post) passes through `super.rescue(error)`. `this.wantsHtml` is true when a browser asks for a page, so a JSON client still gets the 422 JSON.
 
-An action can also catch an error or make one, and pass it to the form that shows it. The form takes any `InvalidInput` or `RecordInvalid`, and throws every other error again.
+When an action reads one form and rejects the input itself, throw `InvalidInput` directly so `rescue` renders the form again with status 422.
 
 ```ts
-const login = await this.params.parse(LoginForm)
-const user = await findUser(login)
+const { email, password } = await this.params.parse(SignInForm)
+const user = await User.authenticateBy({ email, password })
 
-if (!user) {
-  const error = new InvalidInput({ base: ['Wrong email or password.'] })
-
-  return this.render(
-    SessionsNew,
-    { form: this.form(LoginForm, error) },
-    { status: 422 },
-  )
-}
+if (!user) throw new InvalidInput({ base: ['The email or password is wrong.'] })
 ```
+
+An action can still pass a caught `InvalidInput` or `RecordInvalid` to `this.form(Form, error)`, which throws any other error again.
 
 ## Open questions
 

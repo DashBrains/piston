@@ -1,23 +1,23 @@
 ---
 title: Authentication
-description: Password fields, sign-in checks, signed cookies and signed tokens, plus planned sign-in code that the application owns.
+description: Password fields, sign-in checks, signed cookies, signed tokens and the sign-in generator.
 features:
   Password field: built
   Sign-in check: built
   Signed cookies: built
   Signed tokens: built
-  Generated sign-in: designed
+  Generated sign-in: built
   Better Auth add-on: designed
 ---
 
 <Callout title="Status">
-  `password()`, `authenticateBy()`, `this.cookies.signed`, `signedToken()` and
-  `findBySignedToken()` are built in `@pistonjs/core` and `@pistonjs/database`.
-  The sign-in generator (`piston generate auth`) and the Better Auth add-on
-  (`piston add better-auth`) are designed and not built yet.
+  `password()`, `authenticateBy()`, `this.cookies.signed`, `signedToken()`,
+  `findBySignedToken()` and `piston generate auth` are built in
+  `@pistonjs/core`, `@pistonjs/database` and `@pistonjs/cli`. Password reset
+  pages and the Better Auth add-on (`piston add better-auth`) are still planned.
 </Callout>
 
-Piston does not include a complete sign-in system. It provides the parts that are easy to get wrong, and a planned generator writes the rest into your application.
+Piston does not include a complete sign-in system. It provides the parts that are easy to get wrong, and `piston generate auth` writes the rest into your application.
 
 ## The parts in Piston
 
@@ -81,11 +81,11 @@ Pass one password field as plain text and at least one other field to find the r
 Controllers read and write tamper-evident cookies through `this.cookies.signed`, backed by `SECRET_KEY`.
 
 ```ts
-await this.cookies.signed.set('session', String(session.id), {
+await this.cookies.signed.set('session', session.token, {
   expiresIn: '30 days',
 })
 
-const sessionId = await this.cookies.signed.get('session')
+const token = await this.cookies.signed.get('session')
 this.cookies.delete('session')
 ```
 
@@ -120,54 +120,145 @@ Password sign-in therefore needs the Workers Paid plan. Piston does not weaken t
 
 In `piston test`, the generated test setup lowers the hashing cost (`ln=8`, `r=8`, `p=1`) so tests stay fast without exposing an option that could weaken a deployed Worker. Verification always reads the cost stored in the hash string.
 
-## Planned sign-in generator
+## Sign-in generator
 
-The sign-in generator is designed and not built yet.
+`piston generate auth` writes sign-in, sign-out and password change into an application that uses `@pistonjs/database`. Pass `--sign-up` to include a sign-up page. The command also accepts `--no-migration`, `--force`, `--skip` and `--dry-run`.
 
 ```sh
 piston generate auth
+piston generate auth --sign-up
 ```
 
-It will write a `User` and a `Session` model, their migrations, the sign-in pages, their controllers and the tests. Everything it writes is normal application code that you can change or delete.
+The generator writes the `User` and `Session` models, a migration, `AuthenticatedController`, `SessionsController`, `PasswordsController`, `NotSignedIn`, `TooManyAttempts`, `SignInForm`, `ChangePasswordForm`, `SignInPage`, `ChangePasswordPage`, factories, tests and `test/support/sign_in.ts`. With `--sign-up`, it also writes `SignUpsController`, `SignUpPage`, its test and a link to `/sign-up` on `SignInPage`. The application owns all of this code and can change or delete it.
 
-- It creates no sign-up page by default. Pass `--sign-up` to include one.
-- It limits sign-in attempts with Cloudflare's rate limiting binding at 10 attempts a minute for each visitor.
-- Password reset pages arrive with the mail feature (`@pistonjs/mail`).
+The generator also changes `ApplicationController` to extend `AuthenticatedController`, adds routes to `config/routes.ts` and adds `SECRET_KEY` and `SIGN_IN_LIMIT` to `cloudflare.config.ts`. When one of those files has an unusual shape, the generator leaves it alone and prints what to change by hand. An existing `User` model kept with `--skip` needs the three members of the generated one. Its emails must be unique and lowercase, because the sign-in form lowercases what the visitor types.
+
+| Route              | Action                       | Notes                                   |
+| ------------------ | ---------------------------- | --------------------------------------- |
+| `GET /sign-in`     | `SessionsController#new`     | Public sign-in page                     |
+| `POST /sign-in`    | `SessionsController#create`  | Rate-limited sign-in                    |
+| `DELETE /sign-out` | `SessionsController#destroy` | Ends the current session                |
+| `GET /password`    | `PasswordsController#edit`   | Change-password page                    |
+| `PATCH /password`  | `PasswordsController#update` | Rate-limited password change            |
+| `GET /sign-up`     | `SignUpsController#new`      | Added with `--sign-up`                  |
+| `POST /sign-up`    | `SignUpsController#create`   | Added with `--sign-up` and rate-limited |
+
+To add sign-up later, run the command again with `--sign-up`. It keeps the sign-in page and prints the link to add to it.
+
+Password reset pages wait for `@pistonjs/mail` and are still planned.
 
 ```ts title="app/models/user.ts"
 import * as z from 'zod'
 
 export class User extends ApplicationModel.fields({
-  email: string().required().unique().check(z.email()),
+  email: string().required().unique().check(z.email().toLowerCase()),
   password: password().required(),
 }) {
-  sessions = hasMany(() => Session)
+  sessions = hasMany(() => Session, { onDelete: 'delete' })
+}
+```
+
+```ts title="app/models/session.ts"
+import { eq } from 'drizzle-orm'
+
+const cookieName = 'session'
+
+export class Session extends ApplicationModel.fields({
+  user: belongsTo(() => User).required(),
+  token: string().required().unique().hidden(),
+}) {
+  static async start(user: User, cookies: Cookies): Promise<void> {
+    // Signing in again replaces the session of this browser.
+    await (await Session.current(cookies))?.destroy()
+
+    // A restored database can reuse IDs. The cookie identifies a random token.
+    const session = await Session.create({
+      userId: user.id,
+      token: crypto.randomUUID(),
+    })
+
+    await cookies.signed.set(cookieName, session.token, {
+      expiresIn: '30 days',
+    })
+  }
+
+  static async current(cookies: Cookies): Promise<Session | null> {
+    const token = await cookies.signed.get(cookieName)
+
+    return token === undefined
+      ? null
+      : await Session.where({ token }).include('user').first()
+  }
+
+  /** Signs the user out in every browser. */
+  static async endAll(user: User): Promise<void> {
+    await db().delete(Session.table).where(eq(Session.table.userId, user.id))
+  }
+
+  async end(cookies: Cookies): Promise<void> {
+    await this.destroy()
+    cookies.delete(cookieName)
+  }
 }
 ```
 
 ```ts title="app/controllers/sessions_controller.ts"
 export class SessionsController extends ApplicationController {
   static skipBefore: Before<SessionsController> = [
-    [requireUser, { only: ['new', 'create'] }],
+    [AuthenticatedController.requireUser, { only: ['new', 'create'] }],
   ]
 
+  static before: Before<SessionsController> = [
+    [AuthenticatedController.limitAttempts, { only: ['create'] }],
+  ]
+
+  new() {
+    return this.render(SignInPage, { form: this.form(SignInForm) })
+  }
+
   async create() {
-    const input = await this.params.parse(LoginForm)
-    const user = await User.authenticateBy(input)
+    const { email, password } = await this.params.parse(SignInForm)
+    const user = await User.authenticateBy({ email, password })
 
-    if (!user) {
-      return this.render(SignInPage, { failed: true }, { status: 422 })
-    }
+    if (!user)
+      throw new InvalidInput({ base: ['The email or password is wrong.'] })
 
-    await use(Authentication).start(user)
-    return this.redirect('/')
+    await Session.start(user, this.cookies)
+
+    // The destination comes from the address, so it must stay on this site.
+    const { url } = this.c.req
+    const target = URL.parse(this.c.req.query('return_to') || '/', url)
+
+    return this.redirect(
+      target?.origin === new URL(url).origin ? target.href : '/',
+    )
+  }
+
+  async destroy() {
+    await this.session.end(this.cookies)
+
+    return this.redirect('/sign-in')
   }
 }
 ```
 
-The generated `requireUser` runs before every action, so a page needs sign-in unless its controller [skips it](/docs/design/controllers#before-actions). `this.user` has the type `User`. It throws `NotSignedIn` when nobody is signed in, and the generated [`rescue`](/docs/design/foundations/errors) sends the visitor to the sign-in page.
+### Requiring and skipping sign-in
 
-Each sign-in is a row in `sessions`, so deleting a user's rows signs them out everywhere.
+Every controller that extends `ApplicationController` requires sign-in through `AuthenticatedController.requireUser`. To make a page public, list `AuthenticatedController.requireUser` in [`static skipBefore`](/docs/design/controllers#before-actions), as `SessionsController` does above.
+
+`this.user` returns the signed-in `User` and throws `NotSignedIn` when nobody is signed in. `AuthenticatedController.rescue` sends signed-out HTML requests to `/sign-in`, keeping `return_to` for `GET` requests, and returns 401 JSON for non-HTML clients. On pages where sign-in is optional, call `await this.findUser()` to get the signed-in `User` or `null`.
+
+### Sessions and rate limits
+
+`Session.start(user, cookies)` inserts a `sessions` row with a random UUID token and sets a signed cookie that lasts 30 days. It first deletes the session that this browser already had. `Session.current(cookies)` verifies the cookie and loads the session with its user. `session.end(cookies)` deletes the session row and expires the cookie. `Session.endAll(user)` deletes every session of the user. Rows of expired sessions stay in the table until the application deletes them.
+
+`SIGN_IN_LIMIT` allows 10 attempts a minute for each `this.visitorNetwork`. That is the visitor's IPv4 address, or the `/64` network of an IPv6 address, because one visitor usually controls that whole network. People behind one shared address share the limit. Cloudflare counts approximately, and [separately in each of its locations](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). Sign-in, sign-up and password change share this limiter and throw `TooManyAttempts` with status 429 above the limit. Changing a password saves it, deletes every session of the user and starts a new one for this browser, so a copied cookie stops working. These are separate writes.
+
+### Channels and tests
+
+Chat rooms and other [channels](/docs/design/durable-objects/rooms#sessions-and-middleware) read the current session with `await Session.current(this.cookies)` inside `authorize()`.
+
+`test/support/sign_in.ts` exports `signIn(user)` built on `request.withCookies`. Later `controller`, `resource` and `scaffold` generators write tests that sign in. See [Testing](/docs/design/tooling/testing#cookies-and-signing-in).
 
 ## More than passwords
 
@@ -177,7 +268,6 @@ Social login, passkeys, two-factor and teams are planned as a separate later ste
 
 - Does Better Auth work with Piston's models, and inside a Durable Object?
 - How does an application move from the generated sign-in to Better Auth?
-- How do chat rooms read the current user?
 
 ## References
 

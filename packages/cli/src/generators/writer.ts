@@ -11,6 +11,7 @@ export interface GeneratedFile {
   readonly edit?: {
     readonly verb: 'update' | 'route'
     readonly previous: string | undefined
+    readonly preserveFormatting?: true
   }
   readonly detail?: string
 }
@@ -169,7 +170,12 @@ export class FilePlan {
   }
 
   async #format({ path: file, content, edit }: GeneratedFile): Promise<string> {
-    if (!/\.tsx?$/.test(file) || content === edit?.previous) return content
+    if (
+      !/\.tsx?$/.test(file) ||
+      content === edit?.previous ||
+      edit?.preserveFormatting
+    )
+      return content
 
     const filepath = path.join(this.root, file)
 
