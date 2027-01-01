@@ -98,3 +98,23 @@ test('an action gives its own error to a form, and other errors stay errors', as
   expect(log).toHaveBeenCalledOnce()
   log.mockRestore()
 })
+
+test.each([
+  ['an error that the action throws', 'locked.test', 'This account is locked.'],
+  ['a save that the form asked for', 'refused.test', 'Must be an email'],
+])('the form shows %s', async (_, domain, message) => {
+  const response = await exports.default.fetch('https://app.test/sessions', {
+    method: 'POST',
+    headers: { accept: 'text/html' },
+    body: new URLSearchParams({
+      email: `ada@${domain}`,
+      password: 'long enough',
+    }),
+  })
+
+  const page = await response.text()
+
+  expect(response.status).toBe(422)
+  expect(page).toContain(message)
+  expect(page).toContain(`value="ada@${domain}"`)
+})

@@ -15,6 +15,7 @@ export function LoginFields({ form }: { form: Form<LoginForm> }) {
         <option {...form.option('groups', 'guests')}>Guests</option>
       </select>
       <p {...form.error('base')} />
+      <p {...form.error('email')} />
       <p>{form.value('password')}</p>
       <textarea {...form.textarea('password')} />
     </form>

@@ -74,9 +74,24 @@ export class Submissions {
     return this.#list.find((submission) => sameSubject(submission.key, key))
   }
 
-  /** Gives the error of a save to the submission of the same record. */
+  /**
+   * Gives an error that an action throws to the form it is about. A failed save
+   * belongs to the form of its record, and other errors to the only form that
+   * the action read.
+   */
   addError(error: unknown): void {
-    if (isFailedSave(error)) this.forSubject(error['~record'])?.add(error)
+    if (this.forError(error) !== undefined) return
+
+    const only = this.#list.length === 1 ? this.#list[0] : undefined
+
+    if (isFailedSave(error)) {
+      // An ApplicationForm has no record, so what it saves reports to it.
+      const form = only && '~schema' in only.key.type ? only : undefined
+      const submission = this.forSubject(error['~record']) ?? form
+      submission?.add(error)
+    } else if (error instanceof InvalidInput) {
+      only?.add(error)
+    }
   }
 
   /** Gives an error to the form that an action names, whatever it is about. */

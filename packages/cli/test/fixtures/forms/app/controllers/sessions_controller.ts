@@ -6,6 +6,14 @@ export class SessionsController extends Controller {
   async create(): Promise<Response> {
     const login = await this.params.parse(LoginForm)
 
+    if (login.domain === 'locked.test') {
+      throw new InvalidInput({ base: ['This account is locked.'] })
+    }
+
+    if (login.domain === 'refused.test') {
+      await Post.create({ title: 'Refused', email: 'not an address' })
+    }
+
     if (login.domain === 'unknown.test' || login.domain === 'crash.test') {
       const error =
         login.domain === 'crash.test'
