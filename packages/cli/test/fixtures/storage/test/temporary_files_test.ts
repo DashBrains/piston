@@ -76,6 +76,7 @@ test('invalid temporary links and methods do not read R2 or D1', async () => {
 
   const url = await invoice.pdf.temporaryUrl({ expiresIn: '15 minutes' })
   const expired = await invoice.pdf.temporaryUrl({ expiresIn: '0 seconds' })
+
   const wrongPurpose = await signValue(env, {
     purpose: 'cookie',
     value: invoice.pdf.key ?? '',
