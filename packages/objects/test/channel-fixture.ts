@@ -57,7 +57,12 @@ export class EchoChannel extends Channel.message(
   }),
 ).in({ room: ChannelRoom }) {
   override authorize() {
-    const user = this.c.req.header('x-user') ?? this.cookies.get('user')
+    const name = this.c.req.header('x-user')
+
+    // What authorize() writes, it also reads back.
+    if (name !== undefined) this.cookies.set('user', name)
+
+    const user = this.cookies.get('user')
 
     if (user === undefined) return false as const
 

@@ -148,7 +148,7 @@ function covers(host: string, hostname: string): boolean {
     : hostname === host
 }
 
-/** What a browser sends to `url` after `write` set its cookies, for tests. */
+/** A cookie header with what `write` set, whatever the path of a cookie. */
 export async function cookieHeader(
   url: string,
   env: object,

@@ -68,6 +68,7 @@ export abstract class Channel {
   }
 
   #context: ChannelInput['context']
+  #cookies?: Cookies
   readonly #connection: ChannelInput['connection']
 
   constructor(input: ChannelInput) {
@@ -187,7 +188,9 @@ export abstract class Channel {
 
   /** The cookies of the upgrade request, available only in authorize(). */
   get cookies(): Cookies {
-    return new Cookies(this.c)
+    const { c } = this
+
+    return (this.#cookies ??= new Cookies(c))
   }
 
   get connection(): ChannelConnection<ChannelMember<this>> {
