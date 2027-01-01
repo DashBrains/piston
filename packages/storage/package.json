@@ -21,6 +21,10 @@
     "./fields": {
       "types": "./dist/fields/index.d.ts",
       "default": "./dist/fields/index.js"
+    },
+    "./worker": {
+      "types": "./dist/worker/index.d.ts",
+      "default": "./dist/worker/index.js"
     }
   },
   "scripts": {

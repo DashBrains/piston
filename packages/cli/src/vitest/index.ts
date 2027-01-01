@@ -140,6 +140,7 @@ export function pistonTest(): PluginOption[] {
                 await writeObjectsFile(root, objectClasses, {
                   database,
                   jobs,
+                  storage,
                 })
               }
 

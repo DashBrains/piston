@@ -1,5 +1,5 @@
 import { type ObjectConnection } from '../connection/index.js'
-import { type EffectFields, type FieldEffects } from './effects.js'
+import { type EffectFields, type FieldEffects } from '../fields/index.js'
 
 /** Collects keys from row values, grouped by the function that removes them. */
 export class Retirement {

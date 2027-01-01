@@ -8,10 +8,12 @@ import {
   connectRegistry,
 } from './connection.js'
 import { lookupKey, lookupKeys, lookupTaken, readLookup } from './lookup.js'
+import { removeFilesOf } from './files.js'
 import { RegisteredObject } from './model.js'
 import { eraseObject, wakeObject } from './object-storage.js'
 import { removeDeleting, reserve, transition, updateLookup } from './rows.js'
 
+export { connectObjectFiles } from './files.js'
 export { RegisteredObject } from './model.js'
 
 const staleAfter = 10 * 60_000
@@ -60,6 +62,8 @@ function newRegistry(
 
   async function erase(owner: ObjectClass, uuid: string): Promise<void> {
     await eraseObject(owner, uuid)
+    // The row stays until the files are gone, so a later sweep can try again.
+    await removeFilesOf(durableObjectStub(owner, uuid).id)
     await removeDeleting({ objectClass: owner.name, uuid })
   }
 

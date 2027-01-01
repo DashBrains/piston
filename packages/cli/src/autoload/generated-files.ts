@@ -3,6 +3,7 @@ import {
   databasePackage,
   jobsPackage,
   objectsPackage,
+  storagePackage,
 } from '../application-packages.js'
 import {
   objectTarget,
@@ -62,6 +63,7 @@ export async function writeGeneratedFiles(
         {
           database,
           jobs,
+          storage: packages.has(storagePackage),
         },
         objectMigrations,
       ),
@@ -165,16 +167,19 @@ function renderJobs(scheduled: boolean): string[] {
 interface ObjectParts {
   readonly database: boolean
   readonly jobs: boolean
+  readonly storage: boolean
 }
 
 function renderObjects(
   objects: AppClasses,
-  { database, jobs }: ObjectParts,
+  { database, jobs, storage }: ObjectParts,
   migrations: ReadonlyMap<string, readonly Migration[]>,
 ): string {
   if (objects.size === 0) return `${generatedNotice}\nexport {}\n`
 
   const entries = [...objects]
+  // Only records have files, and the registry is what destroys an object.
+  const files = database && storage
   const locals = entries.map((_, index) => `object${index}`).join(', ')
 
   return [
@@ -193,8 +198,11 @@ function renderObjects(
       ? [
           `import * as database from '@pistonjs/database'`,
           `import { objectTables } from '@pistonjs/database/objects'`,
-          `import { registerObjects } from '@pistonjs/objects/registry'`,
+          `import { ${files ? 'connectObjectFiles, ' : ''}registerObjects } from '@pistonjs/objects/registry'`,
         ]
+      : []),
+    ...(files
+      ? [`import { removeObjectFiles } from '@pistonjs/storage/worker'`]
       : []),
     ...entries.map(
       ([name, file], index) =>
@@ -203,6 +211,7 @@ function renderObjects(
     '',
     `registerObjectErrors(core, ${database ? 'database, ' : ''}classes)`,
     ...(database ? [`registerObjects(${locals})`] : []),
+    ...(files ? ['connectObjectFiles(removeObjectFiles)'] : []),
     ...(jobs ? [`connectJobObjects(jobObjects(${locals}))`] : []),
     `const inside = { answer: answerInside, channels: { ...channelErrors, byName: (name: string): unknown => Reflect.get(classes, name) }${jobs ? ', runJob: runObjectJob.bind(null, classes)' : ''} }`,
     ...entries.map(([name], index) =>

@@ -5,8 +5,13 @@ import {
   objectConnection,
   runBatch,
 } from '../connection/index.js'
-import { Retirement, effectFields } from '../fields/index.js'
-import { RecordNotFound, type Source, columnOf } from '../records/index.js'
+import { effectFields } from '../fields/index.js'
+import {
+  RecordNotFound,
+  Retirement,
+  type Source,
+  columnOf,
+} from '../records/index.js'
 import { type Step, planDeletes } from './plan-deletes.js'
 import { RecordHasChildren } from './record-has-children.js'
 

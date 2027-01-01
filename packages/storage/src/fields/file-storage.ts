@@ -7,9 +7,7 @@ export async function storeFile(
   value: StoredFile,
   objectId: string | undefined,
 ): Promise<StoredFile> {
-  const prefix =
-    objectId === undefined ? 'files/' : `objects/${objectId}/files/`
-
+  const prefix = objectId === undefined ? 'files/' : objectPrefix(objectId)
   const key = `${prefix}${crypto.randomUUID()}`
   const httpMetadata = { contentType: value.type }
   const file = value[pendingFile]()
@@ -59,6 +57,23 @@ export async function removeFiles(keys: string[]): Promise<void> {
 
   if (failures.length > 0)
     throw new AggregateError(failures, 'Could not delete files from BUCKET.')
+}
+
+/** Deletes every file that the records inside one Durable Object had. */
+export async function removeObjectFiles(id: DurableObjectId): Promise<void> {
+  const prefix = objectPrefix(id.toString())
+
+  for (;;) {
+    // Each round starts again, because the last one deleted what it listed.
+    const { objects, truncated } = await bucket().list({ prefix })
+
+    if (objects.length > 0) await removeFiles(objects.map(({ key }) => key))
+    if (!truncated) return
+  }
+}
+
+function objectPrefix(objectId: string): string {
+  return `objects/${objectId}/files/`
 }
 
 async function copyFile(

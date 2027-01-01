@@ -1,6 +1,6 @@
 import { objectConnection } from '../connection/index.js'
-import { type EffectFields, Retirement } from '../fields/index.js'
-import { RecordNotFound, type Source } from '../records/index.js'
+import { type EffectFields } from '../fields/index.js'
+import { RecordNotFound, Retirement, type Source } from '../records/index.js'
 import { RecordInvalid, validate } from '../validations/index.js'
 import { editsToSave } from './changes.js'
 import { snapshot } from './snapshots.js'
