@@ -24,6 +24,12 @@ class Parcel {
   constructor(readonly contents: unknown) {}
 }
 
+/** Lets a test decide what happens inside an object. */
+export const timerHooks: {
+  run: () => void | Promise<void>
+  open: () => void
+} = { run() {}, open() {} }
+
 export class TimerStore extends DurableObject {
   static override models = [TimerItem]
 
@@ -70,6 +76,14 @@ export class TimerStore extends DurableObject {
   async scheduleThenAbort(delay: TimerDelay, label: string): Promise<void> {
     await this.laterIn(delay, 'record', label)
     this.ctx.abort('Crash after scheduling')
+  }
+
+  scheduleHook(delay: TimerDelay): Promise<void> {
+    return this.laterIn(delay, 'hook')
+  }
+
+  async hook(): Promise<void> {
+    await timerHooks.run()
   }
 
   scheduleCrash(delay: TimerDelay): Promise<void> {
@@ -227,6 +241,11 @@ class TimerWakePost extends TimerWakePostModel {
 
 export class TimerWakeStore extends DurableObject {
   static override models = [TimerWakePost]
+
+  constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
+    super(ctx, env)
+    timerHooks.open()
+  }
 
   schedulePost(delay: TimerDelay, body: string): Promise<void> {
     return this.laterIn(delay, 'addPost', body)

@@ -45,18 +45,20 @@ export class Cart extends ApplicationObject {
 - Delays use whole numbers of seconds, minutes, hours or days, such as `'30 seconds'`, `'1 hour'` or `'2 days'`. Timers have no 24-hour limit. A Cloudflare alarm cannot be set past the year 2262, so `laterIn` refuses a longer delay. `'0 seconds'` waits at least one millisecond, and the timer then runs in an alarm of the object.
 - `method` names a public method of the same object class, including inherited methods. TypeScript checks the method name and its arguments, including in subclasses. It does not refuse an extra argument that the method does not take. Piston also checks at run time that the method exists. Cloudflare handlers such as `alarm` and `fetch`, and reserved names such as `laterIn` and `cached`, are refused.
 - Arguments use Durable Object storage's structured clone, so values such as `Date`, `Map`, `Set`, `BigInt` and typed arrays survive storage. Passing a value that cannot be cloned throws an error naming the method. Passing a model record throws an error telling you to pass its ID instead.
-- A class that defines its own `alarm()` cannot call `this.laterIn()`, because Cloudflare gives each object one alarm. Replace `alarm()` with `this.laterIn()`. Classes with their own `alarm()` and no timers keep working as before.
+- A class that defines its own `alarm()` cannot call `this.laterIn()`, because Cloudflare gives each object one alarm. Replace `alarm()` with `this.laterIn()`. Classes with their own `alarm()` and no timers keep working as before. Write `alarm` as a method, because Piston refuses a field with that name. A call to `this.ctx.storage.setAlarm()` needs your own `alarm()` method. Without one, only Piston's timers run.
 - An object keeps its stored alarm when a deploy changes which code handles it. Before you replace `alarm()` with `laterIn()`, or the reverse, let the pending work finish. Your old `alarm()` data is not a Piston timer, and your new `alarm()` does not run Piston's timers.
 
 ## Running and repeated runs
 
 When the alarm fires, Piston runs every due timer in order of its due time, one after another. Each timer runs in the same scope as an RPC method, so object models work and any job it enqueues stays outside the object.
 
-Before a timer runs, Piston stores its next attempt, when it has one left, and sets the alarm. It then runs the method, and deletes the stored attempt when the method succeeds. If the object resets in the middle of a run, such as after a crash or `ctx.abort()`, the timer wakes up again after its retry wait and counts that run as an attempt. It is neither lost nor repeated forever.
+Cloudflare stops an alarm [after 15 minutes](https://developers.cloudflare.com/durable-objects/platform/limits/). When an alarm has run for one minute, Piston moves the timers that still wait to a new alarm, so a slow timer does not use up the time of the others. One timer must finish within 14 minutes. Split longer work into several timers or jobs.
+
+Before a timer runs, Piston stores its next attempt and sets the alarm. It then runs the method, and deletes the stored attempt when the method succeeds. If the object resets in the middle of a run, such as after a crash or `ctx.abort()`, the timer wakes up again after its retry wait and counts that run as an attempt. It is neither lost nor repeated forever. When the last attempt ends in a reset, Piston logs that no result was recorded.
 
 A timer can run more than once, just as [Cloudflare's alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) do. Write timer methods so that repeating the same call is safe.
 
-If an object migration fails when the alarm fires, Piston logs the migration error and postpones the alarm by a minute. Pending timers stay untouched and do not count an attempt.
+If an object migration or the constructor fails when the alarm fires, Piston logs the error and postpones the alarm by a minute. Pending timers stay untouched and do not count an attempt.
 
 On a registered object, `destroy()` clears pending timers and the alarm along with the rest of the object's storage, and a late alarm does nothing. Calling an unknown ID never stores a timer.
 
@@ -64,7 +66,7 @@ On a registered object, `destroy()` clears pending timers and the alarm along wi
 
 Each timer retries on its own. Cloudflare [stops retrying an alarm](https://developers.cloudflare.com/durable-objects/api/alarms/) after six failed retries, so Piston catches each timer's error and keeps running the other due timers. One broken timer cannot stop the others.
 
-Timers use the same retry count and waits as [jobs](/docs/design/jobs#retries-and-failures). Each timer retries up to five times, with waits of the attempt number to the fourth power plus 2 seconds, plus up to 15 percent random jitter, rounded down to whole seconds and capped at 24 hours.
+Timers use the same retry count and waits as [jobs](/docs/design/jobs#retries-and-failures). Each timer retries up to five times, with waits of the attempt number to the fourth power plus 2 seconds, plus up to 15 percent random jitter, rounded down to whole seconds and capped at 24 hours. The wait starts when the attempt fails.
 
 - Throwing `RecordNotFound` ends the timer without retrying.
 - A timer whose method was removed in a later deploy fails like any other error and names the missing method.

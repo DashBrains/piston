@@ -7,6 +7,12 @@ const maxRetryDelaySeconds = 24 * 60 * 60
 export const maxTimerRetries = 5
 const maxRunTimersCount = 1000
 
+// Cloudflare stops an alarm after 15 minutes. Timers that are still waiting
+// after one minute move to a new alarm, so that a slow one costs them no time.
+const maxAlarmRun = 60_000
+
+const alarmRuns = new WeakMap<DurableObjectState, Promise<void>>()
+
 export interface TimerExecution {
   readonly className: string
   readonly instance: object
@@ -28,7 +34,15 @@ export function retryDelaySeconds(
   )
 }
 
-export async function runDueTimers(context: TimerExecution): Promise<void> {
+/** Runs the timers that are due, and remembers the run for runAllTimers(). */
+export function runDueTimers(context: TimerExecution): Promise<void> {
+  const run = runDue(context)
+  alarmRuns.set(context.state, run)
+
+  return run
+}
+
+async function runDue(context: TimerExecution): Promise<void> {
   const { className, instance, state, runInScope } = context
   const { storage } = state
   const { kv } = storage
@@ -36,60 +50,60 @@ export async function runDueTimers(context: TimerExecution): Promise<void> {
   // A timer that comes due meanwhile gets its own alarm, with its own limits.
   const startedAt = Date.now()
 
-  while (true) {
+  while (Date.now() - startedAt < maxAlarmRun) {
     const next = firstTimer(kv)
 
     if (next === undefined || next.timer.dueAt > startedAt) break
 
     const { key, timer } = next
-    const hasRetry = timer.attempt <= maxTimerRetries
-    let retryDelay = 0
-    let retryKey: string | undefined
+    const retryDelay = retryDelaySeconds(timer.attempt)
 
-    // Persist the retry before running so a reset such as ctx.abort() counts
-    // this attempt and wakes the object again after the retry wait.
-    storage.transactionSync(() => {
+    // Persist the next attempt before running so a reset such as ctx.abort()
+    // counts this one and wakes the object again. The last attempt stores one
+    // too. It does not run the method, and reports the reset.
+    const nextKey = storage.transactionSync(() => {
       kv.delete(key)
 
-      if (hasRetry) {
-        retryDelay = retryDelaySeconds(timer.attempt)
-        const retryAt = Date.now() + retryDelay * 1000
-        retryKey = nextTimerKey(kv, retryAt)
-
-        kv.put(retryKey, {
-          method: timer.method,
-          args: timer.args,
-          dueAt: retryAt,
-          attempt: timer.attempt + 1,
-        })
-      }
+      return storeNextAttempt(kv, timer, retryDelay)
     })
 
     await syncAlarmToTimers(storage)
 
     try {
       await runInScope(() => invokeTimer(instance, className, timer))
-
-      if (retryKey !== undefined) kv.delete(retryKey)
+      kv.delete(nextKey)
     } catch (error) {
-      if (missingRecord(error)) {
-        if (retryKey !== undefined) kv.delete(retryKey)
+      // The method can have cleared the object's storage before it failed.
+      const cleared = kv.get(nextKey) === undefined
+      kv.delete(nextKey)
 
+      if (missingRecord(error)) {
         logTimerFailure(state, className, timer, 'dropped', error)
-      } else if (hasRetry) {
-        logTimerFailure(
-          state,
-          className,
-          timer,
-          `retrying in ${retryDelay} seconds`,
-          asError(error),
-        )
-      } else {
+      } else if (timer.attempt > maxTimerRetries) {
         logTimerFailure(
           state,
           className,
           timer,
           `failed after ${maxTimerRetries} retries`,
+          asError(error),
+        )
+      } else if (cleared) {
+        logTimerFailure(
+          state,
+          className,
+          timer,
+          'failed after its retry was cleared',
+          asError(error),
+        )
+      } else {
+        // The wait starts when the attempt fails, as it does for a job.
+        storeNextAttempt(kv, timer, retryDelay)
+
+        logTimerFailure(
+          state,
+          className,
+          timer,
+          `retrying in ${retryDelay} seconds`,
           asError(error),
         )
       }
@@ -99,12 +113,27 @@ export async function runDueTimers(context: TimerExecution): Promise<void> {
   await syncAlarmToTimers(storage)
 }
 
+function storeNextAttempt(
+  kv: SyncKvStorage,
+  timer: StoredTimer,
+  delaySeconds: number,
+): string {
+  const dueAt = Date.now() + delaySeconds * 1000
+  const key = nextTimerKey(kv, dueAt)
+  kv.put(key, { ...timer, dueAt, attempt: timer.attempt + 1 })
+
+  return key
+}
+
 /** Runs every waiting timer in due order without checking the test clock. */
 export async function runAllTimers(context: TimerExecution): Promise<void> {
   const { className, instance, state, runInScope } = context
   const { storage } = state
   const { kv } = storage
   let count = 0
+
+  // A timer that an alarm is running has its next attempt in storage.
+  await alarmRuns.get(state)
 
   try {
     while (true) {
@@ -139,6 +168,12 @@ async function invokeTimer(
   className: string,
   timer: StoredTimer,
 ): Promise<void> {
+  if (timer.attempt > maxTimerRetries + 1) {
+    throw new Error(
+      `${className}.${timer.method}() used all its attempts without a recorded result.`,
+    )
+  }
+
   if (isReservedMethod(timer.method)) {
     throw new TypeError(
       `${className}.${timer.method}() is reserved and cannot be run as a timer.`,

@@ -11,10 +11,6 @@ export { runAllTimers }
 export type { TimerArgs, TimerDelay, TimerMethod } from './types.js'
 
 export function hasCustomAlarm(instance: object, base: object): boolean {
-  if (Object.prototype.hasOwnProperty.call(instance, 'alarm')) {
-    return typeof Reflect.get(instance, 'alarm') === 'function'
-  }
-
   let parent: object | null = Object.getPrototypeOf(instance)
 
   while (parent !== base && parent !== null) {

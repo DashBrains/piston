@@ -5,6 +5,7 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Counter } from './counter.js'
 import { expectEmpty, resetRegistry } from './registry-storage.js'
@@ -12,9 +13,15 @@ import {
   TimerRegistryStore,
   TimerStore,
   TimerWakeStore,
+  timerHooks,
   timerWakeWith,
 } from './timer-store.js'
-import { durableObjectStub, runObjectTimers } from '@pistonjs/objects/worker'
+import { DurableObject } from '@pistonjs/objects'
+import {
+  durableObjectStub,
+  exportDurableObject,
+  runObjectTimers,
+} from '@pistonjs/objects/worker'
 
 const timerPrefix = '~piston:timer:'
 
@@ -22,6 +29,8 @@ beforeEach(async () => {
   await reset()
   await resetRegistry()
   timerWakeWith('initial')
+  timerHooks.run = () => {}
+  timerHooks.open = () => {}
 })
 
 afterEach(() => {
@@ -333,6 +342,20 @@ test('resumes after a mid-run ctx.abort() and stops after the retry limit', asyn
     }
   }
 
+  // The reset hid the last result, so one more alarm reports it without a run.
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const reportAt = await currentAlarm(freshNative())
+  clock.mockReturnValue(reportAt ?? 0)
+  expect(await runDurableObjectAlarm(freshNative())).toBe(true)
+
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining('TimerStore(abort-recovery).abortRun'),
+    expect.objectContaining({
+      message: expect.stringContaining('without a recorded result'),
+    }),
+  )
+
+  expect(await TimerStore.named(name).events()).toHaveLength(8)
   expect(await storedTimers(freshNative())).toEqual([])
   expect(await currentAlarm(freshNative())).toBeNull()
 })
@@ -390,6 +413,138 @@ test('keeps a timer that a running timer schedules after it clears the storage',
   clock.mockReturnValue(start + 13_000)
   expect(await runDurableObjectAlarm(native)).toBe(true)
   expect(await stub.events()).toEqual(['restarted'])
+})
+
+test('waits for the retry from the moment an attempt fails', async () => {
+  const name = 'slow-failure'
+  const native = durableObjectStub(TimerStore, name)
+  let now = futureStart()
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  timerHooks.run = () => {
+    now += 30_000
+    throw new Error('timeout')
+  }
+
+  await TimerStore.named(name).scheduleHook('10 seconds')
+  now += 10_000
+  expect(await runDurableObjectAlarm(native)).toBe(true)
+
+  expect(await storedTimers(native)).toHaveLength(1)
+  expect(await currentAlarm(native)).toBe(now + 3_000)
+})
+
+test('moves waiting timers to a new alarm after a slow one', async () => {
+  const name = 'slow-run'
+  const stub = TimerStore.named(name)
+  const native = durableObjectStub(TimerStore, name)
+  let now = futureStart()
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+
+  timerHooks.run = () => {
+    now += 60_000
+  }
+
+  await stub.scheduleHook('10 seconds')
+  await stub.scheduleRecord('10 seconds', 'next')
+  now += 10_000
+  const dueAt = now
+
+  expect(await runDurableObjectAlarm(native)).toBe(true)
+  expect(await stub.events()).toEqual([])
+  expect(await currentAlarm(native)).toBe(dueAt)
+  expect((await storedTimers(native))[0]?.timer.attempt).toBe(1)
+
+  expect(await runDurableObjectAlarm(native)).toBe(true)
+  expect(await stub.events()).toEqual(['next'])
+  expect(await currentAlarm(native)).toBeNull()
+})
+
+test('runObjectTimers waits for an alarm that is running', async () => {
+  const name = 'helper-and-alarm'
+  const native = durableObjectStub(TimerStore, name)
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  let runs = 0
+
+  timerHooks.run = async () => {
+    runs += 1
+    started.resolve()
+    await finish.promise
+  }
+
+  await TimerStore.named(name).scheduleHook('1 day')
+
+  await runInDurableObject(native, async (entrypoint, { storage }) => {
+    const [[key, timer] = []] = storage.kv.list<object>({ prefix: timerPrefix })
+    storage.kv.delete(key ?? '')
+    storage.kv.put(key ?? '', { ...timer, dueAt: 0 })
+
+    const alarm = entrypoint.alarm?.()
+    await started.promise
+    const helper = runObjectTimers(TimerStore, entrypoint)
+    finish.resolve()
+    await Promise.all([alarm, helper])
+  })
+
+  expect(runs).toBe(1)
+  expect(await storedTimers(native)).toEqual([])
+})
+
+test('postpones timers while the constructor throws', async () => {
+  const name = 'broken-constructor'
+  const native = durableObjectStub(TimerWakeStore, name)
+  const start = futureStart()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  await TimerWakeStore.named(name).schedulePost('10 seconds', 'kept')
+  await evictDurableObject(native)
+
+  timerHooks.open = () => {
+    throw new Error('Broken constructor')
+  }
+
+  clock.mockReturnValue(start + 10_000)
+  expect(await runDurableObjectAlarm(native)).toBe(true)
+
+  expect(log).toHaveBeenCalledWith(
+    expect.objectContaining({ message: 'Broken constructor' }),
+  )
+
+  const bodies = async () => TimerWakeStore.named(name).bodies()
+  await expect(bodies()).rejects.toThrow('Broken constructor')
+
+  timerHooks.open = () => {}
+  expect(await currentAlarm(native)).toBe(start + 70_000)
+  clock.mockReturnValue(start + 70_000)
+  expect(await runDurableObjectAlarm(native)).toBe(true)
+  expect(await bodies()).toEqual(['kept'])
+})
+
+test('refuses an alarm that is a field, because Cloudflare never calls it', async () => {
+  class FieldAlarm extends DurableObject {
+    override alarm = async () => {}
+
+    ping() {
+      return 'pong'
+    }
+  }
+
+  const FieldAlarmExport = exportDurableObject(FieldAlarm)
+
+  await runInDurableObject(
+    durableObjectStub(TimerStore, 'field-alarm'),
+    async (_wrapper, state) => {
+      const object = new FieldAlarmExport(state, env)
+
+      await expect(object.ping()).rejects.toThrow(
+        'FieldAlarm declares alarm as a field',
+      )
+    },
+  )
 })
 
 test('gives a timer without a delay its own alarm and refuses dates an alarm cannot hold', async () => {

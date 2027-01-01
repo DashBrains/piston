@@ -59,8 +59,9 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
       try {
         this.#open()
-      } catch (error) {
-        throw outgoingObjectError(error)
+      } catch {
+        // The event that woke this object opens it again and reports the error.
+        // Throwing here would stop an alarm before it can be postponed.
       }
     }
 
@@ -79,6 +80,12 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
       const instance = this[objectScope](
         () => new ObjectClass(this.ctx, this.env),
       )
+
+      if (Object.hasOwn(instance, 'alarm')) {
+        throw new TypeError(
+          `${ObjectClass.name} declares alarm as a field, and Cloudflare calls only methods. Write it as a method, alarm() { … }.`,
+        )
+      }
 
       this.#application = { instance }
 
@@ -99,15 +106,17 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
     async [postponeAlarm](): Promise<boolean> {
       if (registered && !canOpenObject(this.ctx.storage)) return true
 
-      const application = this.#open()
+      try {
+        this[applicationObject]()
 
-      if (!('error' in application)) return false
+        return false
+      } catch (error) {
+        // eslint-disable-next-line no-console -- No caller receives an alarm's error.
+        console.error(error)
+        await this.ctx.storage.setAlarm(Date.now() + 60_000)
 
-      // eslint-disable-next-line no-console -- No caller receives an alarm's error.
-      console.error(application.error)
-      await this.ctx.storage.setAlarm(Date.now() + 60_000)
-
-      return true
+        return true
+      }
     }
 
     [objectScope]<Result>(callback: () => Result): Result {
