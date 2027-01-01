@@ -36,12 +36,6 @@ export function bucket(name?: string): R2Bucket {
     return candidate
   }
 
-  if (name.trim() === '') {
-    throw new Error(
-      'A bucket name cannot be empty. Add NAME: bindings.r2() to env in cloudflare.config.ts.',
-    )
-  }
-
   const candidate = readBinding(name)
 
   if (isR2Bucket(candidate)) return candidate
@@ -68,14 +62,5 @@ function formatKey(name: string): string {
 }
 
 function isR2Bucket(value: unknown): value is R2Bucket {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof Reflect.get(value, 'head') === 'function' &&
-    typeof Reflect.get(value, 'get') === 'function' &&
-    typeof Reflect.get(value, 'put') === 'function' &&
-    typeof Reflect.get(value, 'delete') === 'function' &&
-    typeof Reflect.get(value, 'list') === 'function' &&
-    typeof Reflect.get(value, 'createMultipartUpload') === 'function'
-  )
+  return Object.prototype.toString.call(value) === '[object R2Bucket]'
 }

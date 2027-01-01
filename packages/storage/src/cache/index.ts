@@ -5,35 +5,59 @@ import {
   parseDuration,
 } from '../duration.js'
 import { d1RowBytes, d1SizeError, deleteD1, readD1, writeD1 } from './d1.js'
-import { type JsonInput, encodeValue } from './json.js'
+import { type JsonInput, type JsonValue, encodeValue } from './json.js'
+
+export type { JsonValue } from './json.js'
 
 const encoder = new TextEncoder()
 const kvValueBytes = 25 * 1024 * 1024
+const kvMaxTtlSeconds = 2_147_483_647
 const keyBytes = 512
 
 type CacheStore =
   | { readonly kind: 'kv'; readonly namespace: KVNamespace }
   | { readonly kind: 'd1'; readonly database: D1Database }
 
-type JsonCheck<T> = [T] extends [JsonInput<T>] ? unknown : never
+type Load<T> = () => T | PromiseLike<T>
 
 /** Reads a cached JSON value or loads and stores it for the given duration. */
+export function cached<T extends JsonValue>(
+  key: string,
+  duration: Duration,
+  load: Load<T>,
+): Promise<T>
+
+export function cached<T>(
+  key: string,
+  duration: Duration,
+  load: Load<T> & NoInfer<Load<JsonInput<T>>>,
+): Promise<T>
+
 export async function cached<T>(
   key: string,
   duration: Duration,
-  load: (() => T | PromiseLike<T>) & NoInfer<JsonCheck<T>>,
+  load: Load<T>,
 ): Promise<T> {
   const store = cacheStore(key)
   const milliseconds = parseDuration(duration, 'A cache duration')
+  const seconds = milliseconds / millisecondsPerUnit.second
 
   if (milliseconds === 0) {
     throw new RangeError('A cache duration must be greater than zero.')
   }
 
-  if (store.kind === 'kv' && milliseconds < millisecondsPerUnit.minute) {
-    throw new RangeError(
-      'Workers KV requires a cache duration of at least 60 seconds.',
-    )
+  if (store.kind === 'kv') {
+    if (seconds < 60) {
+      throw new RangeError(
+        'Workers KV requires a cache duration of at least 60 seconds.',
+      )
+    }
+
+    if (seconds > kvMaxTtlSeconds) {
+      throw new RangeError(
+        'Workers KV limits a cache duration to 2,147,483,647 seconds.',
+      )
+    }
   }
 
   if (!Number.isSafeInteger(Date.now() + milliseconds)) {
@@ -63,7 +87,7 @@ export async function cached<T>(
     }
 
     await store.namespace.put(key, value, {
-      expirationTtl: Math.ceil(milliseconds / millisecondsPerUnit.second),
+      expirationTtl: seconds,
       metadata: { expiresAt },
     })
   } else {
@@ -97,16 +121,22 @@ function cacheStore(key: string): CacheStore {
     )
   }
 
-  const { CACHE, DB } = env as { CACHE?: KVNamespace; DB?: D1Database }
+  const { CACHE, DB } = env as { CACHE?: unknown; DB?: D1Database }
 
   if (CACHE !== undefined) {
+    if (Object.prototype.toString.call(CACHE) !== '[object KvNamespace]') {
+      throw new TypeError(
+        'The Worker binding CACHE must be a Workers KV namespace.',
+      )
+    }
+
     if (key === '.' || key === '..') {
       throw new RangeError(
         "Workers KV does not allow '.' or '..' as cache keys.",
       )
     }
 
-    return { kind: 'kv', namespace: CACHE }
+    return { kind: 'kv', namespace: CACHE as KVNamespace }
   }
 
   if (DB !== undefined) return { kind: 'd1', database: DB }

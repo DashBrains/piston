@@ -1,6 +1,6 @@
 import { type Model } from '@pistonjs/database'
 import { expectTypeOf } from 'vitest'
-import { cached } from '../src/cache/index.js'
+import { type JsonValue, cached } from '../src/cache/index.js'
 
 interface Rates {
   readonly values: readonly [number, null, boolean]
@@ -11,6 +11,18 @@ interface Rates {
 interface InvalidRates {
   updatedAt?: Date
 }
+
+interface RateTree {
+  rates: Rates
+  children: readonly RateTree[]
+}
+
+type RecursiveJson =
+  | string
+  | readonly RecursiveJson[]
+  | {
+      readonly [key: string]: RecursiveJson
+    }
 
 // The package typecheck checks these calls without executing them.
 export function checkCacheTypes(
@@ -57,4 +69,30 @@ export function checkCacheTypes(
   void cached('empty-array-entry', '1 day', () => [undefined])
   // @ts-expect-error Undefined cannot be the whole value.
   void cached('undefined', '1 day', () => undefined)
+}
+
+export function checkRecursiveCacheTypes(
+  tree: RateTree,
+  json: RecursiveJson,
+): void {
+  expectTypeOf(cached('tree', '1 minute', () => tree)).toEqualTypeOf<
+    Promise<RateTree>
+  >()
+
+  expectTypeOf(cached('json', '1 minute', () => json)).toEqualTypeOf<
+    Promise<RecursiveJson>
+  >()
+}
+
+export function cacheById<T extends { id: number }>(value: T): Promise<T> {
+  return cached('by-id', '1 minute', () => value)
+}
+
+export function cacheJson<T extends JsonValue>(value: T): Promise<T> {
+  return cached('generic', '1 minute', async () => value)
+}
+
+export function checkUnconstrainedCacheType<T>(value: T): void {
+  // @ts-expect-error A generic value needs a constraint that satisfies JsonValue.
+  void cached('generic', '1 minute', () => value)
 }

@@ -10,7 +10,9 @@ export default defineConfig({
         compatibilityFlags: ['nodejs_compat'],
         durableObjects: {
           FILE_STORE: { className: 'FileStore', useSQLite: true },
+          CACHE_SOURCE: { className: 'CacheSource', useSQLite: true },
         },
+        serviceBindings: { SERVICE: () => new Response('service') },
         d1Databases: ['DB'],
         kvNamespaces: ['CACHE'],
         r2Buckets: ['BUCKET', 'BACKUPS'],

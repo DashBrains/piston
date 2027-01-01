@@ -1,3 +1,4 @@
+import { env, withEnv } from 'cloudflare:workers'
 import { expect, expectTypeOf, it } from 'vitest'
 import { type BucketName, bucket } from '../src/index.js'
 
@@ -43,7 +44,11 @@ it('fails at run time for unknown, empty or non-R2 binding names', () => {
   )
 
   expect(() => namedBucket('')).toThrow(
-    'A bucket name cannot be empty. Add NAME: bindings.r2() to env in cloudflare.config.ts.',
+    'This Worker has no R2 bucket named . Add "": bindings.r2() to env in cloudflare.config.ts.',
+  )
+
+  expect(() => namedBucket(' ')).toThrow(
+    'This Worker has no R2 bucket named  . Add " ": bindings.r2() to env in cloudflare.config.ts.',
   )
 
   expect(() => namedBucket('CACHE')).toThrow(
@@ -57,6 +62,30 @@ it('fails at run time for unknown, empty or non-R2 binding names', () => {
   expect(() => namedBucket('LABEL')).toThrow(
     'The Worker binding LABEL is not an R2 bucket. Declare it as LABEL: bindings.r2() in cloudflare.config.ts, or use another name.',
   )
+})
+
+it('rejects a service binding for both named and default buckets', () => {
+  const { SERVICE } = env as { SERVICE: Fetcher }
+
+  expect(Object.prototype.toString.call(SERVICE)).toBe('[object Fetcher]')
+
+  expect(() => namedBucket('SERVICE')).toThrow(
+    'The Worker binding SERVICE is not an R2 bucket. Declare it as SERVICE: bindings.r2() in cloudflare.config.ts, or use another name.',
+  )
+
+  withEnv({ BUCKET: SERVICE }, () => {
+    expect(() => bucket()).toThrow('This Worker has no R2 bucket named BUCKET.')
+  })
+})
+
+it('looks up whitespace names as supplied', async () => {
+  const backups = namedBucket('BACKUPS')
+
+  await withEnv({ ' ': backups }, async () => {
+    await namedBucket(' ').put('file.txt', 'from backups')
+  })
+
+  expect(await (await backups.get('file.txt'))?.text()).toBe('from backups')
 })
 
 it('rejects any bucket name at compile time without declared buckets', () => {

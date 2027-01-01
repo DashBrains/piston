@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cached, uncache } from '../src/cache/index.js'
 import { createCacheTable } from './cache-fixture.js'
 
-const { DB, CACHE } = env as { DB: D1Database; CACHE: KVNamespace }
+const { DB, CACHE, BUCKET } = env as {
+  DB: D1Database
+  CACHE: KVNamespace
+  BUCKET: R2Bucket
+}
+
 const start = Date.parse('2026-01-01T00:00:00.123Z')
 
 beforeEach(async () => {
@@ -152,10 +157,6 @@ test('rejects invalid durations before loading and names the KV minimum', async 
       'at least 60 seconds',
     )
 
-    await expect(cached('ttl', '9007199254740991 days', load)).rejects.toThrow(
-      'too long',
-    )
-
     // @ts-expect-error Tests runtime validation for a JavaScript caller.
     await expect(cached('ttl', '1 week', load)).rejects.toThrow(
       'seconds, minutes, hours or days',
@@ -163,6 +164,68 @@ test('rejects invalid durations before loading and names the KV minimum', async 
   })
 
   expect(load).not.toHaveBeenCalled()
+})
+
+test('refuses durations beyond the maximum timestamp in D1', async () => {
+  const load = vi.fn(() => true)
+
+  await withEnv({ DB }, async () => {
+    await expect(cached('ttl', '9007199254740991 days', load)).rejects.toThrow(
+      'too long',
+    )
+  })
+
+  expect(load).not.toHaveBeenCalled()
+})
+
+test('refuses a duration above the Workers KV TTL limit before reading or loading', async () => {
+  const load = vi.fn(() => true)
+
+  await withEnv({ CACHE }, async () => {
+    const read = vi.spyOn(CACHE, 'getWithMetadata')
+
+    await expect(cached('ttl', '25000 days', load)).rejects.toThrow(
+      new RangeError(
+        'Workers KV limits a cache duration to 2,147,483,647 seconds.',
+      ),
+    )
+
+    expect(read).not.toHaveBeenCalled()
+    expect(load).not.toHaveBeenCalled()
+
+    expect(await cached('ttl', '2147483647 seconds', load)).toBe(true)
+    expect(await CACHE.get('ttl')).toBe('true')
+  })
+})
+
+test.each([undefined, { owner: 'other' }])(
+  'treats a KV entry with metadata %j as a miss',
+  async (metadata) => {
+    expect(Object.prototype.toString.call(CACHE)).toBe('[object KvNamespace]')
+    await CACHE.put('foreign', 'not JSON', metadata && { metadata })
+
+    const load = vi.fn(() => ({ owner: 'piston' }))
+
+    expect(await cached('foreign', '1 minute', load)).toEqual({
+      owner: 'piston',
+    })
+
+    expect(load).toHaveBeenCalledOnce()
+  },
+)
+
+test('refuses an R2 binding named CACHE without touching its data', async () => {
+  const message = 'The Worker binding CACHE must be a Workers KV namespace.'
+  const load = vi.fn(() => true)
+  await BUCKET.put('keep', 'R2 value')
+
+  await withEnv({ CACHE: BUCKET, DB }, async () => {
+    await expect(cached('keep', '1 minute', load)).rejects.toThrow(message)
+    await expect(uncache('keep')).rejects.toThrow(message)
+  })
+
+  expect(load).not.toHaveBeenCalled()
+  expect(await (await BUCKET.get('keep'))?.text()).toBe('R2 value')
 })
 
 test('reports both setup options without a binding', async () => {

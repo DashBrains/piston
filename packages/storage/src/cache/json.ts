@@ -1,22 +1,40 @@
-type Scalar = string | number | boolean | null
-type Json = Scalar | Json[] | { [key: string]: Json }
+/// <reference lib="esnext.disposable" preserve="true" />
 
-// Check each property so interfaces do not need a string index signature.
+type Scalar = string | number | boolean | null
+
+/** JSON data accepted by the cache. Undefined object properties are omitted. */
+export type JsonValue =
+  | Scalar
+  | readonly JsonValue[]
+  | {
+      readonly [key: string]: JsonValue | undefined
+      readonly [key: symbol]: undefined
+    }
+
+type CachedStoresOnlyJsonValues = {
+  readonly 'cached() stores only JSON values': never
+}
+
+// Values that already satisfy JsonValue need no traversal, including recursive
+// JSON types. Check the properties of interfaces without an index signature.
 export type JsonInput<T> = unknown extends T
-  ? Json
-  : T extends Scalar
+  ? CachedStoresOnlyJsonValues
+  : T extends JsonValue
     ? T
     : T extends (...args: never[]) => unknown
-      ? never
+      ? CachedStoresOnlyJsonValues
       : T extends readonly unknown[]
         ? { [K in keyof T]: JsonInput<T[K]> }
         : T extends object
           ? {
-              [K in keyof T]: K extends symbol
-                ? never
-                : JsonInput<T[K]> | Extract<T[K], undefined>
+              [K in keyof T]: K extends typeof Symbol.dispose
+                ? T[K]
+                : K extends symbol
+                  ? CachedStoresOnlyJsonValues
+                  : | JsonInput<Exclude<T[K], undefined>>
+                    | Extract<T[K], undefined>
             }
-          : never
+          : CachedStoresOnlyJsonValues
 
 export function encodeValue(value: unknown, key: string): string {
   const parents = new Set<object>()
@@ -28,7 +46,7 @@ export function encodeValue(value: unknown, key: string): string {
     )
   }
 
-  function copy(input: unknown, path: string): Json {
+  function copy(input: unknown, path: string): JsonValue {
     if (
       input === null ||
       typeof input === 'string' ||
@@ -71,7 +89,7 @@ export function encodeValue(value: unknown, key: string): string {
 
     try {
       if (array) {
-        const values: Json[] = []
+        const values: JsonValue[] = []
 
         for (let index = 0; index < input.length; index += 1) {
           const item = Object.hasOwn(input, index) ? input[index] : undefined
@@ -79,17 +97,19 @@ export function encodeValue(value: unknown, key: string): string {
         }
 
         for (const property of Reflect.ownKeys(input).slice(input.length)) {
-          if (property !== 'length') {
-            refuse(propertyPath(path, property), 'an extra array property')
-          }
+          if (property === 'length' || isRpcDisposer(input, property)) continue
+
+          refuse(propertyPath(path, property), 'an extra array property')
         }
 
         return values
       }
 
-      const fields: Record<string, Json> = Object.create(null)
+      const fields: Record<string, JsonValue> = Object.create(null)
 
       for (const property of Reflect.ownKeys(input)) {
+        if (isRpcDisposer(input, property)) continue
+
         const value: unknown = Reflect.get(input, property)
 
         if (value === undefined) continue
@@ -112,6 +132,13 @@ export function encodeValue(value: unknown, key: string): string {
   }
 
   return JSON.stringify(copy(value, ''))
+}
+
+function isRpcDisposer(input: object, property: string | symbol): boolean {
+  return (
+    property === Symbol.dispose &&
+    !Object.prototype.propertyIsEnumerable.call(input, property)
+  )
 }
 
 function propertyPath(path: string, property: string | symbol): string {

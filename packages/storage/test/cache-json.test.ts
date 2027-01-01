@@ -1,8 +1,12 @@
 import { env, withEnv } from 'cloudflare:workers'
 import { expect, test } from 'vitest'
 import { cached } from '../src/cache/index.js'
+import { type CacheSource } from './worker.js'
 
-const { CACHE } = env as { CACHE: KVNamespace }
+const { CACHE, CACHE_SOURCE } = env as {
+  CACHE: KVNamespace
+  CACHE_SOURCE: DurableObjectNamespace<CacheSource>
+}
 
 class Rates {
   value = 1
@@ -32,4 +36,49 @@ test.each([
 
     expect(await CACHE.get('invalid')).toBeNull()
   })
+})
+
+test('caches objects and arrays returned by a Durable Object method', async () => {
+  const source = CACHE_SOURCE.getByName('cache-source')
+  using object = await source.object()
+  using array = await source.array()
+
+  for (const value of [object, array]) {
+    expect(
+      Object.getOwnPropertyDescriptor(value, Symbol.dispose),
+    ).toMatchObject({ enumerable: false, value: expect.any(Function) })
+  }
+
+  const savedObject = await cached('rpc-object', '1 minute', () => object)
+  const savedArray = await cached('rpc-array', '1 minute', () => array)
+
+  expect(savedObject).toStrictEqual({ count: 1 })
+  expect(savedArray).toStrictEqual([1, 2])
+  expect(Reflect.ownKeys(savedObject)).not.toContain(Symbol.dispose)
+  expect(Reflect.ownKeys(savedArray)).not.toContain(Symbol.dispose)
+})
+
+test.each([{ value: {} }, { value: [1] }])(
+  'refuses an enumerable Symbol.dispose on $value',
+  async ({ value }) => {
+    const input = Object.assign(value, { [Symbol.dispose]: () => {} })
+
+    await expect(
+      cached('enumerable-dispose', '1 minute', () => input),
+    ).rejects.toThrow('at [Symbol(Symbol.dispose)]')
+
+    expect(await CACHE.get('enumerable-dispose')).toBeNull()
+  },
+)
+
+test('caches a value that refers to the same object twice', async () => {
+  const item = { count: 1 }
+
+  const saved = await cached('shared', '1 minute', () => ({
+    left: item,
+    right: item,
+  }))
+
+  expect(saved).toStrictEqual({ left: { count: 1 }, right: { count: 1 } })
+  expect(saved.left).not.toBe(saved.right)
 })

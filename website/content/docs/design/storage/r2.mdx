@@ -41,7 +41,7 @@ export default {
 await bucket('BACKUPS').put('2026-06-01.sql', dump)
 ```
 
-`bucket()` with no argument still returns the default `BUCKET` binding. TypeScript accepts only the binding names of R2 buckets declared in `cloudflare.config.ts` and offers completion for them. Without a `cloudflare.config.ts` file, or when it declares no R2 buckets, `bucket()` accepts only no argument. At run time, an empty name, an undeclared name or a binding of another type throws an error that shows the `bindings.r2()` line to add to `cloudflare.config.ts`.
+`bucket()` with no argument still returns the default `BUCKET` binding. TypeScript accepts only the binding names of R2 buckets declared in `cloudflare.config.ts` and offers completion for them. Without a `cloudflare.config.ts` file, or when it declares no R2 buckets, `bucket()` accepts only no argument. At run time, an undeclared name or a binding of another type throws an error that shows the `bindings.r2()` line to add to `cloudflare.config.ts`.
 
 In `piston test`, every declared `bindings.r2()` bucket exists locally and starts empty on each test. Piston ignores remote bucket names and remote development options so tests stay local.
 

@@ -50,9 +50,9 @@ export default {
 }
 ```
 
-When `CACHE` is present, Piston uses it instead of `DB` and does not require the `cached_values` table. Declaring `CACHE` as another binding type fails `piston dev` and `vite build`. If a Worker has neither `CACHE` nor `DB`, `cached()` and `uncache()` fail with an error naming both setup options.
+When `CACHE` is a KV namespace, Piston uses it instead of `DB` and does not require the `cached_values` table. Declaring `CACHE` as another binding type fails `piston dev` and `vite build`, and `cached()` and `uncache()` refuse it at run time. If a Worker has neither `CACHE` nor `DB`, `cached()` and `uncache()` fail with an error naming both setup options.
 
-With KV, Piston rounds `expirationTtl` up to whole seconds and saves the exact expiry timestamp in KV metadata, so an entry never counts as a hit past its requested duration.
+With KV, Piston passes the duration to KV as `expirationTtl` in seconds and saves the exact expiry timestamp in KV metadata, so an entry never counts as a hit past its requested duration.
 
 ## Limits of each store
 
@@ -61,6 +61,7 @@ Piston checks keys, durations and encoded UTF-8 byte sizes and throws a `RangeEr
 | Limit                                     | D1 (`DB`, default)                                                                                  | Workers KV (`CACHE`)                                                                                                                   |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Shortest duration                         | 1 second                                                                                            | 60 seconds ([Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/))                                                |
+| Longest duration                          | No practical limit                                                                                  | 2,147,483,647 seconds, about 68 years                                                                                                  |
 | Maximum key size                          | 512 UTF-8 bytes, non-empty                                                                          | 512 UTF-8 bytes, non-empty, and `.` and `..` are rejected ([Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/)) |
 | Maximum value size                        | 2 MB (2,000,000 bytes) per row ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)) | 25 MiB ([Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/))                                                    |
 | How long a deleted value can stay visible | Gone as soon as `uncache()` resolves                                                                | Up to 60 seconds or longer in other locations ([How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/))            |
@@ -74,6 +75,7 @@ The cache stores only JSON values:
 - Strings, finite numbers, booleans and `null`
 - Arrays of JSON values
 - Plain objects with JSON values (properties whose value is `undefined` are left out)
+- Plain objects and arrays that a Durable Object method returned (the hidden `Symbol.dispose` function that Cloudflare adds to them is left out)
 
 TypeScript accepts interfaces and optional properties of JSON values without a string index signature. Anything else, such as a `Date`, model record, `Map`, class instance, function, `NaN`, `Infinity`, `bigint`, `symbol`, circular reference, array item that is `undefined` or `undefined` as the whole value, fails at compile time when TypeScript sees the type and at run time with a `TypeError` naming the key and path (for example `cached('rates') cannot store the Date at .updatedAt. Return a string, number, boolean, null, array or plain object.`).
 
