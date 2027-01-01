@@ -379,14 +379,14 @@ test('stops when the configuration gives staging the data of production', async 
     '  CHAT (durable-object chat/Room)',
     '  VISITS (analytics-engine-dataset VISITS)',
     '  Checkout (workflow checkout)',
-    '  A trigger (fetch example.com/blog/*)',
-    '  A domain (domain www.example.com)',
+    '  triggers (fetch example.com/blog/*)',
+    '  domains (domain www.example.com)',
     '  SECONDARY (d1 posts)',
     '  FILES (r2 blog-files)',
     '  REPORTS (r2 blog-reports)',
     '  CACHE (kv kv-prod)',
     '  EMAILS (queue emails)',
-    '  A queue trigger (queue orders)',
+    '  triggers (queue orders)',
     '  ROOM (durable-object of blog)',
   ])
 })

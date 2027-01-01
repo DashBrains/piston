@@ -103,10 +103,7 @@ export async function requireSeparateResources({
   const own = [
     ...declaredResources(worker).filter(({ type }) => !(type in liveTypes)),
     ...connections.map(({ binding, resource, id }) =>
-      dataResource(binding ?? 'A queue trigger', resource.kind, [
-        resource.name,
-        id,
-      ]),
+      dataResource(binding ?? 'triggers', resource.kind, [resource.name, id]),
     ),
   ]
 
@@ -160,11 +157,11 @@ function declaredResources({
       .filter(([, { type }]) => type === 'workflow')
       .map(([binding, { type, name }]) => dataResource(binding, type, [name])),
     ...triggers.map(({ type, name, deadLetterQueue, pattern }) =>
-      dataResource('A trigger', type, [name, deadLetterQueue, pattern]),
+      dataResource('triggers', type, [name, deadLetterQueue, pattern]),
     ),
     // cf moves a domain to the Worker that deploys it, without asking in CI.
     ...domains.map((domain) =>
-      dataResource('A domain', 'domain', [
+      dataResource('domains', 'domain', [
         typeof domain === 'string' ? domain : domain.hostname,
       ]),
     ),
