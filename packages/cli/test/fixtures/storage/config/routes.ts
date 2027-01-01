@@ -1,8 +1,11 @@
 export default routes((r) => {
+  r.use(publicFiles('/media'))
+
   r.get('/blobs/:key', BlobsController, 'show')
   r.put('/blobs/:key', BlobsController, 'update')
 
   r.resources(InvoicesController)
+  r.get('/invoices/:id/note-url', InvoicesController, 'noteURL')
   r.get('/invoices/:id/download', InvoicesController, 'download')
   r.post('/invoices/:id/download-note', InvoicesController, 'downloadNote')
 

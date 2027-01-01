@@ -126,6 +126,7 @@ it.each([
   const reply = await file['~response'](request({ range }))
 
   expect(reply.status).toBe(206)
+  expect(reply.headers.get('cache-control')).toBe('private, no-cache')
   expect(reply.headers.get('content-range')).toBe(`bytes ${first}-${last}/16`)
   expect(reply.headers.get('content-length')).toBe(String(last - first + 1))
 
@@ -139,6 +140,7 @@ it('returns 416 with the full length for an unsatisfiable range', async () => {
   const unsatisfied = await file['~response'](request({ range: 'bytes=50-' }))
 
   expect(unsatisfied.status).toBe(416)
+  expect(unsatisfied.headers.get('cache-control')).toBe('no-store')
   expect(unsatisfied.headers.get('content-range')).toBe('bytes */16')
   expect(unsatisfied.body).toBeNull()
 })
@@ -172,6 +174,7 @@ it.each(['GET', 'HEAD'])(
       )
 
       expect(matched.status).toBe(304)
+      expect(matched.headers.get('cache-control')).toBe('private, no-cache')
       expect(matched.body).toBeNull()
       expect(matched.headers.get('etag')).toBe(etag)
     }
@@ -181,6 +184,7 @@ it.each(['GET', 'HEAD'])(
     )
 
     expect(unmatched.status).toBe(412)
+    expect(unmatched.headers.get('cache-control')).toBe('no-store')
     expect(unmatched.body).toBeNull()
 
     expect(get).not.toHaveBeenCalled()

@@ -1,7 +1,7 @@
 import { type DrizzleSqliteDODatabase } from 'drizzle-orm/durable-sqlite'
 import { type FieldSet } from '../fields/index.js'
 
-interface ModelName {
+export interface ModelName {
   readonly name: string
   readonly definedFields?: FieldSet
 }
@@ -33,6 +33,10 @@ export function registerObjectModels(
     storedIn.add(owner)
     owners.set(model, storedIn)
   }
+}
+
+export function storedInObject(model: ModelName): boolean {
+  return owners.has(model)
 }
 
 export function objectConnection(

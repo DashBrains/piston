@@ -16,7 +16,8 @@ export async function generateJobFiles(
   const name = generatorName(input, 'job')
 
   const fields = parseFields(arguments_, 'job').filter(
-    (field): field is ScalarField => field.type !== 'references',
+    (field): field is ScalarField =>
+      field.type !== 'references' && field.type !== 'file',
   )
 
   const classes = findAppClasses(root)

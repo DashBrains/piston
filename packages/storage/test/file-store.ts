@@ -1,20 +1,25 @@
 import { Model } from '@pistonjs/database'
 import { objectTables } from '@pistonjs/database/objects'
 import { DurableObject } from 'cloudflare:workers'
-import { file } from '../src/fields/index.js'
+import { file, removeUnusedFiles } from '../src/fields/index.js'
 import { bucket } from '../src/index.js'
 import { pdf } from './file-fixture.js'
 
 class Document extends Model.fields({ file: file().required() }) {}
+class ArchivedDocument extends Model.fields({ file: file().required() }) {}
 
-const tables = objectTables({ name: 'FileStore', models: [Document] }, [
-  {
-    name: 'create_documents',
-    queries: [
-      'CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
-    ],
-  },
-])
+const tables = objectTables(
+  { name: 'FileStore', models: [Document, ArchivedDocument] },
+  [
+    {
+      name: 'create_documents',
+      queries: [
+        'CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
+        'CREATE TABLE archived_documents (id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
+      ],
+    },
+  ],
+)
 
 export class FileStore extends DurableObject<unknown> {
   constructor(ctx: DurableObjectState, environment: unknown) {
@@ -47,7 +52,7 @@ export class FileStore extends DurableObject<unknown> {
 
   changeInTransaction(
     id: number,
-    action: 'replace' | 'destroy',
+    action: 'replace' | 'copy' | 'destroy',
     outcome: 'throw' | 'rollback' | 'commit',
     nested = false,
   ): Promise<{ result: string; originalExists: boolean }> {
@@ -58,10 +63,14 @@ export class FileStore extends DurableObject<unknown> {
         const document = await Document.find(id)
         const key = document.file.key ?? ''
 
-        const change = () =>
-          action === 'replace'
-            ? document.update({ file: pdf('replaced') })
-            : document.destroy()
+        const change = async () => {
+          if (action === 'destroy') return document.destroy()
+          if (action === 'replace')
+            return document.update({ file: pdf('replaced') })
+
+          const copied = await Document.create({ file: document.file })
+          await document.update({ file: copied.file })
+        }
 
         if (nested) {
           await storage.transaction(async (inner) => {
@@ -112,6 +121,28 @@ export class FileStore extends DurableObject<unknown> {
       await this.replace(id)
       txn.rollback()
     })
+  }
+
+  clean(): Promise<number> {
+    return tables.run(this.ctx.storage, this.ctx.id, () =>
+      removeUnusedFiles(Document),
+    )
+  }
+
+  cleanInTransaction(id: number): Promise<void> {
+    const { storage } = this.ctx
+
+    return tables.run(storage, this.ctx.id, () =>
+      storage.transaction(async (txn) => {
+        storage.sql.exec('DELETE FROM documents WHERE id = ?', id)
+
+        try {
+          await removeUnusedFiles(Document)
+        } finally {
+          txn.rollback()
+        }
+      }),
+    )
   }
 
   read(id: number): Promise<string> {

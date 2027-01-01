@@ -33,7 +33,7 @@ The build checks the times and that arguments survive JSON. TypeScript checks th
 
 - `minutes(n)` runs at minute 0 and every `n` minutes within each hour. Use a positive whole number that divides 60. Write `hours(1)` for an hourly job.
 - `hours(n)` runs at hour 0 and every `n` hours within each day. Use a positive whole number that divides 24.
-- `day({ at })` takes a 24-hour time in `HH:MM` form, such as `'06:00'`.
+- `day({ at })` takes a 24-hour time in `HH:MM` form, such as `'06:00'`. Running `piston generate file-cleanup` adds a daily job here to remove unused R2 files (see [Clean-up of unused files](/docs/design/storage/attachments#clean-up-of-unused-files)).
 - `cron(expression)` takes five fields and passes the expression to Cloudflare. Use weekday names such as `mon` or `mon-fri`. [Cloudflare counts Sunday as 1 and runs all cron triggers in UTC.](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 
 Piston adds one trigger per cron expression alongside any triggers in `cloudflare.config.ts`. Jobs that use the same expression share its trigger. Listing the same job and arguments twice for one trigger fails the build. An invocation that matches no jobs writes one line to the Worker log.

@@ -35,7 +35,7 @@ export interface LocalWorker {
 export interface LocalWorkerOptions {
   readonly entry: string
   readonly cacheName: string
-  readonly render: () => string
+  readonly render: (loadRoutes: string) => string
   readonly warmup?: readonly string[]
 }
 
@@ -70,12 +70,18 @@ async function openLocalWorker(
     packages,
   )
 
-  // Seeds and jobs call the application's Durable Objects, so this Worker
-  // exports them too.
-  const render = (): string =>
-    packages.has(objectsPackage)
-      ? `export * from ${JSON.stringify(`/${objectsFile}`)}\n${options.render()}`
-      : options.render()
+  // Seeds and retried jobs can use public file URLs without serving HTTP routes.
+  const routes = '/config/routes.ts'
+  const hasRoutes = storage && existsSync(`${resolvedRoot}${routes}`)
+  const loadRoutes = hasRoutes ? `await import(${JSON.stringify(routes)})` : ''
+
+  const imports = [
+    ...(packages.has(objectsPackage)
+      ? [`export * from ${JSON.stringify(`/${objectsFile}`)}`]
+      : []),
+  ]
+
+  const render = () => [...imports, options.render(loadRoutes)].join('\n')
 
   // A cache of its own keeps CLI runs from replacing the dev server's packages.
   const cacheDir = path.join(
@@ -135,6 +141,8 @@ async function openLocalWorker(
       await loadImports(environment, `/${classesFile}`, loaded)
       await loadImports(environment, `/${options.entry}`, loaded)
 
+      if (hasRoutes) await loadImports(environment, routes, loaded)
+
       for (const target of options.warmup ?? []) {
         await loadImports(environment, target, loaded)
       }
@@ -164,7 +172,7 @@ async function openLocalWorker(
  * `Error.prepareStackTrace` before Vite's module runner throws across the
  * Durable Object RPC boundary, which otherwise strips stack frames.
  */
-export function renderCaptureError(): string {
+export function renderCaptureError(loadRoutes: string): string {
   return [
     'async function captureError(task) {',
     '  const captured = []',
@@ -180,6 +188,7 @@ export function renderCaptureError(): string {
     '    return formatted',
     '  }',
     '  try {',
+    ...(loadRoutes === '' ? [] : [`    ${loadRoutes}`]),
     '    await task()',
     "    return { status: 'ok' }",
     '  } catch (error) {',

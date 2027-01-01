@@ -3,7 +3,13 @@ import { type AppClasses } from './app-classes.js'
 import { writeIfChanged } from './generated-files.js'
 import { globalNames } from './names-file.js'
 
-const helperNames = ['assertInvalid', 'assertRedirect', 'factory', 'request']
+const helperNames = [
+  'assertInvalid',
+  'assertRedirect',
+  'factory',
+  'request',
+  'sampleFile',
+]
 
 const jobHelperNames = [
   'assertEnqueued',

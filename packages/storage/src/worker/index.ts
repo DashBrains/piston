@@ -1,1 +1,1 @@
-export { removeObjectFiles } from '../fields/file-storage.js'
+export { removeObjectFiles } from '../bucket-files.js'

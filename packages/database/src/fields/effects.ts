@@ -1,12 +1,21 @@
 import { type ZodType } from 'zod'
 import { type FieldSet } from './field.js'
 
+export interface FieldLocation {
+  readonly objectId: string | undefined
+  readonly table: string
+  readonly column: string
+  /** Whether a Durable Object storage transaction is open. */
+  readonly isInTransaction: boolean
+}
+
 /** A field whose immutable values can own data outside the row. */
 export interface FieldEffects {
   readonly value: ZodType
   assign(value: unknown): unknown
   key(value: unknown): string | undefined
-  prepare(value: unknown, objectId: string | undefined): Promise<unknown>
+  prepare(value: unknown, location: FieldLocation): Promise<unknown>
+  json?(value: unknown): unknown
   remove(keys: string[]): Promise<void>
 }
 

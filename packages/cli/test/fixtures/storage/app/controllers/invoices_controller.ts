@@ -13,10 +13,17 @@ export class InvoicesController extends ApplicationController {
     return Invoice.create(input)
   }
 
+  async noteURL() {
+    return { url: (await Invoice.find(this.params.id)).note?.url() }
+  }
+
   async edit() {
     const invoice = await Invoice.find(this.params.id)
 
-    return this.render(InvoiceForm, { form: this.form(invoice) })
+    return this.render(InvoiceForm, {
+      form: this.form(invoice),
+      note: invoice.note,
+    })
   }
 
   async update() {

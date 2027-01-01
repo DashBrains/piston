@@ -55,7 +55,13 @@ type VisibleFields<F extends FieldSet> = {
 }[keyof F]
 
 type JSONFields<F extends FieldSet, R = Row<F>> = {
-  [K in keyof R as K extends OwnField | VisibleFields<F> ? K : never]: R[K]
+  [
+    K in keyof R as K extends OwnField | VisibleFields<F> ? K : never
+  ]: K extends keyof F
+    ? F[K] extends { readonly '~json': infer JSON }
+      ? JSON | Extract<R[K], null>
+      : R[K]
+    : R[K]
 }
 
 // `any` lets a base class have a constructor of its own.

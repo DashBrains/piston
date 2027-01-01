@@ -14,6 +14,7 @@ const scalarTypes = [
 ] as const
 
 type ScalarType = (typeof scalarTypes)[number]
+export type FileMax = number | `${number}kb` | `${number}mb`
 
 interface Field {
   readonly argument: string
@@ -31,12 +32,22 @@ export interface ScalarField extends Field {
   readonly hidden: boolean
 }
 
+export interface FileField extends Field {
+  readonly type: 'file'
+  readonly max: FileMax | undefined
+  readonly maxBytes: number | undefined
+  readonly mime: readonly string[] | undefined
+  readonly public: boolean
+  readonly hidden: boolean
+}
+
 export interface ReferenceField extends Field {
   readonly type: 'references'
   readonly parent: string
 }
 
-export type ParsedField = ScalarField | ReferenceField
+export type ValueField = ScalarField | FileField
+export type ParsedField = ValueField | ReferenceField
 
 const objectProperties = new Set(
   Object.getOwnPropertyNames(Object.prototype).map(snakeCase),
@@ -63,7 +74,14 @@ const modifiers = new Set([
   'max',
   'default',
   'hidden',
+  'public',
+  'mime',
 ])
+
+const valueModifiers = new Set(['min', 'max', 'default', 'mime'])
+
+const mimeTypePattern =
+  /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i
 
 export function parseFields(
   args: readonly string[],
@@ -121,13 +139,20 @@ function parseField(
 
   const [type, parentName] = assignment(rawType)
   const isReference = referenceTypes.some((name) => name === type)
+  const isFile = type === 'file' && parentName === undefined
   const scalar = scalarTypes.find((value) => value === type)
 
-  if (!isReference && (scalar === undefined || parentName !== undefined)) {
+  if (
+    !isReference &&
+    !isFile &&
+    (scalar === undefined || parentName !== undefined)
+  ) {
     const choices =
       kind === 'model'
-        ? `${scalarTypes.join(', ')}, ${referenceTypes.join(' or ')}`
-        : `${scalarTypes.slice(0, -1).join(', ')} or ${scalarTypes.at(-1)}`
+        ? `${scalarTypes.join(', ')}, file, ${referenceTypes.join(' or ')}`
+        : kind === 'form'
+          ? `${scalarTypes.join(', ')} or file`
+          : `${scalarTypes.slice(0, -1).join(', ')} or ${scalarTypes.at(-1)}`
 
     throw new Error(
       `Unknown field type ${JSON.stringify(rawType)}. Use ${choices}.`,
@@ -150,6 +175,18 @@ function parseField(
     )
   }
 
+  if (kind === 'job' && isFile) {
+    throw new Error(
+      'Jobs do not accept files. Store the file first and pass the record id or bucket key instead.',
+    )
+  }
+
+  if (kind === 'channel' && isFile) {
+    throw new Error(
+      'Channels do not accept files. Upload the file over HTTP and send its id or key instead.',
+    )
+  }
+
   const options = new Map<string, string | undefined>()
 
   for (const part of parts) {
@@ -159,26 +196,49 @@ function parseField(
       throw new Error(`Unknown modifier ${JSON.stringify(part)}.`)
     if (options.has(key)) throw new Error(`The ${key} modifier appears twice.`)
 
-    if (['min', 'max', 'default'].includes(key) !== (value !== undefined)) {
+    if (valueModifiers.has(key) !== (value !== undefined)) {
       throw new Error(
-        `Use ${['min', 'max', 'default'].includes(key) ? `${key}=<value>` : key} for this modifier.`,
+        `Use ${valueModifiers.has(key) ? `${key}=<value>` : key} for this modifier.`,
       )
     }
 
-    if (kind === 'form' && (key === 'hidden' || key === 'unique')) {
+    if (
+      kind === 'form' &&
+      (key === 'hidden' || key === 'unique' || key === 'public')
+    ) {
       throw new Error(`Forms do not accept the ${key} modifier.`)
     }
 
-    if (kind === 'job' && (key === 'hidden' || key === 'unique')) {
+    if (
+      kind === 'job' &&
+      (key === 'hidden' ||
+        key === 'unique' ||
+        key === 'public' ||
+        key === 'mime')
+    ) {
       throw new Error(`Jobs do not accept the ${key} modifier.`)
     }
 
-    if (kind === 'channel' && (key === 'hidden' || key === 'unique')) {
+    if (
+      kind === 'channel' &&
+      (key === 'hidden' ||
+        key === 'unique' ||
+        key === 'public' ||
+        key === 'mime')
+    ) {
       throw new Error(`Channels do not accept the ${key} modifier.`)
     }
 
     if (isReference && key !== 'required' && key !== 'unique') {
       throw new Error(`References do not accept the ${key} modifier.`)
+    }
+
+    if (isFile && (key === 'unique' || key === 'min' || key === 'default')) {
+      throw new Error(`File fields do not accept the ${key} modifier.`)
+    }
+
+    if (!isFile && (key === 'public' || key === 'mime')) {
+      throw new Error(`Only file fields accept the ${key} modifier.`)
     }
 
     options.set(key, value)
@@ -189,6 +249,22 @@ function parseField(
     name,
     required: options.has('required'),
     unique: options.has('unique'),
+  }
+
+  if (isFile) {
+    const max = parseFileMax(options.get('max'))
+    const mime = parseMimeTypes(options.get('mime'))
+
+    return {
+      ...common,
+      inputName: name,
+      type: 'file',
+      max: max?.limit,
+      maxBytes: max?.bytes,
+      mime,
+      public: options.has('public'),
+      hidden: options.has('hidden'),
+    }
   }
 
   if (scalar === undefined) {
@@ -320,4 +396,58 @@ function parseDefault(type: ScalarType, raw: string): FieldValue {
       throw new Error('Use a valid date as the default.')
     }
   }
+}
+
+function parseFileMax(
+  input: string | undefined,
+): { readonly limit: FileMax; readonly bytes: number } | undefined {
+  if (input === undefined) return undefined
+
+  const match = /^(\d+)(kb|mb)?$/i.exec(input)
+
+  if (match === null) {
+    throw new Error(
+      'Use a whole number of bytes, kb or mb for a file maximum, as in max=10mb.',
+    )
+  }
+
+  const amount = Number(match[1])
+  const unit = match[2]?.toLowerCase() as 'kb' | 'mb' | undefined
+  const factor = unit === 'mb' ? 1024 ** 2 : unit === 'kb' ? 1024 : 1
+  const bytes = amount * factor
+
+  if (!Number.isSafeInteger(bytes) || bytes < 1) {
+    throw new Error(
+      'A file maximum must be a positive whole number of bytes, kb or mb.',
+    )
+  }
+
+  return {
+    limit: unit === undefined ? bytes : `${amount}${unit}`,
+    bytes,
+  }
+}
+
+function parseMimeTypes(
+  input: string | undefined,
+): readonly string[] | undefined {
+  if (input === undefined) return undefined
+
+  if (input === '') {
+    throw new Error(
+      'List at least one MIME type, as in mime=image/png,image/jpeg.',
+    )
+  }
+
+  const types = input.split(',')
+
+  for (const type of types) {
+    if (!mimeTypePattern.test(type)) {
+      throw new Error(
+        `Invalid MIME type ${JSON.stringify(type)}. Use type/subtype, as in mime=image/png,image/jpeg.`,
+      )
+    }
+  }
+
+  return [...new Set(types.map((type) => type.toLowerCase()))]
 }

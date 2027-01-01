@@ -1,9 +1,19 @@
-import { createRecord, inputLines, testCase } from '../controller-fixtures.js'
+import {
+  createRecord,
+  inputLines,
+  testCase,
+  testedFields,
+} from '../controller-fixtures.js'
 import { literal } from '../field-values.js'
-import { type ParsedField } from '../fields.js'
+import { type FileField, type ParsedField } from '../fields.js'
+import { type DownloadAction, isPublicImage, visible } from '../model-action.js'
 import { type ModelController } from '../model-controller.js'
+import { sample } from '../templates.js'
 
-export function scaffoldTest(subject: ModelController): string {
+export function scaffoldTest(
+  subject: ModelController,
+  downloads: readonly DownloadAction[],
+): string {
   const {
     resource,
     model: { className: model },
@@ -11,6 +21,34 @@ export function scaffoldTest(subject: ModelController): string {
   } = subject
 
   const invalid = fields.find(canFail)
+
+  const fileFields = fields.filter(
+    (field): field is FileField => field.type === 'file',
+  )
+
+  const hasFiles = fileFields.length > 0
+  const optionalFile = fileFields.find((field) => !field.required)
+
+  const publicFiles = fileFields.filter(
+    (field) => field.public && visible(field),
+  )
+
+  const tested = testedFields(subject)
+
+  const matchInput = (target: string): string[] => {
+    if (fields.length === 0) return [`  expect(${target}).not.toBeNull()`]
+    if (!hasFiles) return [`  expect(${target}).toMatchObject(input)`]
+
+    return [
+      `  expect(${target}).toMatchObject({`,
+      ...(tested.length > fileFields.length ? ['    ...input,'] : []),
+      ...fileFields.map(
+        ({ inputName }) =>
+          `    ${inputName}: { name: input.${inputName}.name, type: input.${inputName}.type, size: input.${inputName}.size },`,
+      ),
+      '  })',
+    ]
+  }
 
   return [
     "import { expect, test } from 'vitest'",
@@ -31,7 +69,15 @@ export function scaffoldTest(subject: ModelController): string {
       '  const page = await response.text()',
       '',
       '  expect(response.status).toBe(200)',
-      '  expect(page).toContain(`<form action="${collection}" method="post">`)',
+      ...(hasFiles
+        ? [
+            '',
+            '  expect(page).toContain(`<form action="${collection}" method="post" encType="multipart/form-data">`)',
+            ...(fields.length > 0 ? [''] : []),
+          ]
+        : [
+            '  expect(page).toContain(`<form action="${collection}" method="post">`)',
+          ]),
       ...fields.map(
         ({ inputName }) =>
           `  expect(page).toContain(${literal(`name="${inputName}"`)})`,
@@ -43,9 +89,8 @@ export function scaffoldTest(subject: ModelController): string {
       '  const response = await request.post(collection, input)',
       `  const record = await ${model}.order('id', 'desc').first()`,
       '',
-      ...(fields.length === 0
-        ? ['  expect(record).not.toBeNull()']
-        : ['  expect(record).toMatchObject(input)']),
+      ...matchInput('record'),
+      ...(hasFiles ? [''] : []),
       '  assertRedirect(response, `${collection}/${record?.id}`, 303)',
     ]),
     testCase('the show page links to editing the record', [
@@ -57,6 +102,22 @@ export function scaffoldTest(subject: ModelController): string {
       '  expect(response.status).toBe(200)',
       "  expect(page).toContain('<article>')",
       '  expect(page).toContain(`href="${collection}/${record.id}/edit"`)',
+      ...downloads.flatMap(({ segment }) => [
+        '',
+        `  expect(page).toContain(\`href="\${collection}/\${record.id}/${segment}"\`)`,
+      ]),
+      ...publicFiles.flatMap((field) => {
+        const attribute = isPublicImage(field) ? 'src' : 'href'
+
+        const access = field.required
+          ? `record.${field.name}.url()`
+          : `record.${field.name}?.url()`
+
+        return [
+          '',
+          `  expect(page).toContain(\`${attribute}="\${${access}}"\`)`,
+        ]
+      }),
     ]),
     testCase('the edit page renders the update form', [
       createRecord(subject),
@@ -66,8 +127,15 @@ export function scaffoldTest(subject: ModelController): string {
       '  const page = await response.text()',
       '',
       '  expect(response.status).toBe(200)',
-      '  expect(page).toContain(`action="${collection}/${record.id}" method="post"`)',
-      `  expect(page).toContain('name="_method" value="PATCH"')`,
+      ...(hasFiles
+        ? [
+            '',
+            '  expect(page).toContain(`action="${collection}/${record.id}?_method=PATCH" method="post" encType="multipart/form-data"`)',
+          ]
+        : [
+            '  expect(page).toContain(`action="${collection}/${record.id}" method="post"`)',
+            `  expect(page).toContain('name="_method" value="PATCH"')`,
+          ]),
     ]),
     testCase('an edit form updates the record and redirects to it', [
       createRecord(subject),
@@ -75,12 +143,82 @@ export function scaffoldTest(subject: ModelController): string {
       ...inputLines(subject, 'form'),
       '',
       '  const path = `${collection}/${record.id}`',
-      "  const response = await request.post(path, { ...input, _method: 'PATCH' })",
+      hasFiles
+        ? '  const response = await request.post(`${path}?_method=PATCH`, input)'
+        : "  const response = await request.post(path, { ...input, _method: 'PATCH' })",
       '',
       '  assertRedirect(response, path, 303)',
       '',
-      `  expect(await ${model}.find(record.id)).toMatchObject(input)`,
+      ...(fields.length === 0
+        ? [`  expect(await ${model}.find(record.id)).toMatchObject(input)`]
+        : matchInput(`await ${model}.find(record.id)`)),
     ]),
+    ...(hasFiles
+      ? [
+          testCase('an edit form without a chosen file keeps the saved file', [
+            createRecord(subject),
+            '',
+            '  const path = `${collection}/${record.id}`',
+            '',
+            '  const response = await request.post(`${path}?_method=PATCH`, {',
+            ...fileFields.map(
+              ({ inputName }) => `    ${inputName}: new File([], ''),`,
+            ),
+            '  })',
+            '',
+            '  assertRedirect(response, path, 303)',
+            '',
+            `  const updated = await ${model}.find(record.id)`,
+            ...fileFields.map(({ name, required }) =>
+              required
+                ? `  expect(updated.${name}.key).toBe(record.${name}.key)`
+                : `  expect(updated.${name}?.key).toBe(record.${name}?.key)`,
+            ),
+          ]),
+        ]
+      : []),
+    ...(optionalFile === undefined
+      ? []
+      : [
+          testCase('an edit form can remove an optional file', [
+            createRecord(subject),
+            '',
+            '  const path = `${collection}/${record.id}`',
+            '',
+            '  const response = await request.post(`${path}?_method=PATCH`, {',
+            `    ${optionalFile.inputName}: new File([], ''),`,
+            `    remove_${optionalFile.inputName}: 'true',`,
+            '  })',
+            '',
+            '  assertRedirect(response, path, 303)',
+            '',
+            `  expect((await ${model}.find(record.id)).${optionalFile.name}).toBeNull()`,
+          ]),
+        ]),
+    ...downloads.map(({ field, segment }) =>
+      testCase(`downloads the ${field.name} file`, [
+        `  const uploaded = ${sample(field)}`,
+        `  const record = await ${model}Factory.create({ ${field.name}: uploaded })`,
+        '',
+        `  const response = await request.get(\`\${collection}/\${record.id}/${segment}\`)`,
+        '',
+        '  expect(response.status).toBe(200)',
+        '',
+        '  expect(new Uint8Array(await response.arrayBuffer())).toEqual(',
+        '    new Uint8Array(await uploaded.arrayBuffer()),',
+        '  )',
+        ...(field.required
+          ? []
+          : [
+              '',
+              `  const empty = await ${model}Factory.create({ ${field.name}: null })`,
+              '',
+              `  const missing = await request.get(\`\${collection}/\${empty.id}/${segment}\`)`,
+              '',
+              '  expect(missing.status).toBe(404)',
+            ]),
+      ]),
+    ),
     testCase('a delete form removes the record and redirects to the index', [
       createRecord(subject),
       '',

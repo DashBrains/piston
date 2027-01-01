@@ -5,12 +5,12 @@ features:
   File fields: built
   Private files: built
   Type and size limits: built
-  Public files: designed
+  Public files: built
   Temporary links: designed
-  Cleanup of unused files: designed
+  Cleanup of unused files: built
 ---
 
-A file is a field on a model. Piston stores its bytes in R2 and its details in one `text` column as JSON. Installing `@pistonjs/storage` alongside `@pistonjs/database` autoloads `file` and the `StoredFile` type.
+A file is a field on a model. Piston stores its bytes in R2 and its details in one `text` column as JSON. Installing `@pistonjs/storage` autoloads `bucket` and `publicFiles`. Installing it alongside `@pistonjs/database` also autoloads `file`, `removeUnusedFiles`, `StoredFile` and `PublicStoredFile`.
 
 ```ts title="app/models/invoice.ts"
 export class Invoice extends ApplicationModel.fields({
@@ -33,21 +33,9 @@ export class InvoicesController extends ApplicationController {
 }
 ```
 
-`file()` supports `mime(types)`, `max(limit)`, `required()` and `hidden()`. `mime()` requires at least one type and accepts aliases such as `image/jpeg` and `image/jpg` for the same format. `max()` accepts a byte count, `kb` (1,024 bytes) or `mb` (1,048,576 bytes), and defaults to `5mb`.
+`file()` supports `mime(types)`, `max(limit)`, `required()`, `hidden()` and `public()`. `mime()` requires at least one type and accepts aliases such as `image/jpeg` and `image/jpg` for the same format. `max()` accepts a byte count, `kb` (1,024 bytes) or `mb` (1,048,576 bytes), and defaults to `5mb`.
 
 `params.permit()` reads uploads as `File` values. `create()` and `update()` also accept another record's `StoredFile`, which Piston copies into a new R2 key. Writing another record's `StoredFile` with raw Drizzle shares its key, so deleting one record breaks the other record's file.
-
-## What the record holds
-
-Reading a record does not contact R2. The field property is a `StoredFile` with `name`, `type`, `size`, `key`, `checksum`, `stream()`, `text()` and `arrayBuffer()`.
-
-`key` and `checksum` exist after you save the record. Before the save, the reading methods read the pending `File`. After the save, they read from R2 and throw `StoredFileNotFound` if the object is missing.
-
-`toJSON()` writes only `name`, `type` and `size`. `hidden()` leaves the field out of the record's JSON. When a Durable Object method returns files or records with files over RPC, callers receive those same file details.
-
-Pass a file to an email or another consumer with `stream()` so Piston does not load it into memory. Pass a record's ID to a job rather than the file itself.
-
-Keys use `files/<uuid>` for D1 records and `objects/<object id>/files/<uuid>` for records inside a Durable Object. Destroying a registered object deletes its files under that prefix. Do not store your own keys under `files/` or `objects/`.
 
 ## Private files
 
@@ -55,7 +43,43 @@ Return a `StoredFile` from a controller action so the action decides who may rea
 
 Piston streams the object from R2. For `GET` it serves a single byte range with `206` and `Content-Range`. A valid range outside the file gets `416`, and an invalid range gets the whole file. `GET` and `HEAD` handle conditional requests with `ETag` and `Last-Modified` and can return `304` or `412`. Other methods return the whole file with `200` and ignore range and conditional headers.
 
-Piston sends `Cache-Control: private, no-cache` so browsers ask the action on each request. Headers that the action sets itself win over these defaults.
+Piston sends `Cache-Control: private, no-cache` so browsers ask the action on each request. Piston does not cache `412` or `416` responses. Headers that the action sets itself win over these defaults.
+
+## Public files
+
+Mark a file field with `public()` to serve its files directly from the Worker without writing a download action.
+
+```ts title="app/models/photo.ts"
+export class Photo extends ApplicationModel.fields({
+  image: file().mime(['image/png', 'image/jpeg']).public(),
+}) {}
+```
+
+Add `r.use(publicFiles())` as the first line inside `routes()` in `config/routes.ts`. Pass a path such as `publicFiles('/media')` to serve public files under another address instead of `/files`.
+
+```ts title="config/routes.ts"
+export default routes((r) => {
+  r.use(publicFiles())
+  r.resources(PhotosController)
+})
+```
+
+Put `r.use(publicFiles())` at the top level of `config/routes.ts`, not inside `r.scope()` or `r.inside()`. `publicFiles()` is a Hono middleware that answers `GET` and `HEAD` requests under its mount path and passes every other request on, so it also works in a plain Hono application. Calling `publicFiles()` sets the single mount path that `url()` uses, and the path must consist of segments with letters, digits, underscores or hyphens.
+
+Call `photo.image?.url()` in a view, controller or job to get the path without the host, such as `/files/photos/image/<uuid>` or `/media/photos/image/<uuid>`. For a model inside a Durable Object, `url()` returns `/files/objects/<object id>/photos/image/<uuid>`. `url()` exists only on fields marked `public()`. Calling `url()` without `r.use(publicFiles())` in `config/routes.ts` throws an error that names the line to add. Calling `url()` before you save the record, or on a file that you saved before the field became public, throws an error that asks you to save the file again.
+
+Anyone who has a public file link can read the file. `publicFiles()` reads directly from R2 without querying the database and runs no sign-in or permission check. The random UUID makes links hard to guess, not private. A visitor can still share, copy or log a URL, so mark a field `public()` only when anyone may read those files.
+
+`publicFiles()` uses the same streaming, range, conditional, `inline` or `attachment`, `application/octet-stream` and `nosniff` handling as private files, reading the name and content type from the R2 object's `httpMetadata` that Piston writes on save. Unlike private files, it sends `Cache-Control: public, max-age=31536000, immutable` so browsers and shared caches can keep the file for one year without contacting the Worker again. Piston does not cache `412` or `416` responses. Because browsers can cache an address for a year, replacing a file writes it to a new UUID key and gives it a new URL, while Piston removes the old object from R2.
+
+`publicFiles()` checks the raw request path before decoding and accepts only the exact shape of a public key under its mount path. Any other path or missing file falls through to the application's normal `404` answer. The middleware can never read a key outside `public/` or `objects/<object id>/public/`.
+
+### Changing between private and public
+
+Saving a record's own file again after its field changes between private and public copies the file to a new address and removes the old one.
+
+- To publish an existing private file after adding `public()` to its field, run `await photo.update({ image: photo.image })`. Piston copies the file under `public/`, deletes the old private key and makes `photo.image.url()` work.
+- To make a public file private again, remove `public()` from the field and run `await photo.update({ image: photo.image })`. Without that update, the old public URL keeps working because `publicFiles()` reads from `public/` without checking the database. Running the update copies the file under `files/` and removes the old public object from R2. A browser or shared cache that already cached the old URL may keep its copy until that cache expires or clears it.
 
 ## Many files
 
@@ -73,18 +97,82 @@ export class Post extends ApplicationModel.fields({ title: string() }) {
 }
 ```
 
+## Clean-up of unused files
+
+A broken connection during a save, a failed delete after a save, a rolled-back Durable Object transaction or a raw SQL bulk delete can leave an object in R2 that no database row points to. Run `piston generate file-cleanup` to generate a daily job that removes those unused files for your D1 models.
+
+```sh
+piston generate file-cleanup
+```
+
+The generator requires `@pistonjs/database`, `@pistonjs/jobs` and `@pistonjs/storage`. It scans `app/models/` for D1 models with file fields, writes `app/jobs/clean_up_files_job.ts` and `test/jobs/clean_up_files_job_test.ts`, and adds `every.day({ at: '03:00' }).run(CleanUpFilesJob)` to `config/schedule.ts` (see [Schedules](/docs/design/jobs/schedules)).
+
+```ts title="app/jobs/clean_up_files_job.ts"
+export class CleanUpFilesJob extends ApplicationJob {
+  async perform(): Promise<void> {
+    await removeUnusedFiles(Invoice)
+    await removeUnusedFiles(Photo)
+  }
+}
+```
+
+You can also call `removeUnusedFiles()` directly and choose how old an unused file must be before Piston deletes it. It returns the number of deleted files.
+
+```ts
+await removeUnusedFiles(Invoice)
+await removeUnusedFiles(Invoice, { olderThan: '2 days' })
+```
+
+`olderThan` defaults to `'1 day'` and must be at least `'1 day'`, using the same whole-number duration format as the rest of Piston (`seconds`, `minutes`, `hours` or `days`). That wait protects uploads from saves that have written to R2 and are still writing their database row. Passing a shorter duration throws a `RangeError` before listing any objects.
+
+For each file field on the model, `removeUnusedFiles()` lists both the private and public prefixes page by page and skips objects younger than `olderThan`. For each page with old objects, it queries the primary database with one `json_each` parameter to stay within D1's 100-parameter limit. When a file looks unused in that column, Piston checks it against every other file field of the application's models in the same database, so renaming a table or column loses no files. It skips a model whose table does not exist yet. Piston deletes the remaining unused files on that page before moving to the next page. If a database query fails, Piston deletes nothing on that page and stops so the next run can try again.
+
+Because `file()` stores metadata as JSON with no index on the key, checking a page of old objects reads every row of the model's table, and reads other file-bearing tables in the same database for files that look unused in their own column. On Cloudflare D1, every row read counts toward billing and limits. Keep that cost in mind when you choose how often to run clean-up on large tables.
+
+`piston generate file-cleanup` includes only D1 models, because a D1 job cannot read a Durable Object's SQLite storage. Inside a Durable Object method or [object timer](/docs/design/durable-objects/timers), `await removeUnusedFiles(Photo)` works the same way for that object's own models and its `objects/<object id>/` files. Destroying a [registered object](/docs/design/durable-objects/registry) already deletes every file under `objects/<object id>/`, both private and public.
+
+<Callout type="warn" title="Do not share one bucket across databases">
+  Two deployments with separate databases, such as staging and production or two
+  preview environments, must not share one R2 bucket. When clean-up runs in one
+  deployment, it checks only its own database, treats the other deployment's
+  files as unused and deletes them. Give each database its own R2 bucket.
+</Callout>
+
+## What the record holds
+
+Reading a record does not contact R2. The field property is a `StoredFile`, or a `PublicStoredFile` when the field has `public()`. It provides `name`, `type`, `size`, `key`, `checksum`, `stream()`, `text()` and `arrayBuffer()`, plus `url()` on `PublicStoredFile`.
+
+`key` and `checksum` exist after you save the record. Before the save, the reading methods read the pending `File`. After the save, they read from R2 and throw `StoredFileNotFound` if the object is missing.
+
+`toJSON()` on a record gives plain details of each file. Every file has `name`, `type` and `size`, and a public file also includes `url`. When `publicFiles()` is not mounted in `config/routes.ts`, or when you have not saved the file as public yet, `toJSON()` leaves `url` out instead of throwing. `hidden()` leaves the field out of the record's JSON. When a Durable Object method returns files or records with files over RPC, callers receive those same file details.
+
+Pass a file to an email or another consumer with `stream()` so Piston does not load it into memory. Pass a record's ID to a job rather than the file itself.
+
+## Keys and reserved prefixes
+
+Piston builds keys from the visibility, table name, column name and a random UUID:
+
+- D1 private files use `files/<table>/<column>/<uuid>`, such as `files/invoices/pdf/8f0c...`.
+- D1 public files use `public/<table>/<column>/<uuid>`, such as `public/photos/image/8f0c...`.
+- Durable Object private files use `objects/<object id>/files/<table>/<column>/<uuid>`.
+- Durable Object public files use `objects/<object id>/public/<table>/<column>/<uuid>`.
+
+Table and column names use their snake_case database names and must contain only letters, digits, underscores or hyphens. Destroying a registered Durable Object deletes everything under `objects/<object id>/`.
+
+Piston reserves the `files/`, `public/` and `objects/` prefixes in `BUCKET`. Do not store your own `bucket()` keys under `files/`, `public/` or `objects/`.
+
 ## Replacing and deleting
 
 R2 and the database cannot commit together, so Piston runs each save in order:
 
 1. Check the whole record before uploading any file.
 2. Store each new or copied file under a new key. If a later upload in the same save fails, Piston deletes the files already staged.
-3. Write the database row. If the database rejects the write with `RecordInvalid` or `RecordNotFound`, Piston deletes the staged files. If the connection to D1 breaks during the save, Piston cannot know whether D1 wrote the row, so it keeps the new file, which may stay unused.
+3. Write the database row. If the database rejects the write with `RecordInvalid` or `RecordNotFound`, Piston deletes the staged files. If the connection to D1 breaks during the save, Piston cannot know whether D1 wrote the row, so it keeps the new file, which clean-up can remove later.
 4. Delete any replaced or removed file from R2, with no job. In a Durable Object, Piston waits for storage to sync first. Piston logs a failed delete and does not fail the save.
 
 `destroy()` deletes the record and any `{ onDelete: 'delete' }` children in one database transaction, then retires their files. Bulk deletes through raw SQL or Drizzle skip file cleanup and leave their files in R2.
 
-Inside a Durable Object's `ctx.storage.transaction()`, replaced and removed files stay in R2 until the outermost transaction commits. A callback that throws or calls `txn.rollback()` leaves the files for the rolled-back changes in place. New files from a rolled-back transaction may stay in R2 until Piston deletes the registered Durable Object.
+Inside a Durable Object's `ctx.storage.transaction()`, replaced and removed files stay in R2 until the outermost transaction commits. A callback that throws or calls `txn.rollback()` leaves the files for the rolled-back changes in place. Inside such a transaction, Piston loads a copied file into memory instead of streaming it, so copy large files outside the transaction. New files from a rolled-back transaction may stay in R2 until you run `removeUnusedFiles()` inside the object or destroy the registered Durable Object.
 
 ## First bytes
 
@@ -99,8 +187,6 @@ Everything else, including plain text, CSV, HTML and SVG, downloads with `Conten
 
 ## Planned
 
-- The Worker will serve public files marked with `file().public()` from the same bucket.
-- A generated daily job using `@pistonjs/jobs` will delete unused files for records in D1.
 - Temporary links will arrive with sign-in, because Piston has no signing secret before that and R2's Worker binding cannot sign links.
 
 ## References

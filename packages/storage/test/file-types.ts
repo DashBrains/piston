@@ -1,8 +1,14 @@
-import { Model, type Updates, string } from '@pistonjs/database'
+import { Model, type Updates, belongsTo, string } from '@pistonjs/database'
 import { expectTypeOf } from 'vitest'
 import { file as zodFile } from 'zod'
 import { type Params } from '../../core/src/index.js'
-import { type StoredFile, file } from '../src/fields/index.js'
+import {
+  type FileDetails,
+  type PublicFileDetails,
+  type PublicStoredFile,
+  type StoredFile,
+  file,
+} from '../src/fields/index.js'
 
 export const requiredFile = file().required()
 
@@ -59,7 +65,7 @@ expectTypeOf(invoice.update({ pdf: upload, receipt: null })).toEqualTypeOf<
 expectTypeOf(invoice.toJSON()).toEqualTypeOf<{
   id: number
   number: string
-  pdf: StoredFile
+  pdf: FileDetails
   createdAt: Date
   updatedAt: Date
 }>()
@@ -80,3 +86,41 @@ file().unique()
 file().default(invoice.pdf)
 // @ts-expect-error A file field has no generic check rule.
 file().check(zodFile())
+
+class Article extends Model.fields({
+  coverImage: file().public().mime(['image/png']).max('1mb').required(),
+  privateImage: file(),
+  hiddenImage: file().public().hidden(),
+}) {}
+
+class Comment extends Model.fields({
+  article: belongsTo(() => Article).required(),
+}) {}
+
+async function publicAndPrivateTypes(): Promise<void> {
+  const comment = await Comment.include('article').find(1)
+  expectTypeOf(comment.article.coverImage).toEqualTypeOf<PublicStoredFile>()
+  expectTypeOf(comment.article.coverImage.url()).toEqualTypeOf<string>()
+
+  expectTypeOf(
+    comment.article.toJSON().coverImage,
+  ).toEqualTypeOf<PublicFileDetails>()
+
+  expectTypeOf(comment.article.toJSON().coverImage.url).toEqualTypeOf<
+    string | undefined
+  >()
+
+  expectTypeOf(comment.toJSON().article.toJSON().coverImage.url).toEqualTypeOf<
+    string | undefined
+  >()
+
+  expectTypeOf(comment.article.privateImage).toEqualTypeOf<StoredFile | null>()
+  // @ts-expect-error Private records have no public URL.
+  comment.article.privateImage?.url()
+  // @ts-expect-error Private JSON has no public URL.
+  void comment.article.toJSON().privateImage?.url
+  // @ts-expect-error The hidden public field is omitted from JSON.
+  void comment.article.toJSON().hiddenImage
+}
+
+void publicAndPrivateTypes

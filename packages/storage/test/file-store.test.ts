@@ -12,7 +12,7 @@ it('uses the object ID and waits for SQLite to sync before removing replaced or 
   const id = namespace.newUniqueId()
   const stub = namespace.get(id)
   const original = await stub.create()
-  const prefix = `objects/${id.toString()}/files/`
+  const prefix = `objects/${id.toString()}/files/documents/file/`
   expect(original.key).toMatch(new RegExp(`^${prefix}[\\da-f-]{36}$`))
 
   const replacement = await runInDurableObject(
@@ -86,6 +86,8 @@ it.each([
   ['destroy', false],
   ['replace', true],
   ['destroy', true],
+  ['copy', false],
+  ['copy', true],
 ] as const)(
   'keeps the old file when %s calls rollback (nested: %s)',
   async (action, nested) => {
@@ -125,7 +127,7 @@ it('keeps the old file when the transaction began outside Piston', async () => {
   expect(await stub.read(id)).toBe('%PDF-1.7\nobject')
 })
 
-it.each(['replace', 'destroy'] as const)(
+it.each(['replace', 'copy', 'destroy'] as const)(
   'retires the old file after the outer transaction commits %s',
   async (action) => {
     const stub = namespace.get(namespace.newUniqueId())
@@ -139,3 +141,54 @@ it.each(['replace', 'destroy'] as const)(
     expect(await bucket().head(key ?? '')).toBeNull()
   },
 )
+
+it('cleans only the current object and refuses to read data that could roll back', async () => {
+  const id = namespace.newUniqueId()
+  const stub = namespace.get(id)
+  const other = namespace.get(namespace.newUniqueId())
+  const original = await stub.create()
+  const otherFile = await other.create()
+  const prefix = `objects/${id.toString()}`
+  const privateOrphan = `${prefix}/files/documents/file/${crypto.randomUUID()}`
+  const publicOrphan = `${prefix}/public/documents/file/${crypto.randomUUID()}`
+  const storage = bucket()
+  await storage.put(privateOrphan, 'private')
+  await storage.put(publicOrphan, 'public')
+
+  await runInDurableObject(stub, async (instance, { storage: sqlite }) => {
+    const list = storage.list.bind(storage)
+
+    const pages = vi
+      .spyOn(storage, 'list')
+      .mockImplementation(async (options) => {
+        const page = await list(options)
+
+        for (const file of page.objects) {
+          Object.defineProperty(file, 'uploaded', { value: new Date(0) })
+        }
+
+        return page
+      })
+
+    try {
+      await expect(instance.cleanInTransaction(original.id)).rejects.toThrow(
+        'outside the Durable Object storage transaction',
+      )
+
+      expect(await storage.head(original.key ?? '')).not.toBeNull()
+      sqlite.sql.exec('INSERT INTO archived_documents SELECT * FROM documents')
+      sqlite.sql.exec('DELETE FROM documents')
+      expect(await instance.clean()).toBe(2)
+    } finally {
+      pages.mockRestore()
+    }
+  })
+
+  expect(await (await storage.get(original.key ?? ''))?.text()).toBe(
+    '%PDF-1.7\nobject',
+  )
+
+  expect(await other.read(otherFile.id)).toBe('%PDF-1.7\nobject')
+  expect(await storage.head(privateOrphan)).toBeNull()
+  expect(await storage.head(publicOrphan)).toBeNull()
+})

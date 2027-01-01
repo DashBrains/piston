@@ -68,6 +68,7 @@ test.each([
   ['app/models/model.ts', 'Model', 'Piston'],
   ['app/objects/durable_object.ts', 'DurableObject', 'Piston'],
   ['app/models/stored_file.ts', 'StoredFile', 'Piston'],
+  ['app/models/public_stored_file.ts', 'PublicStoredFile', 'Piston'],
 ])('%s is rejected because the name is taken', (file, name, owner) => {
   addFile(file)
 
@@ -91,6 +92,9 @@ test('every value that core exports is autoloaded', () => {
   expect(reservedPistonNames.has('bucket')).toBe(true)
   expect(reservedPistonNames.has('file')).toBe(true)
   expect(reservedPistonNames.has('StoredFile')).toBe(true)
+  expect(reservedPistonNames.has('PublicStoredFile')).toBe(true)
+  expect(reservedPistonNames.has('publicFiles')).toBe(true)
+  expect(reservedPistonNames.has('removeUnusedFiles')).toBe(true)
 })
 
 test('findObjectClasses finds concrete classes in app/objects/ and its subfolders', () => {

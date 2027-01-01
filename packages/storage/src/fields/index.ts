@@ -1,3 +1,6 @@
 export { file } from './file-field.js'
 export type { FileField } from './file-field.js'
-export { StoredFile, StoredFileNotFound } from './stored-file.js'
+export { StoredFileNotFound } from '../files/index.js'
+export { PublicStoredFile, StoredFile } from './stored-file.js'
+export type { FileDetails, PublicFileDetails } from './stored-file.js'
+export { connectFileModels, removeUnusedFiles } from './remove-unused-files.js'

@@ -11,6 +11,7 @@ import {
 import path from 'node:path'
 import { type PreviewServer, createBuilder, preview } from 'vite'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { z } from 'zod'
 import { writeTypes } from '../src/autoload/index.js'
 import { piston } from '../src/vite/index.js'
 import { bin, fixtures, runPiston } from './support/models-fixture.js'
@@ -137,7 +138,9 @@ async function getBlob(baseUrl: string, key: string) {
 
   if (!response.ok) throw new Error(`GET answered ${response.status}.`)
 
-  return response.json()
+  return z
+    .object({ key: z.string(), body: z.string() })
+    .parse(await response.json())
 }
 
 test('piston dev provides the BUCKET binding without configuration', async () => {
@@ -234,15 +237,49 @@ test('rejects a declared BUCKET binding that is not an R2 bucket', async () => {
   )
 })
 
-test('db seed runs in the local worker with the BUCKET binding', async () => {
-  mkdirSync(path.join(root, 'db'), { recursive: true })
+test('seeds and their jobs generate public file URLs in the local Worker', async () => {
+  const app = JSON.parse(read('package.json')) as {
+    dependencies: Record<string, string>
+  }
+
+  app.dependencies['@pistonjs/jobs'] = 'workspace:*'
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify(app))
+
+  cpSync(path.join(fixtures, 'storage', 'db'), path.join(root, 'db'), {
+    recursive: true,
+  })
+
+  mkdirSync(path.join(root, 'app/jobs'))
+
+  writeFileSync(
+    path.join(root, 'app/jobs/record_note_url_job.ts'),
+    `import { z } from 'zod'
+
+export class RecordNoteUrlJob extends Job.args({ id: z.number() }) {
+  async perform() {
+    const invoice = await Invoice.find(this.args.id)
+    await bucket().put('from-job.txt', invoice.note?.url() ?? '')
+  }
+}
+`,
+  )
 
   writeFileSync(
     path.join(root, 'db/seeds.ts'),
-    "await bucket().put('seeded.txt', 'from seed')\n",
+    `const invoice = await Invoice.create({
+  number: '1',
+  pdf: new File(['%PDF-1.4'], 'invoice.pdf', { type: 'application/pdf' }),
+  note: new File(['from seed'], 'note.txt', { type: 'text/plain' }),
+})
+await bucket().put('from-seed.txt', invoice.note?.url() ?? '')
+await RecordNoteUrlJob.later({ id: invoice.id })
+`,
   )
 
-  expect(await runPiston(root, ['db', 'seed'])).toEqual({
+  const migration = await runPiston(root, ['db', 'migrate'])
+  expect(migration.status, migration.stderr).toBe(0)
+
+  expect(await runPiston(root, ['db', 'seed'], 45_000)).toEqual({
     status: 0,
     stdout: 'Seeded database from db/seeds.ts.',
     stderr: '',
@@ -255,10 +292,17 @@ test('db seed runs in the local worker with the BUCKET binding', async () => {
 
   if (url === undefined) throw new Error('The preview server is not listening.')
 
-  expect(await getBlob(url, 'seeded.txt')).toEqual({
-    key: 'seeded.txt',
-    body: 'from seed',
+  const seeded = await getBlob(url, 'from-seed.txt')
+  expect(seeded.body).toMatch(/^\/media\/invoices\/note\//)
+
+  expect(await getBlob(url, 'from-job.txt')).toEqual({
+    key: 'from-job.txt',
+    body: seeded.body,
   })
+
+  const publicResponse = await fetch(new URL(seeded.body, url))
+  expect(publicResponse.status).toBe(200)
+  expect(await publicResponse.text()).toBe('from seed')
 })
 
 test('db migrate, db seed and piston dev share the configured D1 and R2 state', async () => {
@@ -357,7 +401,7 @@ export default routes((r) => {
   }
 })
 
-test('storage without database autoloads bucket without file or StoredFile', async () => {
+test('storage without database autoloads bucket and publicFiles without model fields', async () => {
   for (const folder of ['app/models', 'app/objects']) {
     rmSync(path.join(root, folder), { recursive: true })
   }
@@ -379,6 +423,7 @@ test('storage without database autoloads bucket without file or StoredFile', asy
   const names = read('.piston/names.ts')
   expect(names).toContain("'@pistonjs/storage'")
   expect(names).toContain('BUCKET: R2Bucket')
+  expect(names).toMatch(/export import publicFiles = module\d+\.publicFiles/)
   expect(names).not.toContain('@pistonjs/storage/fields')
   expect(names).not.toContain('StoredFile')
   expect(names).not.toContain('DB: D1Database')

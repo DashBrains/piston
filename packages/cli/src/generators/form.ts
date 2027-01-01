@@ -1,5 +1,5 @@
 import { findAppClasses } from '../autoload/app-classes.js'
-import { parseFields, type ScalarField } from './fields.js'
+import { parseFields, type ValueField } from './fields.js'
 import { generatorName, requireAvailable } from './names.js'
 import { fieldClass, propertyLines, sample } from './templates.js'
 import { FilePlan, type WriteOptions } from './writer.js'
@@ -13,7 +13,7 @@ export async function generateFormFiles(
   const name = generatorName(input, 'form')
 
   const fields = parseFields(arguments_, 'form').filter(
-    (field): field is ScalarField => field.type !== 'references',
+    (field): field is ValueField => field.type !== 'references',
   )
 
   requireAvailable(name, findAppClasses(root))

@@ -34,7 +34,7 @@ export function convertField(
   )
 }
 
-function holdsFile(type: Type): boolean {
+export function holdsFile(type: Type): boolean {
   const def = defOf(unwrap(type))
 
   return def.type === 'file' || (def.type === 'array' && holdsFile(def.element))
@@ -44,7 +44,7 @@ function holdsFile(type: Type): boolean {
  * A browser sends a nameless, empty file for an input where nobody chose one.
  * workerd reads that as an empty text.
  */
-function isBlankFile(value: unknown): boolean {
+export function isBlankFile(value: unknown): boolean {
   return (
     value === '' ||
     (value instanceof File && value.name === '' && value.size === 0)

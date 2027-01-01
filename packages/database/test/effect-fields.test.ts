@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   type AnyField,
   type FieldEffects,
+  type FieldLocation,
   Model,
   string,
 } from '../src/index.js'
@@ -23,7 +24,8 @@ it('keeps row values immutable and runs field effects only for edits to the fiel
   const remove = vi.fn<FieldEffects['remove']>().mockResolvedValue(undefined)
 
   const prepare = vi.fn(
-    async (value: Reference) => new Reference(`saved:${value.id}`),
+    async (value: Reference, _location: FieldLocation) =>
+      new Reference(`saved:${value.id}`),
   )
 
   const field = {
@@ -40,33 +42,44 @@ it('keeps row values immutable and runs field effects only for edits to the fiel
       key: (value: unknown) =>
         value instanceof Reference ? value.id : undefined,
       prepare,
+      json: (value: unknown) =>
+        value instanceof Reference ? { reference: value.id } : value,
       remove,
     },
   } satisfies AnyField
 
-  class Item extends Model.fields({ title: string(), reference: field }) {}
+  class Item extends Model.fields({ title: string(), fileReference: field }) {}
 
   await d1.prepare('DROP TABLE IF EXISTS items').run()
 
   await d1
     .prepare(
-      'CREATE TABLE items (id INTEGER PRIMARY KEY, title TEXT, reference TEXT, created_at INTEGER, updated_at INTEGER)',
+      'CREATE TABLE items (id INTEGER PRIMARY KEY, title TEXT, file_reference TEXT, created_at INTEGER, updated_at INTEGER)',
     )
     .run()
 
   const original = new Reference('one')
-  const item = new Item({ title: 'First', reference: original })
-  expect(item.reference).toBe(original)
+  const item = new Item({ title: 'First', fileReference: original })
+  expect(item.fileReference).toBe(original)
+  expect(item.toJSON().fileReference).toStrictEqual({ reference: 'one' })
+  expect(new Item({}).toJSON().fileReference).toBeNull()
   await item.save()
-  expect(item.reference).toBeInstanceOf(Reference)
-  expect(item.reference?.id).toBe('saved:one')
-  expect(prepare).toHaveBeenCalledOnce()
+  expect(item.fileReference).toBeInstanceOf(Reference)
+  expect(item.fileReference?.id).toBe('saved:one')
+  expect(item.toJSON().fileReference).toStrictEqual({ reference: 'saved:one' })
+
+  expect(prepare).toHaveBeenCalledExactlyOnceWith(original, {
+    objectId: undefined,
+    table: 'items',
+    column: 'file_reference',
+    isInTransaction: false,
+  })
 
   const query = vi.spyOn(d1, 'prepare')
   const batch = vi.spyOn(d1, 'batch')
 
   try {
-    item.reference = new Reference('saved:one')
+    item.fileReference = new Reference('saved:one')
     await item.save()
     expect(query).not.toHaveBeenCalled()
     expect(prepare).toHaveBeenCalledOnce()
@@ -76,10 +89,10 @@ it('keeps row values immutable and runs field effects only for edits to the fiel
     expect(batch).not.toHaveBeenCalled()
     expect(prepare).toHaveBeenCalledOnce()
 
-    await item.update({ reference: new Reference('two') })
+    await item.update({ fileReference: new Reference('two') })
     expect(prepare).toHaveBeenCalledTimes(2)
     expect(remove).toHaveBeenCalledExactlyOnceWith(['saved:one'])
-    expect((await Item.find(item.id)).reference?.id).toBe('saved:two')
+    expect((await Item.find(item.id)).fileReference?.id).toBe('saved:two')
   } finally {
     query.mockRestore()
     batch.mockRestore()

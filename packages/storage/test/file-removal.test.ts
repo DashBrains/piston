@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { expect, it, vi } from 'vitest'
 import { bucket } from '../src/index.js'
-import { removeFiles, removeObjectFiles } from '../src/fields/file-storage.js'
+import { removeFiles, removeObjectFiles } from '../src/bucket-files.js'
 
 it('removes keys in batches of at most 1000 and continues after a batch failure', async () => {
   const keys = Array.from(
@@ -38,7 +38,7 @@ it('continues at the R2 cursor when a truncated page is empty', async () => {
   }
 
   const id = namespace.newUniqueId()
-  const prefix = `objects/${id.toString()}/files/`
+  const prefix = `objects/${id.toString()}/`
   const storage = bucket()
   const key = `${prefix}file`
   const file = await storage.put(key, 'file')
@@ -75,7 +75,7 @@ it('keeps listing files after deleting a truncated page', async () => {
   }
 
   const id = namespace.newUniqueId()
-  const prefix = `objects/${id.toString()}/files/`
+  const prefix = `objects/${id.toString()}/`
   const storage = bucket()
   await storage.put(`${prefix}first`, 'first')
   await storage.put(`${prefix}second`, 'second')

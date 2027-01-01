@@ -1,22 +1,28 @@
 import { type FieldEffects } from '@pistonjs/database'
-import { type NotNull } from 'drizzle-orm'
+import { type $Type, type NotNull } from 'drizzle-orm'
 import {
   type SQLiteColumnBuilderBase,
   customType,
 } from 'drizzle-orm/sqlite-core'
 import { type RefinementCtx, type ZodFile, custom, file as zodFile } from 'zod'
-import { removeFiles, storeFile } from './file-storage.js'
+import { removeFiles } from '../bucket-files.js'
 import {
   acceptedTypes,
   claimedType,
   detectType,
   normalizedType,
-} from './media-types.js'
+} from '../files/index.js'
+import { storeFile } from './file-storage.js'
 import {
+  type FileDetails,
+  type PublicFileDetails,
+  type PublicStoredFile,
   StoredFile,
+  fileVisibility,
   fromFile,
   fromMetadata,
   pendingFile,
+  savedKey,
   storedMetadata,
 } from './stored-file.js'
 
@@ -34,10 +40,19 @@ const column = customType<{ data: StoredFile; driverData: string }>({
   fromDriver: (value) => StoredFile[fromMetadata](JSON.parse(value)),
 })
 
+const publicColumn = customType<{ data: PublicStoredFile; driverData: string }>(
+  {
+    dataType: () => 'text',
+    toDriver: (value) => JSON.stringify(value[storedMetadata]()),
+    fromDriver: (value) => StoredFile[fromMetadata](JSON.parse(value), true),
+  },
+)
+
 interface Rules {
   readonly maximum: number
   readonly types?: readonly string[]
   readonly required?: boolean
+  readonly isPublic?: boolean
 }
 
 export class FileField<
@@ -47,6 +62,9 @@ export class FileField<
   declare readonly _: B
   declare readonly '~values': File | StoredFile
   declare readonly '~request': File
+  declare readonly '~json': B['_'] extends { $type: PublicStoredFile }
+    ? PublicFileDetails
+    : FileDetails
 
   readonly '~effects': FieldEffects
   readonly isRequiredText = false
@@ -57,6 +75,7 @@ export class FileField<
     readonly isHidden: Hidden,
   ) {
     this.#rules = rules
+    const isPublic = rules.isPublic ?? false
 
     this['~effects'] = {
       value: custom<StoredFile>((value) => value instanceof StoredFile, {
@@ -67,12 +86,27 @@ export class FileField<
 
         if (type === undefined) return value
 
-        return source === undefined ? value : StoredFile[fromFile](source, type)
+        return source === undefined
+          ? value
+          : StoredFile[fromFile](source, type, isPublic)
       }),
       assign: (value) =>
-        value instanceof File ? StoredFile[fromFile](value) : value,
-      key: (value) => (value instanceof StoredFile ? value.key : undefined),
-      prepare: storeFile,
+        value instanceof File
+          ? StoredFile[fromFile](value, undefined, isPublic)
+          : value instanceof StoredFile
+            ? value[fileVisibility](isPublic)
+            : value,
+      key: (value) =>
+        value instanceof StoredFile ? value[savedKey]() : undefined,
+      prepare(value: StoredFile, location) {
+        return storeFile(value, location, isPublic)
+      },
+      json: (value) => {
+        if (!(value instanceof StoredFile)) return value
+        if (isPublic) return value.toJSON()
+
+        return StoredFile.prototype.toJSON.call(value)
+      },
       remove: removeFiles,
     }
   }
@@ -103,12 +137,19 @@ export class FileField<
     return new FileField(this.#rules, true)
   }
 
+  /** Lets the application's public file route serve the file. */
+  public(): FileField<$Type<B, PublicStoredFile>, Hidden> {
+    return new FileField({ ...this.#rules, isPublic: true }, this.isHidden)
+  }
+
   initialValue(): null {
     return null
   }
 
-  toColumn(name: string): ReturnType<typeof column> {
-    const built = column(name)
+  toColumn(
+    name: string,
+  ): ReturnType<typeof column> | ReturnType<typeof publicColumn> {
+    const built = this.#rules.isPublic ? publicColumn(name) : column(name)
 
     return this.#rules.required ? built.notNull() : built
   }

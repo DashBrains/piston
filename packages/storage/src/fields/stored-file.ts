@@ -1,7 +1,12 @@
 import { bucket } from '../bucket.js'
-import { fileName } from './file-name.js'
-import { fileResponse } from './file-response.js'
-import { claimedType } from './media-types.js'
+import { pathForPublicKey } from '../file-keys.js'
+import {
+  StoredFileNotFound,
+  claimedType,
+  fileName,
+  fileResponse,
+} from '../files/index.js'
+import { publicFileURL, requirePublicFileURL } from '../public-files.js'
 
 export interface FileDetails {
   readonly name: string
@@ -25,34 +30,71 @@ type FileState =
 export const fromFile = Symbol('fromFile')
 export const fromMetadata = Symbol('fromMetadata')
 export const pendingFile = Symbol('pendingFile')
+export const fileVisibility = Symbol('fileVisibility')
+export const savedKey = Symbol('savedKey')
 export const storedMetadata = Symbol('storedMetadata')
-
-export class StoredFileNotFound extends Error {
-  override readonly name = 'StoredFileNotFound'
-
-  constructor(readonly key: string) {
-    super(`The stored file at ${key} was not found in BUCKET.`)
-  }
-}
 
 /** A model file. Its key and checksum become available after the first save. */
 export class StoredFile {
   readonly #state: FileState
+  readonly #copyOnSave: boolean
 
-  private constructor(state: FileState) {
+  protected constructor(state: FileState, copyOnSave = false) {
     this.#state = state
+    this.#copyOnSave = copyOnSave
   }
 
-  static [fromFile](file: File, type = claimedType(file.type)): StoredFile {
-    return new StoredFile({
+  static [fromFile](
+    file: File,
+    type = claimedType(file.type),
+    isPublic = false,
+  ): StoredFile {
+    const kind = isPublic ? PublicStoredFile : StoredFile
+
+    return new kind({
       kind: 'pending',
       file,
       details: { name: fileName(file.name), type, size: file.size },
     })
   }
 
-  static [fromMetadata](metadata: StoredMetadata): StoredFile {
-    return new StoredFile({ kind: 'stored', details: { ...metadata } })
+  static [fromMetadata](
+    metadata: StoredMetadata,
+    isPublic: true,
+  ): PublicStoredFile
+  static [fromMetadata](
+    metadata: StoredMetadata,
+    isPublic?: boolean,
+  ): StoredFile
+  static [fromMetadata](
+    metadata: StoredMetadata,
+    isPublic = false,
+  ): StoredFile {
+    const kind = isPublic ? PublicStoredFile : StoredFile
+
+    return new kind({ kind: 'stored', details: { ...metadata } })
+  }
+
+  [fileVisibility](isPublic: boolean): StoredFile {
+    const key = this.key
+
+    const copyOnSave =
+      key !== undefined && (pathForPublicKey(key) !== undefined) !== isPublic
+
+    if (
+      isPublic === this instanceof PublicStoredFile &&
+      copyOnSave === this.#copyOnSave
+    )
+      return this
+
+    const kind = isPublic ? PublicStoredFile : StoredFile
+
+    return new kind(this.#state, copyOnSave)
+  }
+
+  [savedKey](): string | undefined {
+    // An explicit assignment across visibilities stages a copy of the source.
+    return this.#copyOnSave ? undefined : this.key
   }
 
   get key(): string | undefined {
@@ -108,7 +150,9 @@ export class StoredFile {
   }
 
   async '~response'(request: Request): Promise<Response> {
-    return fileResponse(this[storedMetadata](), request)
+    const metadata = this[storedMetadata]()
+
+    return fileResponse(metadata.key, request, metadata)
   }
 
   async #body(): Promise<File | R2ObjectBody> {
@@ -122,5 +166,23 @@ export class StoredFile {
     if (stored === null) throw new StoredFileNotFound(key)
 
     return stored
+  }
+}
+
+export interface PublicFileDetails extends FileDetails {
+  readonly url?: string
+}
+
+/** A model file whose field allows the Worker to serve a public link. */
+export class PublicStoredFile extends StoredFile {
+  url(): string {
+    return requirePublicFileURL(this.key)
+  }
+
+  override toJSON(): PublicFileDetails {
+    const details = super.toJSON()
+    const url = publicFileURL(this.key)
+
+    return url === undefined ? details : { ...details, url }
   }
 }

@@ -1,6 +1,8 @@
 export class PhotosController extends ApplicationController {
   async create() {
-    return Photo.create(await this.params.permit(Photo, 'image'))
+    return Photo.create(
+      await this.params.permit(Photo, 'image', 'previewImage'),
+    )
   }
 
   async show() {

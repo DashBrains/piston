@@ -22,8 +22,9 @@ export default {
           name: 'tools',
           include: ['test/*.test.ts', 'test/generators/*.test.ts'],
           exclude: devServerTests,
-          // These tests build applications and start the Workers runtime.
-          testTimeout: 60_000,
+          // One test can build an application and run ten commands, which takes
+          // about 60 seconds on a slow CI machine.
+          testTimeout: 120_000,
         },
       },
       {

@@ -3,7 +3,9 @@ export {
   acceptsList,
   defOf,
   emptyValue,
+  holdsFile,
   innerType,
+  isBlankFile,
   toBoolean,
   unwrap,
 } from './convert.js'

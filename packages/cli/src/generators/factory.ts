@@ -58,6 +58,10 @@ function factoryEntry(
     }
   }
 
+  if (field.type === 'file') {
+    return { field, expression: sample(field), usesIndex: false }
+  }
+
   const value = scalarEntry(className, field)
 
   return value === undefined ? undefined : { field, ...value }

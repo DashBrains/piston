@@ -8,3 +8,4 @@ export {
 export { runInObject, runTimers, setObjectRunner } from './objects.js'
 export { factory, type Factory } from './factory.js'
 export { assertInvalid, assertRedirect, request } from './http/index.js'
+export { sampleFile } from './sample-file.js'

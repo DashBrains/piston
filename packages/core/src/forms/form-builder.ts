@@ -1,5 +1,10 @@
 import { type core } from 'zod'
-import { acceptsList, emptyValue } from '../params/index.js'
+import {
+  acceptsList,
+  emptyValue,
+  holdsFile,
+  isBlankFile,
+} from '../params/index.js'
 import {
   acceptsEmptyText,
   fieldText,
@@ -185,10 +190,13 @@ export class FormBuilder<Subject> implements Form<Subject> {
   } {
     const errors = this.errors(name)
 
+    const chooseAgain =
+      errors.length === 0 && name !== 'base' && this.#fileWasSubmitted(name)
+
     return {
       id: this.#errorId(name),
-      children: errors.join(' '),
-      hidden: errors.length === 0,
+      children: chooseAgain ? 'Choose the file again' : errors.join(' '),
+      hidden: errors.length === 0 && !chooseAgain,
     }
   }
 
@@ -202,11 +210,23 @@ export class FormBuilder<Subject> implements Form<Subject> {
         schema._zod.optin === undefined &&
         emptyValue(schema) === '' &&
         !acceptsEmptyText(schema),
-      ...(hasErrors && {
-        'aria-invalid': 'true' as const,
+      ...(hasErrors && { 'aria-invalid': 'true' as const }),
+      ...((hasErrors || this.#fileWasSubmitted(name)) && {
         'aria-describedby': this.#errorId(name),
       }),
     }
+  }
+
+  #fileWasSubmitted(name: FieldName<Subject>): boolean {
+    if (!this.#submission?.has(name)) return false
+
+    const sent = this.#submission.input.get(name)
+
+    if (sent?.source !== 'text' || !holdsFile(this.#schema(name))) return false
+
+    const files = Array.isArray(sent.value) ? sent.value : [sent.value]
+
+    return files.some((file) => file instanceof File && !isBlankFile(file))
   }
 
   #schema(name: FieldName<Subject>): core.$ZodType {
