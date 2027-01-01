@@ -1,28 +1,123 @@
 ---
 title: Application cache
-description: Keeping the result of slow work for a while.
+description: Store the result of slow work in D1 or Workers KV.
 features:
-  Cache the result of slow work: not designed
-  One refresh for many requests: not designed
-  Clearing when a record changes: not designed
+  cached() and uncache(): built
+  D1 store and cache generator: built
+  Workers KV store through CACHE: built
+  Empty cache in tests: built
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
-</Callout>
+`cached(key, duration, load)` returns a cached JSON value, or runs `load` on a miss and stores its result. `uncache(key)` removes the entry. Both functions come from `@pistonjs/storage/cache`, and Piston autoloads them when `@pistonjs/storage` is in `package.json`.
 
-An application cache stores the result of slow work so one call either returns the cached value or computes and saves it.
+```ts
+const rates = await cached('rates', '10 minutes', () => fetchRates())
+await uncache('rates')
+```
 
-## To settle
+- `load` runs only on a miss. When `load` throws, its error reaches the caller and Piston stores nothing.
+- A stored `null` counts as a hit.
+- The first caller receives the value after the JSON round trip, so every caller gets the same shape.
+- Durations use a whole number of seconds, minutes, hours or days, such as `'30 seconds'`, `'10 minutes'` or `'1 day'`. Zero, unknown units and durations too long for JavaScript timestamps fail before `load` runs.
 
-- Which backing store Piston uses by default
-- How one refresh serves many waiting requests
-- How a changed record invalidates its cached values
-- How the cache isolates values for each tenant
-- Whether `cache.fetch(key, { expiresIn: '10 minutes' }, load)` is the main call
+## Default store in D1
+
+By default, the cache stores entries in the application's D1 database (`DB`). Run the cache generator and apply its migration before calling `cached()`:
+
+```sh
+piston generate cache
+piston db migrate
+```
+
+`piston generate cache` requires `@pistonjs/storage` and `@pistonjs/database` in `package.json`. It writes `app/models/cached_value.ts` (`CachedValue`), a migration for the `cached_values` table in `db/migrate/` and `test/models/cached_value_test.ts`. Piston queries `cached_values` directly with SQL using those fixed table and column names, not through the model. If the table is missing, `cached()` and `uncache()` fail with an error telling you to run `piston generate cache` and `piston db migrate`.
+
+Each D1 write replaces the row for that key and, in the same batch, inspects up to 10 rows by primary key from a random start and deletes any that have expired. That keeps the table bounded without scanning every row on a request.
+
+## Switching to Workers KV
+
+To store cached values in [Workers KV](/docs/design/storage/kv) instead of D1, declare a KV namespace named `CACHE` in `cloudflare.config.ts`:
+
+```ts title="cloudflare.config.ts"
+import { bindings, defineWorker } from '@pistonjs/cli/config'
+
+export default {
+  worker: defineWorker({
+    name: 'shop',
+    env: {
+      CACHE: bindings.kv(),
+    },
+  }),
+}
+```
+
+When `CACHE` is a KV namespace, Piston uses it instead of `DB` and does not require the `cached_values` table. Declaring `CACHE` as another binding type fails `piston dev` and `vite build`, and `cached()` and `uncache()` refuse it at run time. If a Worker has neither `CACHE` nor `DB`, `cached()` and `uncache()` fail with an error naming both setup options.
+
+With KV, Piston passes the duration to KV as `expirationTtl` in seconds and saves the exact expiry timestamp in KV metadata, so an entry never counts as a hit past its requested duration.
+
+## Limits of each store
+
+Piston checks keys, durations and encoded UTF-8 byte sizes and throws a `RangeError` that names the key and limit when a call exceeds them.
+
+| Limit                                     | D1 (`DB`, default)                                                                                  | Workers KV (`CACHE`)                                                                                                                   |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Shortest duration                         | 1 second                                                                                            | 60 seconds ([Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/))                                                |
+| Longest duration                          | No practical limit                                                                                  | 2,147,483,647 seconds, about 68 years                                                                                                  |
+| Maximum key size                          | 512 UTF-8 bytes, non-empty                                                                          | 512 UTF-8 bytes, non-empty, and `.` and `..` are rejected ([Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/)) |
+| Maximum value size                        | 2 MB (2,000,000 bytes) per row ([D1 limits](https://developers.cloudflare.com/d1/platform/limits/)) | 25 MiB ([Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/))                                                    |
+| How long a deleted value can stay visible | Gone as soon as `uncache()` resolves                                                                | Up to 60 seconds or longer in other locations ([How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/))            |
+
+Both stores enforce the 512-byte key limit so an application can switch from D1 to KV without breaking existing keys.
+
+## Values allowed
+
+The cache stores only JSON values:
+
+- Strings, finite numbers, booleans and `null`
+- Arrays of JSON values
+- Plain objects with JSON values (properties whose value is `undefined` are left out)
+- Plain objects and arrays that a Durable Object method returned (the hidden `Symbol.dispose` function that Cloudflare adds to them is left out, so do not declare the cached value with `using`)
+
+TypeScript accepts interfaces and optional properties of JSON values without a string index signature. Anything else, such as a `Date`, model record, `Map`, class instance, function, `NaN`, `Infinity`, `bigint`, `symbol`, circular reference, array item that is `undefined` or `undefined` as the whole value, fails at compile time when TypeScript sees the type and at run time with a `TypeError` naming the key and path (for example `cached('rates') cannot store the Date at .updatedAt. Return a string, number, boolean, null, array or plain object.`).
+
+## Keys for records and tenants
+
+Put a record's `updatedAt` timestamp in the key to pick up changes automatically, or call `uncache()` after updating the record:
+
+```ts
+const summary = await cached(
+  `post:${post.id}:${post.updatedAt.getTime()}`,
+  '10 minutes',
+  () => summarizePost(post),
+)
+```
+
+Put the tenant identifier in the key to isolate tenants, such as `` `tenant:${tenantId}:rates` ``.
+
+## Concurrent misses and uncache
+
+Two requests that miss the same key at the same moment both run `load` and write their result. Cloudflare Workers forbids sharing an I/O promise between requests. When an application needs one refresh to serve many waiting requests, move that work into a [Durable Object](/docs/design/durable-objects#caching-inside-an-object) and call `this.cached()`, which uses the object's own storage and shares an in-flight refresh.
+
+If `uncache(key)` runs while another request's `load` is still running, the delete removes any old entry and the finishing `load` can still write its value afterward.
+
+## Testing
+
+Each test in `piston test` starts with an empty cache, whether the application uses D1 or a local `CACHE` KV namespace declared in `cloudflare.config.ts`:
+
+```ts title="test/models/cached_value_test.ts"
+import { expect, test } from 'vitest'
+
+test('cached reuses a value until it is removed', async () => {
+  expect(await cached('example', '1 minute', () => 'first')).toBe('first')
+  expect(await cached('example', '1 minute', () => 'second')).toBe('first')
+
+  await uncache('example')
+  expect(await cached('example', '1 minute', () => 'second')).toBe('second')
+})
+```
 
 ## References
 
-- [Rails: Low-level caching](https://guides.rubyonrails.org/caching_with_rails.html)
-- [Cruz: Caching](https://www.cruzjs.dev/advanced/caching/)
-- [Stratal: Caching](https://stratal.dev/integrations/caching/)
+- [Cloudflare D1 limits](https://developers.cloudflare.com/d1/platform/limits/)
+- [Cloudflare Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/)
+- [Cloudflare How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
+- [Rails low-level caching](https://guides.rubyonrails.org/caching_with_rails.html)

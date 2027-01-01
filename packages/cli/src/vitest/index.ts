@@ -27,8 +27,12 @@ import {
 import { scheduleFile } from '../schedules/read.js'
 import { storageBinding } from '../storage/binding.js'
 import { restartOnChange } from '../vite/restart.js'
-import { workerSettings } from '../worker-settings.js'
-import { readTestBindings } from './bindings.js'
+import { cloudflareConfigFile, workerSettings } from '../worker-settings.js'
+import {
+  formatUnsupportedBindings,
+  normalizeFilePath,
+  readTestBindings,
+} from './bindings.js'
 import { storageSetup, writeStorageSetup } from './storage-setup.js'
 
 /** Runs a Piston application's tests inside the Workers runtime. */
@@ -38,8 +42,9 @@ export function pistonTest(): PluginOption[] {
   let jobs = false
   let objects = false
   let storage = false
+  let readBindings: () => ReturnType<typeof readTestBindings>
   let objectClasses: AppClasses = new Map()
-  let bindings: Awaited<ReturnType<typeof readTestBindings>>
+  let testBindings: Awaited<ReturnType<typeof readTestBindings>>
 
   return [
     {
@@ -52,19 +57,15 @@ export function pistonTest(): PluginOption[] {
         objects = dependencies.has(objectsPackage)
         storage = dependencies.has(storagePackage)
 
-        objectClasses = findObjectClasses(
-          root,
-          findAppClasses(root),
-          dependencies,
-        )
+        const classes = findAppClasses(root)
+        const failedJobs = jobs && classes.has('FailedJob')
+        objectClasses = findObjectClasses(root, classes, dependencies)
 
-        const reserved = new Set([
-          ...(database ? [databaseBinding] : []),
-          ...(storage ? [storageBinding] : []),
-          ...(jobs ? ['JOBS', 'FAILED_JOBS'] : []),
-        ])
+        readBindings = () =>
+          readTestBindings(root, mode, { database, jobs, failedJobs, storage })
 
-        bindings = await readTestBindings(root, mode, reserved)
+        testBindings = await readBindings()
+
         await writeStorageSetup(root, { database, jobs, objects })
 
         return {
@@ -79,7 +80,14 @@ export function pistonTest(): PluginOption[] {
           },
         }
       },
-      configureVitest({ project }) {
+      configResolved(resolvedConfig) {
+        for (const file of testBindings?.files ?? []) {
+          if (!resolvedConfig.configFileDependencies.includes(file)) {
+            resolvedConfig.configFileDependencies.push(file)
+          }
+        }
+      },
+      configureVitest({ project, vitest }) {
         // Concurrent tests in one file share the same storage.
         project.config.maxConcurrency = 1
 
@@ -91,6 +99,33 @@ export function pistonTest(): PluginOption[] {
           setup,
           ...project.config.setupFiles.filter((file) => file !== setup),
         ]
+
+        if (testBindings !== undefined && testBindings.unsupported.length > 0) {
+          vitest.logger.warn(
+            formatUnsupportedBindings(testBindings.unsupported),
+          )
+        }
+
+        if (vitest.config.watch) {
+          const config = path.posix.join(root, cloudflareConfigFile)
+          const loaded = new Set(testBindings?.files)
+          vitest.vite.watcher.add([config, ...loaded])
+
+          // Vitest restarts by itself only for its own config file. It stops
+          // when the new configuration is wrong, so read the bindings first.
+          restartOnChange(
+            vitest.vite,
+            (event, changed) => {
+              const file = normalizeFilePath(changed)
+
+              // The watcher also reports files that exist as added.
+              return loaded.has(file)
+                ? event !== 'add'
+                : file === config && event !== 'unlink'
+            },
+            readBindings,
+          )
+        }
       },
       configureServer(server) {
         const migrations = path.posix.join(root, migrationsDirectory)
@@ -156,23 +191,33 @@ export function pistonTest(): PluginOption[] {
     },
     autoload({ tests: true }),
     // A function, because bindings and classes are known only after config.
-    cloudflareTest(() => ({
-      main: workerEntry,
-      miniflare: {
-        ...workerSettings,
-        ...(bindings !== undefined && { bindings }),
-        ...(database && {
-          d1Databases: { [databaseBinding]: databaseBinding },
-        }),
-        ...(storage && {
-          r2Buckets: { [storageBinding]: storageBinding },
-        }),
-        ...(objectClasses.size > 0 && {
-          additionalUnboundDurableObjects: [...objectClasses.keys()].map(
-            (className) => ({ className, useSQLite: true }),
-          ),
-        }),
-      },
-    })),
+    cloudflareTest(() => {
+      const kvNamespaces = testBindings?.kvNamespaces ?? {}
+
+      const r2Buckets = {
+        ...testBindings?.r2Buckets,
+        ...(storage && { [storageBinding]: storageBinding }),
+      }
+
+      return {
+        main: workerEntry,
+        miniflare: {
+          ...workerSettings,
+          ...(testBindings?.bindings !== undefined && {
+            bindings: testBindings.bindings,
+          }),
+          ...(database && {
+            d1Databases: { [databaseBinding]: databaseBinding },
+          }),
+          ...(Object.keys(kvNamespaces).length > 0 && { kvNamespaces }),
+          ...(Object.keys(r2Buckets).length > 0 && { r2Buckets }),
+          ...(objectClasses.size > 0 && {
+            additionalUnboundDurableObjects: [...objectClasses.keys()].map(
+              (className) => ({ className, useSQLite: true }),
+            ),
+          }),
+        },
+      }
+    }),
   ]
 }

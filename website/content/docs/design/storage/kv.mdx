@@ -1,25 +1,77 @@
 ---
 title: Key-value storage
-description: Small values that are read often and change rarely.
+description: Direct access to Workers KV through bindings declared in cloudflare.config.ts.
 features:
-  Typed keys and values: not designed
-  Delay after a write: not designed
+  Typed KV bindings from cloudflare.config.ts: built
+  Empty local KV namespaces in tests: built
 ---
 
-<Callout type="warn" title="Not designed yet">
-  This page holds a place for the feature and lists what the design must settle.
-</Callout>
+Piston adds no wrapper for Workers KV. Declare each namespace with `bindings.kv()` in `cloudflare.config.ts`, then call Cloudflare's `KVNamespace` object directly through `this.c.env` in a controller or `env` from `cloudflare:workers` elsewhere:
 
-KV reads are fast everywhere, and a write takes time to reach every location.
+```ts title="cloudflare.config.ts"
+import { bindings, defineWorker } from '@pistonjs/cli/config'
 
-## To settle
+export default {
+  worker: defineWorker({
+    name: 'shop',
+    env: {
+      FLAGS: bindings.kv(),
+    },
+  }),
+}
+```
 
-- How a collection declares its key and value type
-- How the API makes eventual consistency after a write visible
-- When an application should use KV, the application cache or a Durable Object
+```ts title="app/controllers/home_controller.ts"
+export class HomeController extends ApplicationController {
+  async index() {
+    const banner = await this.c.env.FLAGS.get('banner')
+    return { banner }
+  }
+}
+```
+
+Outside a controller, import `env` from `cloudflare:workers`:
+
+```ts
+import { env } from 'cloudflare:workers'
+
+await env.FLAGS.put('banner', 'Closed on Monday')
+```
+
+Running `piston types`, `piston dev`, `piston test` or a build adds every declared KV binding to `Cloudflare.Env` with type `KVNamespace`. Because Piston wraps none of its methods, the [Cloudflare Workers KV API](https://developers.cloudflare.com/kv/api/) applies as written.
+
+## Limits and eventual consistency
+
+Workers KV caches reads near visitors and propagates writes and deletes asynchronously. A write or delete is visible right away in the location that made it, and can take up to 60 seconds or longer to reach other locations ([How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/)).
+
+Cloudflare sets a 512-byte key limit, a 25 MiB value limit, a 60-second minimum `expirationTtl` and a limit of one write per second to the same key ([Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/)).
+
+## Choosing KV, the cache or a Durable Object
+
+| Store                                           | Choose it when                                                                                                                                                         |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workers KV directly                             | You store small values that many locations read often and change rarely, such as feature flags or banners, or you need KV methods such as `list()` or non-JSON values. |
+| [Application cache](/docs/design/storage/cache) | You cache recomputable JSON results with an expiry time. It starts on D1 and switches to KV when you declare `CACHE: bindings.kv()`.                                   |
+| [Durable Object](/docs/design/durable-objects)  | You need strongly consistent reads and writes, counters, coordination or one refresh shared by many waiting requests through `this.cached()`.                          |
+
+## Testing
+
+Every `bindings.kv()` declared in `cloudflare.config.ts` exists in `piston test` as a local namespace, even when `@pistonjs/storage` is not installed. Piston ignores namespace IDs and remote development options so tests never reach Cloudflare. Local storage resets before each test attempt, so every test starts with empty KV namespaces:
+
+```ts title="test/controllers/home_controller_test.ts"
+import { env } from 'cloudflare:workers'
+import { expect, test } from 'vitest'
+
+test('shows the banner from KV', async () => {
+  await env.FLAGS.put('banner', 'Closed on Monday')
+
+  const response = await request.json.get('/')
+  expect(await response.json()).toEqual({ banner: 'Closed on Monday' })
+})
+```
 
 ## References
 
-- [Void: Key-value storage](https://void.cloud/guide/kv)
-- [Cruz: KV](https://www.cruzjs.dev/cloudflare/kv/)
-- [Cloudflare: How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
+- [Cloudflare How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
+- [Cloudflare Workers KV API](https://developers.cloudflare.com/kv/api/)
+- [Cloudflare Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/)

@@ -132,6 +132,16 @@ test('storage names autoload conditionally and allow local imports, variables an
     'import { bucket } from "@pistonjs/storage";',
   )
 
+  expect(withNames("cached('a', '1 minute', load)", storageOnly)).toBe(
+    'import { cached } from "@pistonjs/storage/cache";',
+  )
+
+  expect(withNames("uncache('a')", storageOnly)).toBe(
+    'import { uncache } from "@pistonjs/storage/cache";',
+  )
+
+  expect(withNames("cached('a', '1 minute', load)", pistonNames)).toBe('')
+
   expect(withNames('const field = file()', storageOnly)).toBe('')
 
   expect(withNames('const field = file()', storageAndDatabase)).toBe(

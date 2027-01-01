@@ -3,7 +3,7 @@ title: R2 buckets
 description: Direct access to R2 through bucket().
 features:
   bucket(): built
-  Several buckets: designed
+  Several buckets: built
   Files for one tenant: built
 ---
 
@@ -18,15 +18,38 @@ Piston wraps none of its methods, so the [Cloudflare R2 Workers API documentatio
 
 An application with `@pistonjs/storage` in `package.json` gets the `BUCKET` binding in `piston dev`, tests, seeds and builds without configuration. Each test starts with an empty bucket. To keep your own settings, such as the name of an existing bucket, declare `BUCKET` as an R2 binding in `cloudflare.config.ts`. Declaring `BUCKET` as another binding type fails the build.
 
-Model [attachments](/docs/design/storage/attachments) use the `files/` and `objects/` prefixes. Do not store your own keys under `files/` or `objects/`.
-
-## Inside a Durable Object
-
-`bucket()` returns the same bucket everywhere. Attachments inside a Durable Object get keys under `objects/<object id>/files/`, and destroying a registered object deletes everything under that prefix. Keys that you write with `bucket()` do not get a prefix automatically, so add the object's ID yourself under another prefix when two objects could pick the same key.
+Model [attachments](/docs/design/storage/attachments) use the `files/`, `public/` and `objects/` prefixes. Do not store your own keys under those prefixes.
 
 ## Several buckets
 
-Extra buckets are planned. You will declare them in `cloudflare.config.ts` with Cloudflare's `bindings.r2()`, and `bucket('BACKUPS')` will accept only declared names. Piston will not scan code to discover bucket names.
+Declare extra buckets in `cloudflare.config.ts` with `bindings.r2()`, then pass the binding name to `bucket()`:
+
+```ts title="cloudflare.config.ts"
+import { bindings, defineWorker } from '@pistonjs/cli/config'
+
+export default {
+  worker: defineWorker({
+    name: 'shop',
+    env: {
+      BACKUPS: bindings.r2({ name: 'shop-backups' }),
+    },
+  }),
+}
+```
+
+```ts
+await bucket('BACKUPS').put('2026-06-01.sql', dump)
+```
+
+`bucket()` with no argument still returns the default `BUCKET` binding. TypeScript accepts only the binding names of R2 buckets declared in `cloudflare.config.ts` and offers completion for them. Without a `cloudflare.config.ts` file, or when it declares no R2 buckets, `bucket()` accepts only no argument. At run time, an undeclared name or a binding of another type throws an error that shows the `bindings.r2()` line to add to `cloudflare.config.ts`.
+
+In `piston test`, every declared `bindings.r2()` bucket exists locally and starts empty on each test. Piston ignores remote bucket names and remote development options so tests stay local.
+
+File fields (`file()`), public files (`publicFiles()`) and unused-file cleanup (`removeUnusedFiles()`) keep using the default `BUCKET` binding.
+
+## Inside a Durable Object
+
+`bucket()` returns the same bucket everywhere. Attachments inside a Durable Object get keys under `objects/<object id>/files/` or `objects/<object id>/public/`, and destroying a registered object deletes everything under that prefix. Keys that you write with `bucket()` do not get a prefix automatically, so add the object's ID yourself under another prefix when two objects could pick the same key.
 
 ## Open questions
 

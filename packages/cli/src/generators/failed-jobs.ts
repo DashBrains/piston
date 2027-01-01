@@ -1,11 +1,7 @@
 import { findAppClasses, findFactories } from '../autoload/app-classes.js'
-import { writeModelPlan } from './model.js'
+import { type ModelOptions, writeModelPlan } from './model.js'
 import { requireGeneratedNames } from './names.js'
-import { FilePlan, type GeneratedFile, type WriteOptions } from './writer.js'
-
-export interface FailedJobOptions extends WriteOptions {
-  readonly 'no-migration'?: boolean | undefined
-}
+import { FilePlan, type GeneratedFile } from './writer.js'
 
 const modelContent = [
   'export class FailedJob extends ApplicationModel.fields({',
@@ -131,7 +127,7 @@ const testContent = [
 
 export async function generateFailedJobFiles(
   root: string,
-  options: FailedJobOptions,
+  options: ModelOptions,
 ): Promise<void> {
   const classes = findAppClasses(root)
   const factories = findFactories(root, classes)

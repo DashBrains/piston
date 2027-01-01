@@ -4,6 +4,7 @@ import { dbMigrate } from './db-migrate.js'
 import { dbReset } from './db-reset.js'
 import { dbSeed } from './db-seed.js'
 import { dev } from './dev.js'
+import { generateCache } from './generate-cache.js'
 import { generateChannel } from './generate-channel.js'
 import { generateController } from './generate-controller.js'
 import { generateError } from './generate-error.js'
@@ -35,6 +36,7 @@ const commands: readonly Command[] = [
   generateError,
   generateJob,
   generateFailedJobs,
+  generateCache,
   generateFileCleanup,
   generateObject,
   generateChannel,

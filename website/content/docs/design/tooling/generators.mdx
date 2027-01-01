@@ -10,6 +10,7 @@ features:
   Scaffold generator: built
   Job generator: built
   Failed jobs generator: built
+  Cache generator: built
   File cleanup generator: built
   Object generator: built
   Channel generator: built
@@ -22,7 +23,7 @@ features:
 
 `create-piston [directory]` creates a minimal Piston application, initializes Git, installs its packages and prints the next commands for the active package manager. It refuses to write into a folder that already holds files, never deletes files in the target folder, and creates each file exclusively (`wx`) so existing files and broken symbolic links are never replaced.
 
-Piston's packages are awaiting their first npm release. To try `create-piston` today, run it from a local checkout. It packs `@pistonjs/core`, `@pistonjs/database`, `@pistonjs/jobs`, `@pistonjs/objects` and `@pistonjs/cli` into `.piston-local/` in the new application so it can install outside the monorepo. After the release, use this npm command.
+Piston's packages are awaiting their first npm release. To try `create-piston` today, run it from a local checkout. It packs `@pistonjs/core`, `@pistonjs/database`, `@pistonjs/jobs`, `@pistonjs/objects`, `@pistonjs/storage` and `@pistonjs/cli` into `.piston-local/` in the new application so it can install outside the monorepo. After the release, use this npm command.
 
 ```sh
 npm create piston@latest my-app
@@ -58,6 +59,7 @@ piston generate form Login email:string:required password:string:required:min=8
 piston generate error PlanLimitReached --status 402
 piston generate job FetchFeed feedId:integer url:string:max=500
 piston generate failed-jobs
+piston generate cache
 piston generate file-cleanup
 piston generate object LiveScores today refresh
 piston generate channel Room body:string:required:max=2000
@@ -72,6 +74,8 @@ The form command creates `app/forms/login_form.ts` and a test. The error command
 The job command requires `@pistonjs/jobs` in `package.json`. It creates `app/jobs/fetch_feed_job.ts`, `test/jobs/fetch_feed_job_test.ts`, and `app/jobs/application_job.ts` when it is missing. `FetchFeed` and `FetchFeedJob` name the same class. The generated job has an empty `perform()` method, and its test enqueues sample arguments with `later`, checks them with `assertEnqueued` and runs `runJobs()`.
 
 The failed-jobs command requires `@pistonjs/database` and `@pistonjs/jobs` in `package.json`. It writes `app/models/failed_job.ts`, its migration, `test/factories/failed_job_factory.ts` and `test/models/failed_job_test.ts`. It supports `--no-migration`, `--force`, `--skip` and `--dry-run`. Run `piston db migrate` to apply the migration. See [Failed jobs](/docs/design/jobs/failed-jobs).
+
+The cache command requires `@pistonjs/storage` and `@pistonjs/database` in `package.json`. It writes `app/models/cached_value.ts`, its migration and `test/models/cached_value_test.ts`. It supports `--no-migration`, `--force`, `--skip` and `--dry-run`. Run `piston db migrate` to apply the migration. See [Application cache](/docs/design/storage/cache).
 
 The file-cleanup command requires `@pistonjs/database`, `@pistonjs/jobs` and `@pistonjs/storage` in `package.json`. It scans `app/models/` for D1 models with file fields (excluding models in a Durable Object's `static models`), writes `app/jobs/clean_up_files_job.ts` with one `removeUnusedFiles(...)` call per model, `test/jobs/clean_up_files_job_test.ts` and `app/jobs/application_job.ts` when missing, and adds `every.day({ at: '03:00' }).run(CleanUpFilesJob)` to `config/schedule.ts` (or prints the line when `config/schedule.ts` has a custom shape). It supports `--force`, `--skip` and `--dry-run`, and writes nothing when no D1 model has a file field. See [Clean-up of unused files](/docs/design/storage/attachments#clean-up-of-unused-files).
 

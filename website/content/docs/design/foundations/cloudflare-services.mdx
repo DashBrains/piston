@@ -1,26 +1,30 @@
 ---
 title: Cloudflare services
-description: Planned way to use any Cloudflare service without wiring.
+description: How Piston applications reach Cloudflare services through helpers and bindings.
 features:
-  kv() and ai(): designed
-  Bindings added by the build: designed
+  bucket(): built
   Explicit bindings in Cloudflare config: built
+  ai(): designed
+  Bindings added by the build: designed
 ---
 
-<Callout title="Draft">
-  The binding helpers and automatic binding discovery are planned. Explicit
-  Cloudflare bindings work today.
+<Callout title="Status">
+  Explicit bindings in `cloudflare.config.ts` and `bucket()` work today. Piston
+  does not add a `kv()` helper. The `ai()` helper and automatic binding
+  discovery for it remain planned.
 </Callout>
 
-The planned helpers add bindings and return Cloudflare's objects with their types.
+`bucket()` from `@pistonjs/storage` returns Cloudflare's `R2Bucket` for the default `BUCKET` binding or a declared [R2 bucket](/docs/design/storage/r2) name. For [Workers KV](/docs/design/storage/kv), Piston adds no `kv()` helper. Declare the namespace in `cloudflare.config.ts` and call it through `this.c.env` or `env` from `cloudflare:workers`.
 
 ```ts
 await bucket().put('exports/june.csv', csv)
-await kv().put('banner', 'Closed on Monday')
+await this.c.env.FLAGS.put('banner', 'Closed on Monday')
+
+// Planned helper for Workers AI
 const answer = await ai().run(model, { prompt })
 ```
 
-The planned build step would find these calls and add each binding to the application's configuration.
+`ai()` stays designed as a planned helper that would return Workers AI with its types and add its binding at build time.
 
 ## Other services
 

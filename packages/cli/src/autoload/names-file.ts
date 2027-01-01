@@ -80,6 +80,16 @@ export function renderNames(
     '    }',
     '  }',
     '}',
+    ...(packages.has(storagePackage) && hasCloudflareConfig
+      ? [
+          '',
+          `declare module '@pistonjs/storage' {`,
+          '  interface DeclaredBuckets {',
+          `    readonly names: import('@pistonjs/cli/config').ConfigBucketNames<typeof import('${importPath(cloudflareConfigFile)}').default>`,
+          '  }',
+          '}',
+        ]
+      : []),
     '',
   ].join('\n')
 }

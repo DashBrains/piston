@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util'
+import { type ModelOptions } from '../generators/model.js'
 import { type WriteOptions } from '../generators/writer.js'
 
 interface GeneratorArgs {
@@ -10,6 +11,31 @@ interface GeneratorArgs {
     readonly 'no-migration': boolean
     readonly 'force-plural': boolean
   }
+}
+
+export function fixedModelOptions(args: string[]): ModelOptions | undefined {
+  try {
+    const { positionals, values } = parseArgs({
+      args,
+      options: {
+        force: { type: 'boolean', short: 'f' },
+        skip: { type: 'boolean', short: 's' },
+        'dry-run': { type: 'boolean' },
+        'no-migration': { type: 'boolean' },
+      },
+      allowPositionals: true,
+    })
+
+    if (positionals.length === 0 && !(values.force && values.skip)) {
+      return values
+    }
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+
+    process.stderr.write(`${error.message}\n`)
+  }
+
+  return undefined
 }
 
 export function generatorArgs(
