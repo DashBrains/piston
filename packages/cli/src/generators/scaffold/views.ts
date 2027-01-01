@@ -1,7 +1,7 @@
 import { appNameOf } from '../../autoload/app-classes.js'
 import { literal } from '../field-values.js'
 import { type ParsedField } from '../fields.js'
-import { visible } from '../model-action.js'
+import { downloadActions, isPublicImage, visible } from '../model-action.js'
 import { type ModelController } from '../model-controller.js'
 import { sentenceCase } from '../template-layout.js'
 import { type GeneratedFile } from '../writer.js'
@@ -40,6 +40,11 @@ export function scaffoldViews(subject: ModelController): Views {
         : `record.${label.name} ?? ${fallback}`
 
   const details = fields.filter((field) => visible(field) && field !== label)
+  const hasFiles = fields.some((field) => field.type === 'file')
+
+  const downloads = new Map(
+    downloadActions(fields).map(({ field, action }) => [field.name, action]),
+  )
 
   function view(
     page: Page,
@@ -98,7 +103,7 @@ ${link(route('show'), `{${heading}}`, '              ')}
             ? ''
             : `
         <dl>
-${details.map(detail).join('\n')}
+${details.map((field) => detail(field, controller, downloads)).join('\n')}
         </dl>`
         }
       </article>
@@ -132,6 +137,19 @@ ${link(route('show'), `Back to ${lowerSingle}`, '        ')}
     </>`,
   )
 
+  const formOpen = hasFiles
+    ? [
+        '    <form',
+        '      action={method ? `${action}?_method=${method}` : action}',
+        '      method="post"',
+        '      encType="multipart/form-data"',
+        '    >',
+      ].join('\n')
+    : [
+        '    <form action={action} method="post">',
+        '      {method && <input type="hidden" name="_method" value={method} />}',
+      ].join('\n')
+
   return {
     index,
     show,
@@ -159,8 +177,7 @@ ${link(route('index'), `Back to ${lowerMany}`, '        ')}
   method?: 'PATCH'
   form: ${formType}
 }`,
-      `    <form action={action} method="post">
-      {method && <input type="hidden" name="_method" value={method} />}
+      `${formOpen}
       {form.errors('base').length > 0 && (
         <p role="alert">{form.errors('base').join(' ')}</p>
       )}${
@@ -181,8 +198,31 @@ function fieldLabel(inputName: string): string {
   )
 }
 
-function detail(field: ParsedField): string {
+function detail(
+  field: ParsedField,
+  controller: string,
+  downloads: ReadonlyMap<string, string>,
+): string {
   const property = `record.${field.inputName}`
+
+  if (field.type === 'file') {
+    const body = field.public
+      ? isPublicImage(field)
+        ? `<img src={${property}.url()} alt={${property}.name} />`
+        : `<a href={${property}.url()}>{${property}.name}</a>`
+      : `<a href={pathTo(${controller}, ${literal(downloads.get(field.name) ?? field.name)}, record.id)}>{${property}.name}</a>`
+
+    const content = field.required
+      ? `            ${body}`
+      : `            {${property} && (${body})}`
+
+    return [
+      `          <dt>${fieldLabel(field.inputName)}</dt>`,
+      '          <dd>',
+      content,
+      '          </dd>',
+    ].join('\n')
+  }
 
   const value =
     field.type === 'datetime'
@@ -198,6 +238,7 @@ function detail(field: ParsedField): string {
 function formField(field: ParsedField): string {
   const { inputName } = field
   const key = literal(inputName)
+  const label = fieldLabel(inputName)
 
   const control =
     field.type === 'text'
@@ -220,9 +261,21 @@ function formField(field: ParsedField): string {
           true,
         )
 
+  const remove =
+    field.type === 'file' && !field.required
+      ? [
+          "        {method === 'PATCH' && (",
+          '          <label>',
+          `            <input type="checkbox" name="remove_${inputName}" value="true" />`,
+          `            Remove ${label.toLowerCase()}`,
+          '          </label>',
+          '        )}',
+        ]
+      : []
+
   return [
     '      <div>',
-    `        <label {...form.label(${key})}>${fieldLabel(inputName)}</label>`,
+    `        <label {...form.label(${key})}>${label}</label>`,
     ...(field.type === 'boolean'
       ? [
           tag(
@@ -234,6 +287,7 @@ function formField(field: ParsedField): string {
         ]
       : []),
     control,
+    ...remove,
     tag('        ', 'p', [`{...form.error(${key})}`], true),
     '      </div>',
   ].join('\n')

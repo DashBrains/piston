@@ -1,4 +1,5 @@
 import { snakeCase } from '@pistonjs/core/names'
+import { requireApplication, storagePackage } from '../application-packages.js'
 import {
   type AppClasses,
   factoriesDirectory,
@@ -30,6 +31,7 @@ export async function generateModelFiles(
 ): Promise<void> {
   const name = modelName(input, options['force-plural'])
   const fields = parseFields(arguments_, 'model')
+  requireStorageForFiles(root, fields)
   const classes = findAppClasses(root)
   const factories = findFactories(root, classes)
   const files = modelFiles(name, fields, classes, factories)
@@ -42,6 +44,15 @@ export async function generateModelFiles(
   const plan = new FilePlan(root, options)
   await plan.collect(files)
   await writeModelPlan(plan, files[0], options)
+}
+
+export function requireStorageForFiles(
+  root: string,
+  fields: readonly ParsedField[],
+): void {
+  if (fields.some((field) => field.type === 'file')) {
+    requireApplication(root, storagePackage)
+  }
 }
 
 export function modelFiles(

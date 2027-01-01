@@ -29,7 +29,7 @@ export async function schemaChanges(
   const previous = await readSnapshot(root, target.schemaFile)
   const snapshot = await snapshotOf(tables, target.schemaFile)
   const renamed = await applyRenames(previous, snapshot, ask, target)
-  const changes = await migrationSql(renamed, snapshot)
+  const changes = await migrationSql(renamed, snapshot, tables)
 
   if (changes.sql.length > 0) await rehearse(root, previous, changes, target)
 
@@ -44,6 +44,7 @@ export async function schemaChanges(
 async function migrationSql(
   { snapshot: before, sql: renames, oldNames }: Renamed,
   after: Snapshot,
+  tables: Readonly<Record<string, unknown>>,
 ): Promise<Changes> {
   const changed: string[] = []
   const rebuilds: Rebuild[] = []
@@ -59,7 +60,13 @@ async function migrationSql(
       continue
     }
 
-    const change = await changeTable(after, old, table)
+    const change = await changeTable(
+      after,
+      old,
+      table,
+      columnsWithoutDefault(own(tables, name)),
+    )
+
     changed.push(...change.sql)
 
     if (change.rebuild) rebuilds.push(change.rebuild)
@@ -160,4 +167,26 @@ function changeName(previous: Snapshot, snapshot: Snapshot): string {
   return words.length > 3
     ? `${action}_${words.length}_tables`
     : `${action}_${words.join('_and_')}`
+}
+
+/** File fields use a custom column and have no database default. */
+function columnsWithoutDefault(table: unknown): ReadonlySet<string> {
+  if (typeof table !== 'object' || table === null) return new Set()
+
+  const names = new Set<string>()
+
+  for (const column of Object.values(table)) {
+    if (
+      typeof column === 'object' &&
+      column !== null &&
+      'columnType' in column &&
+      column.columnType === 'SQLiteCustomColumn' &&
+      'name' in column &&
+      typeof column.name === 'string'
+    ) {
+      names.add(column.name)
+    }
+  }
+
+  return names
 }
