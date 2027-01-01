@@ -13,7 +13,10 @@ interface GeneratorArgs {
   }
 }
 
-export function fixedModelOptions(args: string[]): ModelOptions | undefined {
+export function fixedModelOptions(
+  args: string[],
+  kind?: 'auth',
+): (ModelOptions & { readonly 'sign-up'?: boolean | undefined }) | undefined {
   try {
     const { positionals, values } = parseArgs({
       args,
@@ -22,12 +25,13 @@ export function fixedModelOptions(args: string[]): ModelOptions | undefined {
         skip: { type: 'boolean', short: 's' },
         'dry-run': { type: 'boolean' },
         'no-migration': { type: 'boolean' },
+        ...(kind === 'auth' && { 'sign-up': { type: 'boolean' as const } }),
       },
       allowPositionals: true,
     })
 
     if (positionals.length === 0 && !(values.force && values.skip)) {
-      return values
+      return { ...values, 'sign-up': values['sign-up'] === true }
     }
   } catch (error) {
     if (!(error instanceof Error)) throw error

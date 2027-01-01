@@ -11,7 +11,7 @@ export interface LoadedSchemas {
 }
 
 export interface LoadSchemasOptions {
-  readonly staged?: StagedClass | undefined
+  readonly staged?: readonly StagedClass[] | undefined
   readonly write?: boolean | undefined
 }
 

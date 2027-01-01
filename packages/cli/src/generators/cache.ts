@@ -45,5 +45,5 @@ export async function generateCacheFiles(
 
   const plan = new FilePlan(root, options)
   await plan.collect(files)
-  await writeModelPlan(plan, model, options)
+  await writeModelPlan(plan, [model], options)
 }

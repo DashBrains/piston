@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { Controller } from '@pistonjs/core'
 import { resourceName, snakeCase } from '@pistonjs/core/names'
 import {
@@ -6,6 +8,10 @@ import {
   findAppClasses,
   findFactories,
 } from '../autoload/app-classes.js'
+import {
+  controllerTestClient,
+  signInSupportPath,
+} from './controller-test-client.js'
 import { literal } from './field-values.js'
 import {
   type GeneratorName,
@@ -60,11 +66,20 @@ export async function generateControllerFiles(
   const base = controllerBase(classes)
   const controller = controllerFile(name, base, actions.map(actionMethod))
 
+  const signedIn =
+    actions.length > 0 && existsSync(path.join(root, signInSupportPath))
+
   const files = [
     controller,
     {
       path: `test/controllers/${name.stem}_test.ts`,
-      content: controllerTest(name.className, base, resource, actions),
+      content: controllerTest(
+        name.className,
+        base,
+        resource,
+        actions,
+        signedIn,
+      ),
     },
     ...views,
   ]
@@ -209,11 +224,14 @@ function controllerTest(
   base: string,
   resource: string,
   actions: readonly Action[],
+  signedIn: boolean,
 ): string {
+  const { client, setup } = controllerTestClient(signedIn)
+
   const tests = actions.map(({ route: [method, suffix], view }) =>
     [
       `test('${method.toUpperCase()} ${suffix || '/'} answers', async () => {`,
-      `  const response = await request.${method}(${literal(`/${resource}${suffix}`)})`,
+      `  const response = await ${client}.${method}(${literal(`/${resource}${suffix}`)})`,
       '',
       `  expect(response.status).toBe(${view === undefined ? 204 : 200})`,
       ...(view === undefined
@@ -236,9 +254,5 @@ function controllerTest(
     )
   }
 
-  return (
-    ["import { expect, test } from 'vitest'", ...tests, '']
-      .join('\n\n')
-      .trimEnd() + '\n'
-  )
+  return [setup, ...tests, ''].join('\n\n').trimEnd() + '\n'
 }

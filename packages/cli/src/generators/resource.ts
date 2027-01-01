@@ -1,3 +1,4 @@
+import { controllerTestClient } from './controller-test-client.js'
 import { controllerFile } from './controller.js'
 import {
   createRecord,
@@ -66,6 +67,7 @@ function resourceTest(subject: ModelController): string {
     fields,
   } = subject
 
+  const { client, setup } = controllerTestClient(subject.signedIn)
   const hasFiles = fields.some((field) => field.type === 'file')
 
   const expectFields = testedFields(subject)
@@ -87,22 +89,22 @@ function resourceTest(subject: ModelController): string {
         ]
 
   const createRequest = hasFiles
-    ? "  const response = await request.post(collection, input, { headers: { accept: 'application/json' } })"
-    : '  const response = await request.json.post(collection, input)'
+    ? `  const response = await ${client}.post(collection, input, { headers: { accept: 'application/json' } })`
+    : `  const response = await ${client}.json.post(collection, input)`
 
   const updateRequest = hasFiles
-    ? "  const response = await request.patch(`${collection}/${record.id}`, input, { headers: { accept: 'application/json' } })"
-    : '  const response = await request.json.patch(`${collection}/${record.id}`, input)'
+    ? `  const response = await ${client}.patch(\`\${collection}/\${record.id}\`, input, { headers: { accept: 'application/json' } })`
+    : `  const response = await ${client}.json.patch(\`\${collection}/\${record.id}\`, input)`
 
   return [
-    "import { expect, test } from 'vitest'",
+    setup,
     '',
     `const collection = ${literal(`/${resource}`)}`,
     '',
     testCase('the index returns records as JSON', [
       createRecord(subject),
       '',
-      '  const response = await request.json.get(collection)',
+      `  const response = await ${client}.json.get(collection)`,
       '',
       '  expect(response.status).toBe(200)',
       '  expect(await response.json()).toMatchObject([{ id: record.id }])',
@@ -110,7 +112,7 @@ function resourceTest(subject: ModelController): string {
     testCase('a record can be fetched as JSON', [
       createRecord(subject),
       '',
-      '  const response = await request.json.get(`${collection}/${record.id}`)',
+      `  const response = await ${client}.json.get(\`\${collection}/\${record.id}\`)`,
       '',
       '  expect(response.status).toBe(200)',
       '  expect(await response.json()).toMatchObject({ id: record.id })',
@@ -141,14 +143,14 @@ function resourceTest(subject: ModelController): string {
     testCase('a JSON request deletes a record', [
       createRecord(subject),
       '',
-      '  const response = await request.json.delete(`${collection}/${record.id}`)',
+      `  const response = await ${client}.json.delete(\`\${collection}/\${record.id}\`)`,
       '',
       '  expect(response.status).toBe(204)',
       '',
       `  await expect(${model}.find(record.id)).rejects.toThrow(RecordNotFound)`,
     ]),
     testCase('the resource has no edit page', [
-      '  const response = await request.get(`${collection}/1/edit`)',
+      `  const response = await ${client}.get(\`\${collection}/1/edit\`)`,
       '',
       '  expect(response.status).toBe(404)',
     ]),

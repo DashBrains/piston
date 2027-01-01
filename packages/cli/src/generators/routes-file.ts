@@ -15,7 +15,7 @@ export type RouteAddition =
   | { readonly method: 'use'; readonly middleware: 'publicFiles' }
   | { readonly method: 'resources'; readonly controller: string }
   | {
-      readonly method: 'get'
+      readonly method: 'get' | 'post' | 'patch' | 'delete'
       readonly path: string
       readonly controller: string
       readonly action: string
