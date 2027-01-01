@@ -31,24 +31,6 @@ beforeEach(() => {
     },
   })
 
-  app.write(
-    'app/objects/application_object.ts',
-    'export class ApplicationObject extends DurableObject {}',
-  )
-
-  app.write(
-    'app/objects/base_store.ts',
-    'export abstract class BaseStore extends ApplicationObject { static readonly lookup = [] as const }',
-  )
-
-  app.write('app/objects/store.ts', 'export class Store extends BaseStore {}')
-  app.write('app/objects/outlet.ts', 'export class Outlet extends BaseStore {}')
-
-  app.write(
-    'app/objects/counter.ts',
-    'export class Counter extends ApplicationObject {}',
-  )
-
   app.prepare({
     workers: {
       [worker]: {
