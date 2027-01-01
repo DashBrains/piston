@@ -89,6 +89,59 @@ test('restores the channel class, structured member and object name after evicti
   expect(await room.online()).toEqual([])
 })
 
+test('runs disconnected() when a socket ends with an error', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const socket = await connect('/echo/failed')
+  const room = ChannelRoom.named('failed')
+
+  try {
+    await runInDurableObject(
+      durableObjectStub(ChannelRoom, 'failed'),
+      async (instance, state) => {
+        const [server] = state.getWebSockets()
+
+        if (server === undefined) throw new Error('Expected a WebSocket.')
+
+        await instance.webSocketError?.(server, new Error('Message too large'))
+      },
+    )
+
+    expect(await room.lastClose()).toBe('ann:failed')
+  } finally {
+    socket.close(1000)
+    error.mockRestore()
+  }
+})
+
+test('keeps a record as plain member data', async () => {
+  await resetRegistry()
+  const tenant = await TenantStore.create({ domain: 'record.example' })
+  const socket = await connect(`/tenant-channel/${tenant.id}/catalog`)
+
+  expect(await receive(socket)).toMatchObject({ item: { title: 'Lamp' } })
+  socket.close(1000)
+})
+
+test('answers an upgrade with the error of a failing constructor', async () => {
+  await resetRegistry()
+  const tenant = await TenantStore.create({ domain: 'suspended.example' })
+  await evictDurableObject(durableObjectStub(TenantStore, tenant.id))
+  TenantStore.suspended = true
+
+  try {
+    const response = await upgrade(`/tenant-channel/${tenant.id}`)
+
+    expect(response.status).toBe(403)
+
+    expect(await response.json()).toEqual({
+      rescued: 'application',
+      message: 'Tenant suspended.',
+    })
+  } finally {
+    TenantStore.suspended = false
+  }
+})
+
 test('rejects binary, invalid JSON and messages on a channel without a schema', async () => {
   const socket = await connect('/echo/invalid/status')
 

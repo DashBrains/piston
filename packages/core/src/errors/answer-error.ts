@@ -3,7 +3,11 @@ import { HTTPException } from 'hono/http-exception'
 import { type ContentfulStatusCode } from 'hono/utils/http-status'
 import { snakeCase } from '../names/index.js'
 import { InvalidInput } from '../params/invalid-input.js'
-import { type FieldIssue, messagesByField } from '../params/messages.js'
+import {
+  type FieldIssue,
+  messagesByField,
+  validationMessage,
+} from '../params/messages.js'
 import { wantsHtml } from '../responses/index.js'
 import { ApplicationError } from './application-error.js'
 import { type ErrorAppearance, renderErrorPage } from './error-page.js'
@@ -52,6 +56,8 @@ export function answerError(
 
   const answer = describeError(error)
 
+  if (answer.status >= 500) logError(error)
+
   return browser
     ? renderErrorPage(c, answer.status, answer.message, error, appearance)
     : errorJson(c, answer)
@@ -80,8 +86,6 @@ function describeError(error: unknown): ErrorAnswer {
         `${error.name}.status must be an HTTP status that permits a response body.`,
       )
     }
-
-    if (status >= 500) logError(error)
 
     return {
       status,
@@ -117,8 +121,6 @@ function describeError(error: unknown): ErrorAnswer {
     }
   }
 
-  logError(error)
-
   return internalError
 }
 
@@ -141,21 +143,16 @@ function errorBody({ status: _status, ...error }: ErrorAnswer): {
   return { error }
 }
 
+/** Answers a channel's visitor with the JSON that a controller would send. */
 export const channelErrors = {
+  validationMessage,
   invalid(issues: readonly FieldIssue[]): ReturnType<typeof errorBody> {
     return errorBody(describeError(new InvalidInput(messagesByField(issues))))
   },
   failure(error: unknown): ReturnType<typeof errorBody> {
     logError(error)
 
-    if (error instanceof ApplicationError) {
-      const { status } = error.constructor as typeof ApplicationError
-
-      if (status < 500 && isErrorStatus(status))
-        return errorBody(describeError(error))
-    }
-
-    return errorBody(internalError)
+    return errorBody(describeError(error))
   },
 }
 

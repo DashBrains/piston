@@ -1,6 +1,7 @@
 import { routes } from '@pistonjs/core'
 import * as z from 'zod'
 import {
+  type CatalogChannel,
   ChannelRoom,
   EchoChannel,
   StatusChannel,
@@ -43,6 +44,13 @@ class NoMessage extends Channel.in({ room: ChannelRoom }) {
 // @ts-expect-error A concrete channel must implement authorize().
 class MissingAuthorization extends Channel.in({ room: ChannelRoom }) {}
 
+function storedMember(channel: CatalogChannel): string {
+  // @ts-expect-error Cloudflare stores the record as plain data.
+  void channel.member.item.update
+
+  return channel.member.item.title
+}
+
 function invalidBindings(): void {
   // @ts-expect-error A channel binds exactly one object.
   Channel.in({})
@@ -78,4 +86,4 @@ const room = ChannelRoom.get()
 void room.broadcast
 // @ts-expect-error This protected name is reserved from RPC.
 void room.connections
-void [invalidBindings, NoMessage, MissingAuthorization]
+void [storedMember, invalidBindings, NoMessage, MissingAuthorization]

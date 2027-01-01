@@ -1,6 +1,6 @@
 import { type RouteBuilder } from '@pistonjs/core'
 import * as z from 'zod'
-import { TenantStore } from './inside-fixture.js'
+import { CatalogItem, TenantStore } from './inside-fixture.js'
 import { Channel, DurableObject } from '@pistonjs/objects'
 import { jobObjects } from '@pistonjs/objects/worker'
 
@@ -100,6 +100,16 @@ export class TenantChannel extends Channel.in({ tenant: TenantStore }) {
   }
 }
 
+export class CatalogChannel extends Channel.in({ tenant: TenantStore }) {
+  override async authorize() {
+    return { item: await CatalogItem.create({ title: 'Lamp' }) }
+  }
+
+  override connected(): void {
+    this.connection.send(this.member)
+  }
+}
+
 export class OversizedChannel extends Channel.in({ room: ChannelRoom }) {
   override authorize(): string {
     return 'a'.repeat(16_384)
@@ -110,6 +120,7 @@ export const channelClasses: Record<string, unknown> = {
   EchoChannel,
   StatusChannel,
   TenantChannel,
+  CatalogChannel,
   OversizedChannel,
 }
 
@@ -132,6 +143,7 @@ export function drawChannelRoutes(r: RouteBuilder): void {
       (c) => TenantStore.get(c.req.param('id')),
       (r) => {
         r.channel('/', TenantChannel)
+        r.channel('/catalog', CatalogChannel)
       },
     )
   })

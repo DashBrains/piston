@@ -3,6 +3,7 @@ import { answerInside, channelErrors } from '@pistonjs/core/routing'
 import * as database from '@pistonjs/database'
 import { objectTables } from '@pistonjs/database/objects'
 import {
+  InsideDenied,
   TenantStore as TenantStoreClass,
   drawInsideRoutes,
   tenantStoreMigrations,
@@ -57,6 +58,7 @@ registerObjects(
 )
 
 registerObjectErrors(core, database, {
+  InsideDenied,
   LimitReached,
   ImportFailed,
   PlainFailure,

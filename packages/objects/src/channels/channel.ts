@@ -1,6 +1,7 @@
 import { type Context } from 'hono'
 import { type ZodObject, type ZodRawShape, type output, object } from 'zod'
 import { type DurableObject, type ObjectClass } from '../durable-object.js'
+import { type ObjectResult } from '../rpc/result.js'
 
 const objectClass = Symbol.for('piston.object.class')
 const channelObject = Symbol.for('piston.channel.object')
@@ -14,9 +15,8 @@ export interface ChannelConnection<Member> {
   close(code?: number, reason?: string): void
 }
 
-export type ChannelMember<C extends Channel> = Exclude<
-  Awaited<ReturnType<C['authorize']>>,
-  false
+export type ChannelMember<C extends Channel> = ObjectResult<
+  Exclude<Awaited<ReturnType<C['authorize']>>, false>
 >
 
 export interface ChannelInput {

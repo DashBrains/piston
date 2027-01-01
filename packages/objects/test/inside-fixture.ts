@@ -40,6 +40,13 @@ export const tenantStoreMigrations = [
 export class TenantStore extends DurableObject {
   static readonly lookup = ['domain'] as const
   static override models = [CatalogItem]
+  static suspended = false
+
+  constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
+    super(ctx, env)
+
+    if (TenantStore.suspended) throw new InsideDenied('Tenant suspended.')
+  }
 
   add(title: string): Promise<CatalogItem> {
     return CatalogItem.create({ title })

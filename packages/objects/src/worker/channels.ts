@@ -1,4 +1,5 @@
 import { type Context } from 'hono'
+import { type core } from 'zod'
 import {
   acceptChannel,
   authorizeMember,
@@ -9,6 +10,7 @@ import {
   schemaFor,
 } from '../channels/index.js'
 import { type DurableObject } from '../durable-object.js'
+import { outgoingObjectError } from '../rpc/errors.js'
 import { forwardedUpgrade } from '../rpc/inside.js'
 import {
   type InsideExport,
@@ -25,6 +27,7 @@ interface FieldIssue {
 
 export interface ChannelHandlers {
   readonly byName: (name: string) => unknown
+  readonly validationMessage: (issue: core.$ZodRawIssue) => string
   readonly invalid: (issues: readonly FieldIssue[]) => unknown
   readonly failure: (error: unknown) => unknown
 }
@@ -100,7 +103,9 @@ export function addChannelMethods<Wrapper extends object>(
             return
           }
 
-          const parsed = await schema.safeParseAsync(input)
+          const parsed = await schema.safeParseAsync(input, {
+            error: channels.validationMessage,
+          })
 
           if (!parsed.success) {
             connection.send(channels.invalid(parsed.error.issues))
@@ -166,9 +171,10 @@ export function addChannelMethods<Wrapper extends object>(
                   )
                 }
 
-                const member = await new channel({ object: instance, context })[
-                  authorizeMember
-                ]()
+                const member = await new channel({
+                  object: instance,
+                  context,
+                })[authorizeMember]()
 
                 if (member === false) return false
 
@@ -198,7 +204,9 @@ export function addChannelMethods<Wrapper extends object>(
               },
             }),
           }),
-        )
+        ).catch((error: unknown) => {
+          throw outgoingObjectError(error)
+        })
       },
     },
     webSocketMessage: {
@@ -249,6 +257,9 @@ export function addChannelMethods<Wrapper extends object>(
         }
 
         channels.failure(error)
+
+        // Cloudflare does not call webSocketClose after an error.
+        await withChannel(this, socket, 'close')
       },
     },
   })

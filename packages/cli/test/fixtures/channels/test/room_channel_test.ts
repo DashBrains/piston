@@ -48,8 +48,14 @@ test('validates messages, reports errors and broadcasts model JSON to both brows
       error: {
         code: 'invalid_input',
         message: 'Some fields are not valid.',
-        fields: { body: [expect.any(String)] },
+        fields: { body: ['Must be text'] },
       },
+    })
+
+    ann.send({ body: '' })
+
+    expect(await ann.receive()).toMatchObject({
+      error: { code: 'record_invalid', fields: { body: [expect.any(String)] } },
     })
 
     ann.send({ body: 'private failure' })

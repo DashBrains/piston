@@ -1,3 +1,4 @@
+import { objectResult } from '../rpc/result.js'
 import { type ChannelConnection } from './channel.js'
 
 const channelTag = '~piston:channel'
@@ -32,7 +33,7 @@ export function acceptChannel(
   attachment: ChannelAttachment,
 ): void {
   try {
-    socket.serializeAttachment(attachment)
+    socket.serializeAttachment(objectResult(attachment))
   } catch (cause) {
     throw new TypeError(
       `${attachment.channel}.authorize() must return structured-cloneable member data within Cloudflare's 16,384-byte WebSocket attachment limit (including channel metadata).`,
