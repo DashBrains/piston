@@ -59,6 +59,8 @@ export const reservedPistonNames = new Set([
   'PublicStoredFile',
   'StoredFile',
   'removeUnusedFiles',
+  'cached',
+  'uncache',
   ...Object.values(namesByPackage).flat(),
   ...Object.values(typesByPackage).flatMap((types) => Object.keys(types)),
 ])
@@ -75,6 +77,11 @@ export function namesFor(
   // The registry keeps its records in D1.
   if (packages.has('@pistonjs/database') && packages.has('@pistonjs/objects'))
     names.set('RegisteredObject', '@pistonjs/objects/registry')
+
+  if (packages.has('@pistonjs/storage')) {
+    names.set('cached', '@pistonjs/storage/cache')
+    names.set('uncache', '@pistonjs/storage/cache')
+  }
 
   // File fields store their details in D1 and their bytes in R2.
   if (packages.has('@pistonjs/database') && packages.has('@pistonjs/storage')) {

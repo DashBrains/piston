@@ -11,6 +11,7 @@ const devServerTests = [
   'test/objects-application.test.ts',
   'test/object-registry.test.ts',
   'test/storage-application.test.ts',
+  'test/storage-bindings.test.ts',
   'test/views-application.test.ts',
 ]
 

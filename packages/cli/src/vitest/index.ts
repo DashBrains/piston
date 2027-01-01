@@ -39,7 +39,7 @@ export function pistonTest(): PluginOption[] {
   let objects = false
   let storage = false
   let objectClasses: AppClasses = new Map()
-  let bindings: Awaited<ReturnType<typeof readTestBindings>>
+  let testBindings: Awaited<ReturnType<typeof readTestBindings>>
 
   return [
     {
@@ -64,7 +64,7 @@ export function pistonTest(): PluginOption[] {
           ...(jobs ? ['JOBS', 'FAILED_JOBS'] : []),
         ])
 
-        bindings = await readTestBindings(root, mode, reserved)
+        testBindings = await readTestBindings(root, mode, reserved)
         await writeStorageSetup(root, { database, jobs, objects })
 
         return {
@@ -156,23 +156,33 @@ export function pistonTest(): PluginOption[] {
     },
     autoload({ tests: true }),
     // A function, because bindings and classes are known only after config.
-    cloudflareTest(() => ({
-      main: workerEntry,
-      miniflare: {
-        ...workerSettings,
-        ...(bindings !== undefined && { bindings }),
-        ...(database && {
-          d1Databases: { [databaseBinding]: databaseBinding },
-        }),
-        ...(storage && {
-          r2Buckets: { [storageBinding]: storageBinding },
-        }),
-        ...(objectClasses.size > 0 && {
-          additionalUnboundDurableObjects: [...objectClasses.keys()].map(
-            (className) => ({ className, useSQLite: true }),
-          ),
-        }),
-      },
-    })),
+    cloudflareTest(() => {
+      const kvNamespaces = testBindings?.kvNamespaces ?? {}
+
+      const r2Buckets = {
+        ...testBindings?.r2Buckets,
+        ...(storage && { [storageBinding]: storageBinding }),
+      }
+
+      return {
+        main: workerEntry,
+        miniflare: {
+          ...workerSettings,
+          ...(testBindings?.bindings !== undefined && {
+            bindings: testBindings.bindings,
+          }),
+          ...(database && {
+            d1Databases: { [databaseBinding]: databaseBinding },
+          }),
+          ...(Object.keys(kvNamespaces).length > 0 && { kvNamespaces }),
+          ...(Object.keys(r2Buckets).length > 0 && { r2Buckets }),
+          ...(objectClasses.size > 0 && {
+            additionalUnboundDurableObjects: [...objectClasses.keys()].map(
+              (className) => ({ className, useSQLite: true }),
+            ),
+          }),
+        },
+      }
+    }),
   ]
 }

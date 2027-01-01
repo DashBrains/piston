@@ -3,18 +3,13 @@ import { primaryModelReads } from '@pistonjs/database/worker'
 import { getTableColumns, getTableName, sql } from 'drizzle-orm'
 import { type SQLiteTable } from 'drizzle-orm/sqlite-core'
 import { listFilePages, removeFiles } from '../bucket-files.js'
+import {
+  type Duration,
+  millisecondsPerUnit,
+  parseDuration,
+} from '../duration.js'
 import { filePrefix } from '../file-keys.js'
 import { FileField } from './file-field.js'
-
-const units = {
-  second: 1000,
-  minute: 60_000,
-  hour: 3_600_000,
-  day: 86_400_000,
-} as const
-
-type Unit = keyof typeof units
-type Duration = `${bigint} ${Unit | `${Unit}s`}`
 
 interface CleanupOptions {
   readonly olderThan?: Duration
@@ -88,19 +83,10 @@ export async function removeUnusedFiles(
 }
 
 function minimumAge(duration: Duration): number {
-  const match = /^(\d+) (second|minute|hour|day)s?$/.exec(duration)
-  const unit = match?.[2] as Unit | undefined
-
-  if (unit === undefined) {
-    throw new TypeError(
-      'olderThan must be a whole number of seconds, minutes, hours or days.',
-    )
-  }
-
-  const age = Number(match?.[1]) * units[unit]
+  const age = parseDuration(duration, 'olderThan')
 
   // R2 dates completed puts. The row write follows the file puts in the same save.
-  if (!Number.isSafeInteger(age) || age < units.day) {
+  if (!Number.isSafeInteger(age) || age < millisecondsPerUnit.day) {
     throw new RangeError(
       'olderThan must be at least 1 day and within a safe duration.',
     )

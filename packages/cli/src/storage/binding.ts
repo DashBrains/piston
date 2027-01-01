@@ -15,6 +15,12 @@ export function withStorage<Bindings extends Record<string, StorageBinding>>(
     throw new Error('The Worker binding BUCKET must be an R2 bucket.')
   }
 
+  const cache = bindings?.CACHE
+
+  if (cache !== undefined && cache.type !== 'kv') {
+    throw new Error('The Worker binding CACHE must be a Workers KV namespace.')
+  }
+
   return { [storageBinding]: defaultBucket, ...bindings } as Bindings & {
     [storageBinding]: typeof defaultBucket
   }

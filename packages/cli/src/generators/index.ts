@@ -1,3 +1,4 @@
+export { generateCacheFiles } from './cache.js'
 export { generateChannelFiles } from './channel.js'
 export { generateControllerFiles } from './controller.js'
 export { generateErrorFiles } from './error.js'
