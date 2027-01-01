@@ -439,7 +439,7 @@ test('stops when production has the same Worker name', async () => {
   const result = await app.deploy({ args: ['staging'] })
 
   expect(result.stderr).toBe(
-    'Production is also named blog-staging in cloudflare.config.ts, so this deploy would replace it. Name the Worker without -staging. Piston adds it.',
+    'Production is also named blog-staging in cloudflare.config.ts. Name the Worker without -staging. Piston adds it.',
   )
 
   expect(app.calls()).toEqual([whoami])

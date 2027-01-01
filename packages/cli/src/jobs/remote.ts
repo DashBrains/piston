@@ -66,10 +66,11 @@ export async function retryRemoteFailedJobs(
     const { id, job, args, object } = storedJob.parse(row)
 
     try {
+      const target = object ? JSON.parse(object) : null
       const message = { job, args: JSON.parse(args) }
 
       await sendJobs(cf, queue.id, [
-        object ? { ...message, object: JSON.parse(object) } : message,
+        target === null ? message : { ...message, object: target },
       ])
     } catch (cause) {
       failed = true

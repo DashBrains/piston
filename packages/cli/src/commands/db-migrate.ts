@@ -25,7 +25,7 @@ export const dbMigrate: Command = {
       }
 
       const { migrateDeployedDatabase } =
-        await import('../deploy/migrations.js')
+        await import('../deploy/migrate-database.js')
 
       await migrateDeployedDatabase(
         root,

@@ -357,6 +357,7 @@ test('jobs retry sends one, several, all across pages, and jobs with an object, 
         failedJobRow(18, {
           job: 'CleanupJob',
           args: JSON.stringify({ days: 7 }),
+          object: 'null',
         }),
       ],
       [stagingDatabase.uuid]: [
@@ -580,4 +581,53 @@ test('jobs retry --all sends each record once when the jobs fail again at once',
   expect(result.status, result.stderr).toBe(0)
   expect(app.state().sentBatches).toHaveLength(20)
   expect(app.state().failedJobs).toHaveLength(20)
+})
+
+test('refuses a staging name that production has', async () => {
+  app.useDatabase()
+
+  app.write(
+    'cloudflare.config.ts',
+    "export default { worker: { name: 'blog-staging', compatibilityDate: '2026-12-16' } }\n",
+  )
+
+  app.prepare({
+    d1: [database],
+    workers: { 'blog-staging': liveWith(database.uuid) },
+    applied: [firstMigration],
+  })
+
+  expect(await app.run(['db', 'migrate', 'staging'])).toEqual({
+    status: 1,
+    stdout: '',
+    stderr:
+      'Production is also named blog-staging in cloudflare.config.ts. Name the Worker without -staging. Piston adds it.',
+  })
+
+  expect(app.state().applied).toEqual([firstMigration])
+})
+
+test('reads the account of an environment from the folder that Vite uses', async () => {
+  app.useDatabase()
+  app.write('vite.config.mjs', "export default { envDir: 'environments' }\n")
+
+  app.write(
+    'environments/.env.staging',
+    `CLOUDFLARE_ACCOUNT_ID=${otherAccount.id}\n`,
+  )
+
+  app.prepare({
+    accounts: [account, otherAccount],
+    d1: [database],
+    workers: { 'blog-staging': liveWith(database.uuid) },
+    applied: [firstMigration, nextMigration],
+  })
+
+  const result = await app.run(['db', 'migrate', 'staging'])
+
+  expect(result.status, result.stderr).toBe(0)
+
+  expect(
+    app.state().calls.every((call) => call.account === otherAccount.id),
+  ).toBe(true)
 })

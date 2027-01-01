@@ -5,11 +5,7 @@ import { selectAccount } from './account.js'
 import { buildOutput, unconfiguredBindings } from './build-output.js'
 import { type Cf, findCf } from './cf.js'
 import { checkDestructiveChanges } from './destructive.js'
-import {
-  deployCommand,
-  productionEnvironment,
-  resolveEnvironment,
-} from './environment.js'
+import { deployCommand, resolveEnvironment } from './environment.js'
 import { liveVersion, readLiveWorker } from './live-worker.js'
 import { migrateDatabase } from './migrations.js'
 import { missingClassTransitions } from './object-classes.js'
@@ -20,6 +16,7 @@ import { checkSecrets } from './secrets.js'
 import {
   productionInAccount,
   readProduction,
+  requireOwnName,
   requireSeparateResources,
 } from './shared-resources.js'
 import { terminal } from './terminal.js'
@@ -41,11 +38,7 @@ export async function deploy(
   const environment = resolveEnvironment(options.environment)
   const cli = findCf(root)
 
-  const declared =
-    environment === productionEnvironment
-      ? undefined
-      : await readProduction(root)
-
+  const declared = await readProduction(root, environment)
   terminal.write(`Building the ${environment} Worker.`)
   const output = await buildOutput(root, environment)
 
@@ -69,11 +62,7 @@ export async function deploy(
   const account = await selectAccount(cli, output.account)
   const production = productionInAccount(declared, account)
 
-  if (production?.name === output.worker.name) {
-    throw new Error(
-      `Production is also named ${production.name} in ${cloudflareConfigFile}, so this deploy would replace it. Name the Worker without -${environment}. Piston adds it.`,
-    )
-  }
+  requireOwnName(output.worker.name, environment, production)
 
   const cf = cli.forAccount(account)
   const unwritten = await modelsWithoutMigration(root)

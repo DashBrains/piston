@@ -4,6 +4,7 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import { resolveConfig } from 'vite'
 import { workerEntry } from '../autoload/index.js'
 import { databaseBinding } from '../database/binding.js'
+import { loadViteOptions } from '../run-in-node.js'
 import { cloudflareConfigFile, workerNameForMode } from '../worker-settings.js'
 import { selectAccount } from './account.js'
 import { type Cf, findCf } from './cf.js'
@@ -11,6 +12,11 @@ import { deployCommand, resolveEnvironment } from './environment.js'
 import { type LiveWorker, readLiveWorker } from './live-worker.js'
 import { findQueueId } from './resource-api.js'
 import { liveIdentifier, liveTypes } from './resource-plan.js'
+import {
+  productionInAccount,
+  readProduction,
+  requireOwnName,
+} from './shared-resources.js'
 
 export interface DeployedApplication {
   readonly cf: Cf
@@ -26,8 +32,10 @@ export async function deployedApplication(
 ): Promise<DeployedApplication> {
   const mode = resolveEnvironment(environment)
   const cli = findCf(root)
+  const declared = await readProduction(root, mode)
   const target = await resolveWorkerTarget(root, mode)
   const account = await selectAccount(cli, target.account)
+  requireOwnName(target.name, mode, productionInAccount(declared, account))
   const cf = cli.forAccount(account)
   const live = await readLiveWorker(cf, target.name)
 
@@ -93,6 +101,8 @@ async function resolveWorkerTarget(
 
   await resolveConfig(
     {
+      // The account can come from the environment's .env file.
+      ...(await loadViteOptions(root)),
       root,
       mode,
       configFile: false,
