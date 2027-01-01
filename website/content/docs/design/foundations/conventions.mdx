@@ -8,6 +8,7 @@ features:
   Queue and route names from class names: in progress
   D1 binding without passing env: built
   Queue bindings without passing env: built
+  Storage and cache bindings without passing env: built
   Other bindings without passing env: designed
 ---
 
@@ -27,8 +28,10 @@ features:
   (`@pistonjs/objects`, `DurableObject`, `Channel`, `get`, `named`, `cached`,
   `laterIn`, `broadcast`, `connections`, `static readonly location`, automatic
   SQLite class exports, `static models`, the registry behind `static lookup`,
-  `r.inside` and `r.channel`) work in the repository and have no release yet.
-  Everything else on this page is planned.
+  `r.inside` and `r.channel`) and storage (`@pistonjs/storage`, `bucket`,
+  `publicFiles`, `file`, `removeUnusedFiles`, `cached`, `uncache`, automatic
+  `BUCKET` binding and optional `CACHE` KV binding) work in the repository and
+  have no release yet. Everything else on this page is planned.
 </Callout>
 
 Every class works with only its name and its body. You add an option only when an application needs a different value.
@@ -83,7 +86,7 @@ Piston works out the default Worker configuration from these files and installed
 
 ## Packages
 
-Piston is split into packages that share one version number. `@pistonjs/core`, `@pistonjs/database`, `@pistonjs/jobs`, `@pistonjs/objects` and `@pistonjs/cli` exist in the repository today. The other packages and `piston add` are planned.
+Piston is split into packages that share one version number. `@pistonjs/core`, `@pistonjs/database`, `@pistonjs/jobs`, `@pistonjs/objects`, `@pistonjs/storage` and `@pistonjs/cli` exist in the repository today. The other packages and `piston add` are planned.
 
 | Package                 | What it holds                                           | In a new application |
 | ----------------------- | ------------------------------------------------------- | -------------------- |
@@ -91,7 +94,7 @@ Piston is split into packages that share one version number. `@pistonjs/core`, `
 | `@pistonjs/database`    | Models, migrations, passwords, D1 and Postgres          | Yes                  |
 | `@pistonjs/jobs`        | Jobs and schedules                                      | Yes                  |
 | `@pistonjs/objects`     | Durable Objects, their registry and WebSockets          | Yes                  |
-| `@pistonjs/storage`     | R2 files and attachments                                | Yes                  |
+| `@pistonjs/storage`     | R2 files, attachments and application cache             | Yes                  |
 | `@pistonjs/cli`         | The `piston` command, builds, tests and migrations      | Yes, for development |
 | `@pistonjs/mail`        | Sending and receiving email                             | No                   |
 | `@pistonjs/better-auth` | Social login, passkeys and teams, through Better Auth   | No                   |
@@ -102,12 +105,13 @@ Piston is split into packages that share one version number. `@pistonjs/core`, `
 
 Application code uses its own classes, its views in `app/views/` and Piston's names without importing them. A Worker cannot look up files while it runs, so Piston adds the imports at build time. A base class and its subclass can use each other.
 
-| Package              | Autoloaded values                                                                                                                                                             | Autoloaded types   |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                                      | `Before`, `Form`   |
-| `@pistonjs/database` | `MigrationFailed`, `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates` |
-| `@pistonjs/jobs`     | `Job`, `enqueueJob`, `schedule`                                                                                                                                               | `JobFailure`       |
-| `@pistonjs/objects`  | `Channel`, `DurableObject`, and `RegisteredObject` with `@pistonjs/database`                                                                                                  |                    |
+| Package              | Autoloaded values                                                                                                                                                             | Autoloaded types                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                                      | `Before`, `Form`                                           |
+| `@pistonjs/database` | `MigrationFailed`, `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates`                                         |
+| `@pistonjs/jobs`     | `Job`, `enqueueJob`, `schedule`                                                                                                                                               | `JobFailure`                                               |
+| `@pistonjs/objects`  | `Channel`, `DurableObject`, and `RegisteredObject` with `@pistonjs/database`                                                                                                  |                                                            |
+| `@pistonjs/storage`  | `bucket`, `publicFiles`, `cached`, `uncache`, and `file`, `removeUnusedFiles` with `@pistonjs/database`                                                                       | `PublicStoredFile`, `StoredFile` with `@pistonjs/database` |
 
 Piston also writes `.piston/names.ts`, which lists the names for the editor and `tsc`. Git ignores the `.piston` folder, and running, building or testing the application writes it again. `piston types` writes it without starting anything, and also writes `test/.piston/names.ts` for the tests. The list holds no column or argument types, because TypeScript works those out from the classes and views.
 
@@ -150,7 +154,7 @@ A class names its data in the call that it extends, as in `ApplicationModel.fiel
 
 ## Bindings without passing `env`
 
-`Post.find(1)`, `FetchFeedJob.later({ feedId: 1 })` and `LiveScores.get().today()` take no `env` argument. `@pistonjs/database` reads `DB` and `@pistonjs/jobs` reads `JOBS` from `env` exported by `cloudflare:workers`, and `@pistonjs/objects` reads Durable Object namespaces from `exports` in `cloudflare:workers`. All three are built. Opening a context per request, message, cron run and object call in `AsyncLocalStorage` (through the [`nodejs_compat` or `nodejs_als` flag](https://developers.cloudflare.com/workers/runtime-apis/nodejs/asynclocalstorage/)) for other bindings and request state is planned.
+`Post.find(1)`, `FetchFeedJob.later({ feedId: 1 })`, `LiveScores.get().today()`, `bucket()` and `cached('rates', '10 minutes', load)` take no `env` argument. `@pistonjs/database` reads `DB`, `@pistonjs/jobs` reads `JOBS`, `@pistonjs/storage` reads `BUCKET`, `CACHE`, `DB` and declared R2 buckets from `env` exported by `cloudflare:workers`, and `@pistonjs/objects` reads Durable Object namespaces from `exports` in `cloudflare:workers`. All four are built. Opening a context per request, message, cron run and object call in `AsyncLocalStorage` (through the [`nodejs_compat` or `nodejs_als` flag](https://developers.cloudflare.com/workers/runtime-apis/nodejs/asynclocalstorage/)) for other bindings and request state is planned.
 
 ## Dropping down
 

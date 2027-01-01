@@ -1,16 +1,18 @@
 ---
 title: Coming from Rails
-description: Where each part of Rails is planned in Piston, and what it runs on.
+description: Where each part of Rails is in Piston, and what it runs on.
 ---
 
-<Callout title="Draft">
-  This page follows the current proposal. Nothing on it is built.
+<Callout title="Status">
+  Mailers, inbound email and authentication are planned. The other parts in the
+  table are built and have no release yet. Each page lists the state of its
+  features.
 </Callout>
 
 | In Rails                    | In Piston                                                                                           | Runs on                         |
 | --------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------- |
 | Action Pack                 | [Routing](/docs/design/controllers/routing) and [controllers](/docs/design/controllers)             | Hono                            |
-| Active Record               | [Models](/docs/design/models) and [migrations](/docs/design/models/migrations)                      | D1 or Postgres, through Drizzle |
+| Active Record               | [Models](/docs/design/models) and [migrations](/docs/design/models/migrations)                      | D1, through Drizzle             |
 | Action View                 | [Views](/docs/design/controllers/views)                                                             | Hono JSX                        |
 | Active Job                  | [Jobs](/docs/design/jobs)                                                                           | Queues                          |
 | Solid Queue recurring tasks | [Schedules](/docs/design/jobs/schedules)                                                            | Cron Triggers                   |
@@ -19,12 +21,12 @@ description: Where each part of Rails is planned in Piston, and what it runs on.
 | Action Mailer               | [Mailers](/docs/design/messaging/mailers)                                                           | Email Service                   |
 | Action Mailbox              | [Inbound email](/docs/design/messaging/inbound-email)                                               | Email Workers                   |
 | `has_secure_password`       | [Authentication](/docs/design/auth/authentication)                                                  | Node.js crypto in Workers       |
-| `Rails.cache`               | [Application cache](/docs/design/storage/cache)                                                     | Workers KV, proposed            |
+| `Rails.cache`               | [Application cache](/docs/design/storage/cache)                                                     | D1 or Workers KV                |
 | `rails` commands            | [Command line](/docs/design/tooling/command-line) and [generators](/docs/design/tooling/generators) | Your machine                    |
 
 ## What has no match in Rails
 
-A [Durable Object](/docs/design/durable-objects) is a class whose instances keep running state and their own database. Piston plans to use one for [each customer](/docs/design/durable-objects/registry), each room or work that only one caller may do.
+A [Durable Object](/docs/design/durable-objects) is a class whose instances keep running state and their own database. Use one for [each customer](/docs/design/durable-objects/registry), each room or work that only one caller may do.
 
 ## What will feel different
 

@@ -5,6 +5,8 @@ features:
   Worker settings without a config file: built
   D1 binding from installed package: built
   R2 binding from installed package: built
+  Named R2 bucket types from cloudflare.config.ts: built
+  Optional KV cache binding: built
   Queue bindings and consumer from installed package: built
   Configurable queue names and consumer options: built
   Cron triggers from the schedule file: built
@@ -16,7 +18,7 @@ features:
 
 An application with `@pistonjs/database` in its `package.json` gets a D1 database named `DB` without a config file, in development, builds and tests.
 
-An application with `@pistonjs/storage` in its `package.json` gets an R2 bucket named `BUCKET` without a config file, in development, builds, seeds and tests.
+An application with `@pistonjs/storage` in its `package.json` gets an R2 bucket named `BUCKET` without a config file, in development, builds, seeds and tests. When `cloudflare.config.ts` declares extra `bindings.r2()` buckets, `.piston/names.ts` adds their names to `bucket()` so TypeScript checks and completes them. When `cloudflare.config.ts` declares `CACHE` as a `bindings.kv()` namespace, the [application cache](/docs/design/storage/cache) uses it instead of `DB`. Declaring `BUCKET` as anything other than an R2 bucket or `CACHE` as anything other than a Workers KV namespace fails development and builds.
 
 An application with `@pistonjs/jobs` in its `package.json` gets two queue bindings and a queue consumer in development and builds without a config file.
 
@@ -41,7 +43,7 @@ An application with `@pistonjs/objects` in its `package.json` gets a Durable Obj
 
 Add [settings, secrets and service bindings](/docs/design/foundations/configuration) in `cloudflare.config.ts`. Piston uses the file's Worker settings and adds its entrypoint, the default `DB` and `BUCKET` bindings, Durable Object exports and the queues and triggers described above. You can also [configure the resources that Piston adds](#configure-resources).
 
-Piston reads the config's binding types into `Cloudflare.Env` and keeps its own types for `DB`, `BUCKET`, `JOBS` and `FAILED_JOBS` when their packages are installed. Inferring service bindings from application classes is still open.
+Piston reads the config's binding types into `Cloudflare.Env` and keeps its own types for `DB`, `BUCKET`, `JOBS` and `FAILED_JOBS` when their packages are installed. In tests, `pistonTest()` provides local empty bindings for every `bindings.kv()` and `bindings.r2()` declared in `cloudflare.config.ts`, ignoring namespace IDs, bucket names and remote development options. Inferring service bindings from application classes is still open.
 
 ## Configure resources
 
@@ -51,6 +53,8 @@ Set resource options on the matching binding in `worker.env`. Piston uses these 
 | ------------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | D1 database              | `DB`                               | The generated config leaves the name and ID unset. Local state uses `DB-<worker-name>` as its ID. | Use `bindings.d1()` with a `name` or `id`. Local development uses the ID when supplied. |
 | R2 bucket                | `BUCKET`                           | The generated config leaves the name unset. Local state uses `BUCKET-<worker-name>`.              | Use `bindings.r2()` with a `name` or other bucket options.                              |
+| Extra R2 buckets         | Any binding name                   | None                                                                                              | Declare `NAME: bindings.r2()` and open it with `bucket('NAME')`.                        |
+| Application cache        | `CACHE`                            | Uses D1 (`DB`) when `CACHE` is not declared.                                                      | Declare `CACHE: bindings.kv()` to store cached values in Workers KV.                    |
 | Jobs queue               | `JOBS`                             | `<worker-name>-jobs`                                                                              | Use `bindings.queue()` with a `name` or `deliveryDelay`.                                |
 | Failed queue             | `FAILED_JOBS`                      | `<worker-name>-jobs-failed`                                                                       | Use `bindings.queue()` with a different `name` or its own `deliveryDelay`.              |
 | Durable Object namespace | Declare a binding if you need one. | Piston exports each live class by name with SQLite storage.                                       | Set the class's entry in `worker.exports` or declare a binding to it in `worker.env`.   |
@@ -69,6 +73,8 @@ export default {
         id: '99ee0e75-d94f-4acd-a4de-2417a8079f55',
       }),
       BUCKET: bindings.r2({ name: 'shop-files' }),
+      BACKUPS: bindings.r2({ name: 'shop-backups' }),
+      CACHE: bindings.kv(),
       JOBS: bindings.queue({ name: 'shop-work', deliveryDelay: 5 }),
       FAILED_JOBS: bindings.queue({ name: 'shop-failures' }),
     },

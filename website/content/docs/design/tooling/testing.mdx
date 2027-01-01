@@ -6,6 +6,7 @@ features:
   Automatic D1 migrations per test: built
   Factories: built
   Clean storage for each test: built
+  Declared KV and R2 bindings in tests: built
   Recorded jobs: built
   Durable Object tests and runInObject: built
   WebSocket channel tests: built
@@ -15,10 +16,11 @@ features:
 
 <Callout title="Draft">
   Tests in the Workers runtime with a local `DB` binding, automatic D1
-  migrations before each test attempt, recorded jobs, Durable Object resets,
+  migrations before each test attempt, local `BUCKET`, declared KV and R2
+  bindings, empty cache resets, recorded jobs, Durable Object resets,
   `runInObject`, `runTimers`, `request.connect`, factories, request helpers,
-  response checks, schedules and `piston test` are built. R2 helpers, fake
-  services and the other helpers on this page are planned proposals.
+  response checks, schedules and `piston test` are built. Fake services and the
+  other helpers in the table at the end of this page are planned proposals.
 </Callout>
 
 Add `pistonTest()` from `@pistonjs/cli/vitest` to the plugins in `vitest.config.ts`. Run `piston test` to run the suite once inside the Workers runtime. Add a file name, `-t`, or `--watch` to select tests or rerun them after edits. For `--coverage`, install the version of `@vitest/coverage-istanbul` that matches your Vitest version.
@@ -94,11 +96,11 @@ Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInval
 
 The generated `test/tsconfig.json` extends the application config. It includes the tests, Piston's declarations for the application and tests, `lib/`, and the application's own `.d.ts` files. The application config also includes `lib/` and its own declarations. Running the tests or `piston types` writes Piston's declarations.
 
-The test Worker reads declared text and JSON values from `cloudflare.config.ts`. See [Configuration and secrets](/docs/design/foundations/configuration#test-settings-and-secrets) for how to supply a fake secret.
+The test Worker reads declared text and JSON values, KV namespaces and R2 buckets from `cloudflare.config.ts`. Local KV and R2 bindings ignore namespace IDs, bucket names and remote development options so tests never touch remote resources. See [Configuration and secrets](/docs/design/foundations/configuration#test-settings-and-secrets) for how to supply a fake secret.
 
 ## A clean start
 
-Piston [resets local storage](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/) before each test attempt and reapplies the migrations. Rows inserted by a migration are present at the start of every test. Create other records in `beforeEach` or in the test body. Do not create records in `beforeAll`. It runs before the first migration, and the reset clears what it wrote later.
+Piston [resets local storage](https://developers.cloudflare.com/workers/testing/vitest-integration/isolation-and-concurrency/) before each test attempt and reapplies the migrations. That reset empties local D1, Durable Objects, R2 buckets (both `BUCKET` and declared buckets) and declared KV namespaces, so the [application cache](/docs/design/storage/cache) starts empty in every test whether it uses D1 or KV. Rows inserted by a migration are present at the start of every test. Create other records in `beforeEach` or in the test body. Do not create records in `beforeAll`. It runs before the first migration, and the reset clears what it wrote later.
 
 Before the reset, Piston waits up to 30 seconds for work that a request passed to `waitUntil`, and a test fails when that work fails. Tests within a file run one at a time. In watch mode, adding, editing or removing a SQL migration reruns the tests with the updated SQL.
 

@@ -5,6 +5,7 @@ features:
   Typed settings: built
   Local Worker secrets: built
   Text and JSON settings in tests: built
+  KV and R2 bindings in tests: built
   Settings for each environment: not designed
   piston secrets: not designed
   Secrets Store integration: not designed
@@ -47,7 +48,7 @@ Set secrets for a deployed Worker through Cloudflare. Follow [Cloudflare's secre
 
 ## Test settings and secrets
 
-The test Worker gets text and JSON values from `cloudflare.config.ts`. Piston does not load secrets from `.dev.vars` or provision custom service bindings for tests. To give a controller a fake secret for one request, call the Hono app directly with an environment that includes the fake value.
+The test Worker gets text and JSON values, KV namespaces and R2 buckets from `cloudflare.config.ts`. Tests use local storage for those KV and R2 bindings and ignore namespace IDs, bucket names and remote development options. Piston does not load secrets from `.dev.vars` or provision other custom service bindings for tests. To give a controller a fake secret for one request, call the Hono app directly with an environment that includes the fake value.
 
 ```ts
 import { env } from 'cloudflare:workers'
