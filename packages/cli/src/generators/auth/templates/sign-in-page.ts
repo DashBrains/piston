@@ -1,7 +1,12 @@
 import { type GeneratedFile } from '../../writer.js'
 
 export function signInPage(signUp: boolean): GeneratedFile {
-  const link = signUp ? '\n      <p><a href="/sign-up">Sign up</a></p>' : ''
+  const link = signUp
+    ? `
+      <p>
+        <a href="/sign-up">Sign up</a>
+      </p>`
+    : ''
 
   return {
     path: 'app/views/sign_in_page.tsx',

@@ -21,6 +21,9 @@ export const signUpPage: GeneratedFile = {
         </div>
         <button type="submit">Sign up</button>
       </form>
+      <p>
+        <a href="/sign-in">Sign in</a>
+      </p>
     </>
   )
 }
