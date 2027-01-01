@@ -31,17 +31,16 @@ export interface ModelInput extends HasInputRules {
   readonly id: number
 }
 
-/** The `RecordInvalid` of a save, which knows its record. */
+/** A `RecordInvalid`. That of a save knows its record, and that of a Durable Object's lookup has none. */
 interface FailedSave extends Error {
   readonly errors: Readonly<Record<string, readonly string[]>>
-  readonly '~record': ModelInput
+  readonly '~record'?: ModelInput
 }
 
 export function isFailedSave(error: unknown): error is FailedSave {
   return (
     error instanceof Error &&
     error.name === 'RecordInvalid' &&
-    '~record' in error &&
     'errors' in error
   )
 }

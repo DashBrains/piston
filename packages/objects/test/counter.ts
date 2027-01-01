@@ -58,6 +58,20 @@ export class Counter extends ApplicationObject {
     })
   }
 
+  slowValue(): Promise<string> {
+    return this.cached('slow', '1 hour', async () => {
+      await scheduler.wait(200)
+
+      return 'slow'
+    })
+  }
+
+  async slowValueInTransaction(): Promise<string> {
+    await scheduler.wait(50)
+
+    return this.transaction(() => this.slowValue())
+  }
+
   loads(): { arrivals: number; loads: number } {
     return { arrivals: this.#arrivals, loads: this.#loads }
   }

@@ -61,6 +61,7 @@ test('creates, reads, lists, renames and destroys registered objects with separa
   expect(left.id).toMatch(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
   expect(left.id).not.toBe(right.id)
   expect(left.lookup).toEqual(lookup('left.example'))
+  expect(await left.currentId()).toBe(left.id)
   expect(outlet.lookup).toEqual({})
   expect((await RegistryOutlet.create()).id).not.toBe(outlet.id)
   expect(await RegistryOutlet.find(outlet.id)).toMatchObject({ id: outlet.id })
@@ -85,6 +86,7 @@ test('creates, reads, lists, renames and destroys registered objects with separa
   expect(left.lookup).toEqual(lookup('left.example'))
   expect(renamed.lookup).toEqual(lookup('new.example'))
   expect(renamed.id).toBe(left.id)
+  expect(await renamed.currentId()).toBe(left.id)
   expect(await renamed.titles()).toEqual(['left', 'left from outlet'])
   expect((await findStore('new.example')).id).toBe(left.id)
   await expect(findStore('left.example')).rejects.toBeInstanceOf(RecordNotFound)
@@ -121,19 +123,21 @@ test('uses the whole lookup as a unique key and validates fields before writing'
 
   expect(first.id).not.toBe(other.id)
 
+  const errors = { domain: ['Already taken'], market: ['Already taken'] }
+
   await expect(createStore('example.test')).rejects.toMatchObject({
     name: 'RecordInvalid',
-    errors: {
-      domain: ['This lookup is already taken.'],
-      market: ['This lookup is already taken.'],
-    },
+    errors,
   })
 
   const available = await createStore('available.test')
 
-  await expect(available.rename(lookup('example.test'))).rejects.toBeInstanceOf(
-    RecordInvalid,
-  )
+  const renameError = await available
+    .rename(lookup('example.test'))
+    .catch((error: unknown) => error)
+
+  expect(renameError).toBeInstanceOf(RecordInvalid)
+  expect(renameError).toMatchObject({ errors })
 
   expect((await findStore('available.test')).id).toBe(available.id)
 

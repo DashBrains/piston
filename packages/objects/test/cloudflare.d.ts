@@ -21,6 +21,7 @@ declare global {
         | 'RegistryOutlet'
         | 'RegistryBroken'
         | 'TenantStore'
+        | 'TimerStore'
     }
   }
 }

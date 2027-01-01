@@ -196,6 +196,10 @@ test('forms show errors again, redirects work, and _method handles PATCH and DEL
   expect(invalidHtml).toContain('FORM name=title')
   expect(invalidHtml).toContain('Required')
 
+  expect(invalidHtml).toContain(
+    `store=${(await TenantStore.findBy({ domain: 'acme.example' })).id}`,
+  )
+
   // Valid form POST redirects with 303 to show path.
   const created = await send('https://acme.example/products', {
     method: 'POST',
@@ -419,6 +423,40 @@ test('gives jobs the name of an object that an ID opened first', async () => {
 
   const response = await app.request('/job-object')
   expect(await response.json()).toEqual({ class: 'Store', name: 'by-id' })
+})
+
+test('refuses a job when the forwarded name opens another object', async () => {
+  routes((r) => {
+    r.inside(
+      Store,
+      () => Store.named('unused'),
+      (r) => {
+        r.get('/forged-job', (c) => {
+          try {
+            return c.json(jobObjects(Store).current())
+          } catch (error) {
+            return c.text(String(error))
+          }
+        })
+      },
+    )
+  })
+
+  const namespace = exports.Store
+  const stub = namespace.get(namespace.newUniqueId())
+
+  const response = (await Reflect.apply(
+    Reflect.get(stub, '~piston:request'),
+    stub,
+    [
+      { route: 'GET /forged-job', name: 'victim' },
+      new Request('https://app.test/forged-job'),
+    ],
+  )) as Response
+
+  expect(await response.text()).toContain(
+    "Store.named('victim') opens a different object",
+  )
 })
 
 test('streams request bodies into the object without buffering', async () => {

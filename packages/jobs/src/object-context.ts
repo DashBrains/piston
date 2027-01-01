@@ -17,7 +17,7 @@ export interface InvalidArguments {
 
 /** How jobs find and reach Durable Objects. The objects package supplies it. */
 export interface JobObjects {
-  /** The object whose request or job is running now. */
+  /** The address of the running object, if any. Throws if it has no name. */
   current(): JobObject | undefined
   /** Returns undefined when this Worker exports no such class. */
   runnerFor(className: string): ObjectRunner | undefined

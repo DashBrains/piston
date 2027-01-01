@@ -36,6 +36,7 @@ piston db reset  # clears the local database and Durable Objects, migrates and s
 
 `piston db seed` runs `db/seeds.ts` in the Workers runtime (workerd) against the local D1 database in `.cloudflare/state/v3`, so model methods can call Workers APIs.
 
+- Output of `console.log`, `console.warn` and `console.error` appears in the terminal.
 - If `db/seeds.ts` does not exist, `piston db seed` prints `No db/seeds.ts file.` and exits with code 0.
 - If migrations are pending, `piston db seed` stops before running the seed file and tells you to run `piston db migrate` first.
 - If an error happens in `db/seeds.ts`, the command names the file and line, closes everything it opened and exits with code 1. Rows saved before the error stay in the database, as in Rails.

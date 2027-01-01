@@ -13,11 +13,13 @@ export class ProductsController extends ApplicationController {
     const price = Number(raw.price ?? 0)
     const categoryName = String(raw.category ?? 'General')
 
-    const category =
-      (await Category.where({ name: categoryName }).first()) ??
-      (await Category.create({ name: categoryName }))
+    return Store.current().transaction(async () => {
+      const category =
+        (await Category.where({ name: categoryName }).first()) ??
+        (await Category.create({ name: categoryName }))
 
-    return Product.create({ name, price, categoryId: category.id })
+      return Product.create({ name, price, categoryId: category.id })
+    })
   }
 
   async update() {

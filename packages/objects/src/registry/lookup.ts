@@ -75,8 +75,6 @@ export function lookupTaken(
 ): RecordInvalid {
   return new RecordInvalid(
     name,
-    Object.fromEntries(
-      keys.map((field) => [field, ['This lookup is already taken.']]),
-    ),
+    Object.fromEntries(keys.map((field) => [field, ['Already taken']])),
   )
 }

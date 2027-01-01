@@ -25,6 +25,11 @@ import {
   type UnregisteredClass,
 } from './registry/types.js'
 import { type ObjectStub, objectClient } from './rpc/client.js'
+import {
+  currentObject,
+  runningObjectName,
+  runInObjectTransaction,
+} from './rpc/current-object.js'
 import { type ObjectResult } from './rpc/result.js'
 import {
   type TimerArgs,
@@ -59,6 +64,37 @@ export class DurableObject<Env = Cloudflare.Env> extends CloudflareObject<Env> {
   static readonly models?: readonly ModelClass[] | undefined
 
   readonly #cache = new ObjectCache(this.ctx.storage)
+
+  /** The application instance running the current event. */
+  static current<T extends DurableObject<unknown>>(this: ObjectClass<T>): T {
+    return currentObject(this)
+  }
+
+  /** The registry ID of this instance. */
+  get id(): string {
+    const object = this.constructor as ObjectClass
+
+    if (object.lookup === undefined) {
+      throw new Error(
+        `${object.name}.id is only available on registered objects. Declare static lookup to register this class.`,
+      )
+    }
+
+    const id = this.ctx.id.name ?? runningObjectName(this.ctx.id)
+
+    if (id === undefined) {
+      throw new Error(
+        `Cloudflare did not supply the registry ID for ${object.name}. Open the object with ${object.name}.find(id) or ${object.name}.get(id).`,
+      )
+    }
+
+    return id
+  }
+
+  /** Commits the callback's writes to this object's storage together. */
+  transaction<T>(callback: () => T | PromiseLike<T>): Promise<T> {
+    return this.ctx.storage.transaction(() => runInObjectTransaction(callback))
+  }
 
   static get<T extends DurableObject<unknown>>(
     this: UnregisteredClass<T>,

@@ -84,12 +84,12 @@ export class Submissions {
 
     const only = this.#list.length === 1 ? this.#list[0] : undefined
 
-    if (isFailedSave(error)) {
+    if (isFailedSave(error) && error['~record'] !== undefined) {
       // An ApplicationForm has no record, so what it saves reports to it.
       const form = only && '~schema' in only.key.type ? only : undefined
       const submission = this.forSubject(error['~record']) ?? form
       submission?.add(error)
-    } else if (error instanceof InvalidInput) {
+    } else if (error instanceof InvalidInput || isFailedSave(error)) {
       only?.add(error)
     }
   }

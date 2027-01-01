@@ -62,7 +62,7 @@ A `password()` field is always hidden. Neither the plain text nor the hash appea
 
 A blank password in a submitted form counts as left out. An edit therefore keeps the saved password, and a new record reports a required one as `Required`. To clear an optional password, save `null`.
 
-Password fields work inside Durable Object models as well, including inside `ctx.storage.transaction()`.
+Password fields work inside Durable Object models as well, including inside [`this.transaction()`](/docs/design/models/transactions#transactions-in-a-durable-object).
 
 ## Sign-in check
 

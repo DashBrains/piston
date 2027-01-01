@@ -105,9 +105,9 @@ When `FailedJob.record` throws, Piston logs the error without the arguments and 
 
 ## Jobs from Durable Objects
 
-A job sent from [a request inside an object](/docs/design/durable-objects/tenants#jobs) runs in that object. The `object` field keeps its class and name, and `retry()` sends the job back to it.
+A job sent with `later`, `laterIn` or `laterAll` from [inside an object](/docs/design/durable-objects/tenants#jobs) runs in that object. The `object` field keeps its class and name, and `retry()` sends the job back to it.
 
-A `FailedJob` generated before this field existed keeps working for other jobs, but it would retry an object's job outside the object. Before you use `r.inside`, add the `object` field, the `object` value in `record` and in `retry()` as shown above, and run `piston generate migration`.
+A `FailedJob` generated before this field existed keeps working for other jobs, but it would retry an object's job outside the object. Before you enqueue jobs inside a Durable Object, add the `object` field, the `object` value in `record` and in `retry()` as shown above, and run `piston generate migration`.
 
 ## Hiding private arguments
 

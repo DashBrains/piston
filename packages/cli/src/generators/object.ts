@@ -22,6 +22,7 @@ const reservedMethods: ReadonlySet<string> = new Set([
   'then',
   'constructor',
   'cached',
+  'transaction',
   'laterIn',
   'broadcast',
   'connections',

@@ -64,6 +64,17 @@ test.each([false, true])(
   },
 )
 
+test('a transaction does not wait for the refresh of another request', async () => {
+  const stub = Counter.named('transaction-refresh')
+
+  const values = await Promise.all([
+    stub.slowValue(),
+    stub.slowValueInTransaction(),
+  ])
+
+  expect(values).toEqual(['slow', 'slow'])
+}, 10_000)
+
 test('keeps cache hits across eviction and sweeps stale keys beside application data', async () => {
   const name = 'eviction'
   const native = durableObjectStub(Counter, name)

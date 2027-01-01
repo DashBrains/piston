@@ -12,6 +12,8 @@ export class PhotosController extends ApplicationController {
   }
 
   async destroy() {
-    await (await Photo.find(this.params.id)).destroy()
+    await Gallery.current().transaction(async () => {
+      await (await Photo.find(this.params.id)).destroy()
+    })
   }
 }

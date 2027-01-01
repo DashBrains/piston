@@ -12,11 +12,7 @@ import {
 import { type DurableObject } from '../durable-object.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { forwardedUpgrade } from '../rpc/inside.js'
-import {
-  type InsideExport,
-  executionContext,
-  runInNamedObject,
-} from './inside.js'
+import { type InsideExport, executionContext } from './inside.js'
 
 const openChannel = Symbol.for('piston.channel.open')
 
@@ -73,53 +69,48 @@ export function addChannelMethods<Wrapper extends object>(
     const connection = connectionFor(socket, attachment.member)
 
     try {
-      await runInNamedObject(
-        entry,
-        wrapper,
-        attachment.name,
-        async (instance) => {
-          if (event === 'close') {
-            await new channel({ object: instance, connection }).disconnected?.()
+      await entry.run(wrapper, attachment.name, async (instance) => {
+        if (event === 'close') {
+          await new channel({ object: instance, connection }).disconnected?.()
 
-            return
-          }
+          return
+        }
 
-          const input = readMessage(message)
-          const schema = schemaFor(channel)
+        const input = readMessage(message)
+        const schema = schemaFor(channel)
 
-          if (input === undefined || schema === undefined) {
-            connection.send(
-              channels.invalid([
-                {
-                  path: [],
-                  message:
-                    input === undefined
-                      ? 'The message must be JSON text.'
-                      : 'This channel does not accept messages.',
-                },
-              ]),
-            )
+        if (input === undefined || schema === undefined) {
+          connection.send(
+            channels.invalid([
+              {
+                path: [],
+                message:
+                  input === undefined
+                    ? 'The message must be JSON text.'
+                    : 'This channel does not accept messages.',
+              },
+            ]),
+          )
 
-            return
-          }
+          return
+        }
 
-          const parsed = await schema.safeParseAsync(input, {
-            error: channels.validationMessage,
-          })
+        const parsed = await schema.safeParseAsync(input, {
+          error: channels.validationMessage,
+        })
 
-          if (!parsed.success) {
-            connection.send(channels.invalid(parsed.error.issues))
+        if (!parsed.success) {
+          connection.send(channels.invalid(parsed.error.issues))
 
-            return
-          }
+          return
+        }
 
-          await new channel({
-            object: instance,
-            connection,
-            message: parsed.data,
-          }).received?.()
-        },
-      )
+        await new channel({
+          object: instance,
+          connection,
+          message: parsed.data,
+        }).received?.()
+      })
     } catch (error) {
       const body = channels.failure(error)
 
@@ -153,7 +144,7 @@ export function addChannelMethods<Wrapper extends object>(
         const ctx = state(this)
         const answer = handlers.answer
 
-        return runInNamedObject(entry, this, upgrade.name, (instance) =>
+        const response = entry.run(this, upgrade.name, (instance) =>
           answer(object, {
             route: upgrade.route,
             request,
@@ -204,7 +195,9 @@ export function addChannelMethods<Wrapper extends object>(
               },
             }),
           }),
-        ).catch((error: unknown) => {
+        )
+
+        return response.catch((error: unknown) => {
           throw outgoingObjectError(error)
         })
       },

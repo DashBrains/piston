@@ -3,7 +3,12 @@ import { exports, withExports } from 'cloudflare:workers'
 import { expect, test, vi } from 'vitest'
 import { Counter } from './counter.js'
 import { DurableObject } from '@pistonjs/objects'
-import { durableObjectStub, objectInstance } from '@pistonjs/objects/worker'
+import {
+  durableObjectStub,
+  jobObjects,
+  objectInstance,
+  runWithObjectInstance,
+} from '@pistonjs/objects/worker'
 
 test('finds unbound namespaces and maintains separate shared and named state', async () => {
   const response = await exports.default.fetch('https://worker.test/binding')
@@ -56,6 +61,7 @@ test('exposes prototype methods, with no thenable or handlers on the Piston stub
   for (const name of [
     'then',
     'cached',
+    'transaction',
     'laterIn',
     'constructor',
     'field',
@@ -75,7 +81,13 @@ test('exposes prototype methods, with no thenable or handlers on the Piston stub
   const native = exports.Counter.getByName('methods')
   expect(await Reflect.get(native, 'appPrivate')()).toBe('method')
 
-  for (const name of ['hidden', '#hidden', 'cached', 'laterIn']) {
+  for (const name of [
+    'hidden',
+    '#hidden',
+    'cached',
+    'laterIn',
+    'transaction',
+  ]) {
     let error: unknown
 
     try {
@@ -86,6 +98,21 @@ test('exposes prototype methods, with no thenable or handlers on the Piston stub
 
     expect(error, name).toBeInstanceOf(TypeError)
   }
+})
+
+test('an object opened by an opaque ID cannot silently enqueue jobs outside', async () => {
+  const namespace = exports.Counter
+  const stub = namespace.get(namespace.newUniqueId())
+  const jobs = jobObjects(Counter)
+
+  expect(jobs.current()).toBeUndefined()
+
+  await runInDurableObject(stub, (entry) =>
+    runWithObjectInstance(Counter, entry, (instance) => {
+      expect(Counter.current()).toBe(instance)
+      expect(jobs.current).toThrow(/Counter.*has no name.*enqueueJob/)
+    }),
+  )
 })
 
 test('native calls and test callbacks use the same application instance', async () => {

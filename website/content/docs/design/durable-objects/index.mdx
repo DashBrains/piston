@@ -4,6 +4,7 @@ description: Address, call, cache and test Durable Objects in Cloudflare Workers
 features:
   Calling methods from any code: built
   One object for everyone: built
+  The running object instance: built
   Cached answers inside an object: built
   Records and errors across the call: built
   Tables inside an object: built
@@ -47,6 +48,12 @@ Both return an object with the public methods of your class, and each method ret
 Write each method in the form `today() { ... }`. An arrow function in a class field, such as `today = () => ...`, belongs to one instance, so Cloudflare cannot call it. TypeScript does not see that difference, and the call fails when it runs. TypeScript also loses the type parameters of a generic method and all but the last signature of an overloaded one, so give those results a type at the call.
 
 One object handles about [1,000 requests per second](https://developers.cloudflare.com/durable-objects/platform/limits/). Use a single shared object for coordination, such as being the only caller of an upstream API, and put a cache in front of it.
+
+## The running object
+
+Use `Store.current()` when code already runs inside a `Store`. It returns the running `Store` instance, so methods run directly and retain their return types. Use it in object methods, timers, channels, jobs running in the object, controllers, middleware and views under `r.inside`, and models called from any of them. It also works inside `runInObject` in tests.
+
+A base class works too, so code shared by several objects can call `ApplicationObject.current()`. Calling `Store.current()` outside a running `Store` throws an error that tells you where to call it. In a constructor, use `this`. For a registered class, `Store.current().id` gives the same ID as `Store.find(id)` without reading the registry. Read more about [registered IDs](/docs/design/durable-objects/registry) and [transactions](/docs/design/models/transactions#transactions-in-a-durable-object).
 
 ## Private methods
 
