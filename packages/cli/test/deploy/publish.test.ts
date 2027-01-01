@@ -30,7 +30,7 @@ test('reports the failed migration and keeps the earlier migration and old code'
 
   expect(result.stderr).toBe(
     [
-      `D1 migrations failed at db/migrate/${nextMigration}. D1_ERROR: no such table: missing_posts.`,
+      `D1 migrations failed at db/migrate/${nextMigration}. no such table: missing_posts: SQLITE_ERROR`,
       'The old code is still live.',
     ].join('\n'),
   )

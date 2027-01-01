@@ -81,11 +81,7 @@ export async function connectResources({
     }
   }
 
-  const created = new Map<string, string>()
-
-  for (const [key, resource] of missing) {
-    created.set(key, await createResource(cf, resource))
-  }
+  const created = await createMissing(cf, missing)
 
   for (const { binding, resource, key, id } of connections) {
     const value = id ?? created.get(key)
@@ -179,6 +175,30 @@ function liveResource(
     (binding.jurisdiction ?? 'default')
     ? binding.bucket_name || undefined
     : undefined
+}
+
+async function createMissing(
+  cf: Cf,
+  missing: ReadonlyMap<string, Resource>,
+): Promise<ReadonlyMap<string, string>> {
+  const created = new Map<string, string>()
+  const names: string[] = []
+
+  for (const [key, resource] of missing) {
+    try {
+      created.set(key, await createResource(cf, resource))
+      names.push(describe(resource))
+    } catch (cause) {
+      if (names.length === 0 || !(cause instanceof Error)) throw cause
+
+      throw new Error(
+        `${cause.message}\nCreated before this failure: ${names.join(', ')}. The next deploy asks whether to use them.`,
+        { cause },
+      )
+    }
+  }
+
+  return created
 }
 
 /** A resource with the name Piston chose can belong to another project. */

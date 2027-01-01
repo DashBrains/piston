@@ -84,10 +84,7 @@ try {
   } else if (matches('d1', 'create', '--name')) {
     const name = flag('--name')
 
-    if (
-      state.createFailure ||
-      state.d1.some((database) => database.name === name)
-    ) {
+    if (state.d1.some((database) => database.name === name)) {
       fail(
         `Database with name: '${name}' already exists`,
         409,
@@ -99,6 +96,9 @@ try {
     const uuid = `11111111-0000-4000-8000-${String(state.d1.length + 1).padStart(12, '0')}`
     add('d1', { name, uuid, jurisdiction: flag('--jurisdiction') ?? null })
   } else if (matches('r2', 'buckets', 'create', '--name')) {
+    // R2 blocks a deleted bucket's name for a minute.
+    if (state.createFailure) fail('Bucket was deleted.', 409, 10074)
+
     add('r2', { name: flag('--name') })
   } else if (matches('kv', 'namespaces', 'create', '--title')) {
     add('kv', {
@@ -150,7 +150,20 @@ try {
       if (name === state.migrationFailure) {
         save()
         process.stderr.write('? Apply migrations? Using fallback value: yes.\n')
-        fail('D1_ERROR: no such table: missing_posts.')
+
+        const body = {
+          messages: [],
+          result: [],
+          success: false,
+          errors: [
+            {
+              code: 7500,
+              message: 'no such table: missing_posts: SQLITE_ERROR',
+            },
+          ],
+        }
+
+        fail(`Status code: 400\nBody: ${JSON.stringify(body, null, 2)}`)
       }
 
       state.applied.push(name)

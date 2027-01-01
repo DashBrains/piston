@@ -296,7 +296,7 @@ test('looks up declared names exactly before considering the live resource', asy
   })
 })
 
-test('does not migrate or publish after resource creation fails', async () => {
+test('names what it created when a later resource fails', async () => {
   app.build({ DB: { type: 'd1' }, BUCKET: { type: 'r2' } })
   app.prepare({ createFailure: true })
   const result = await app.deploy({ args: ['--create-resources'] })
@@ -304,10 +304,13 @@ test('does not migrate or publish after resource creation fails', async () => {
   expect(result.status).toBe(1)
 
   expect(result.stderr).toBe(
-    "cf d1 create failed. Database with name: 'blog-db' already exists",
+    [
+      'cf r2 buckets create failed. Bucket was deleted.',
+      'Created before this failure: D1 database blog-db. The next deploy asks whether to use them.',
+    ].join('\n'),
   )
 
-  expect(app.calls().at(-1)).toEqual(['d1', 'create', '--name', 'blog-db'])
+  expect(app.calls().at(-1)?.slice(0, 3)).toEqual(['r2', 'buckets', 'create'])
   expect(app.state().r2).toEqual([])
 })
 

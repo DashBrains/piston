@@ -16,6 +16,10 @@ const queryResult = z.tuple([
   }),
 ])
 
+const responseBody = z.object({
+  errors: z.array(z.object({ message: z.string() })).min(1),
+})
+
 const applyResult = z.array(
   z.object({
     name: z.string(),
@@ -47,7 +51,7 @@ export async function migrateDatabase({
   if (!id)
     throw new Error('The build did not resolve an ID for the DB binding.')
 
-  const applied = await appliedMigrations(cf, id)
+  const applied = await readLedger(cf, id)
 
   const pending = migrations
     .map(({ name }) => name)
@@ -86,7 +90,7 @@ export async function migrateDatabase({
 
     const detail =
       cause instanceof CfError
-        ? (cause.detail ?? cause.message)
+        ? d1Message(cause.detail ?? cause.message)
         : cause instanceof Error
           ? cause.message
           : String(cause)
@@ -94,6 +98,34 @@ export async function migrateDatabase({
     throw new Error(`D1 migrations failed${location}. ${detail}\n${liveCode}`, {
       cause,
     })
+  }
+}
+
+/** `cf d1 migrations apply` puts D1's whole response in its message. */
+function d1Message(detail: string): string {
+  const body = /^Status code: \d+\nBody: ([\s\S]+)$/.exec(detail)?.[1]
+
+  if (body === undefined) return detail
+
+  try {
+    const { errors } = responseBody.parse(JSON.parse(body))
+
+    return errors.map(({ message }) => message).join('\n')
+  } catch {
+    return detail
+  }
+}
+
+async function readLedger(cf: Cf, id: string): Promise<Set<string>> {
+  try {
+    return await appliedMigrations(cf, id)
+  } catch (cause) {
+    if (!(cause instanceof CfError)) throw cause
+
+    throw new Error(
+      `Piston cannot read the applied migrations of the D1 database ${id}. ${cause.detail ?? cause.message}`,
+      { cause },
+    )
   }
 }
 
