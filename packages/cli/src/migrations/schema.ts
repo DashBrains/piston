@@ -9,7 +9,12 @@ import {
   readSnapshot,
   snapshotOf,
 } from './snapshot.js'
-import { type Replaced, changeTable, createTable } from './table-sql.js'
+import {
+  type Replaced,
+  changeTable,
+  createTable,
+  tableDiffSql,
+} from './table-sql.js'
 
 export interface SchemaChanges {
   readonly name: string
@@ -17,6 +22,36 @@ export interface SchemaChanges {
   readonly snapshot: Snapshot
   /** The tables and columns whose data the SQL deletes. */
   readonly deleted: readonly string[]
+}
+
+/** Lists the tables whose models differ from the saved schema snapshot. */
+export async function changedTables(
+  root: string,
+  tables: Readonly<Record<string, unknown>>,
+  target: MigrationTarget = databaseTarget,
+): Promise<string[]> {
+  const previous = await readSnapshot(root, target.schemaFile)
+  const snapshot = await snapshotOf(tables, target.schemaFile)
+  const changed: string[] = []
+
+  for (const before of Object.values(previous.tables)) {
+    const after = own(snapshot.tables, before.name)
+
+    if (
+      after === undefined ||
+      (await tableDiffSql(snapshot, before, after)).length > 0
+    ) {
+      changed.push(before.name)
+    }
+  }
+
+  for (const table of Object.values(snapshot.tables)) {
+    if (!Object.hasOwn(previous.tables, table.name)) {
+      changed.push(table.name)
+    }
+  }
+
+  return changed.sort()
 }
 
 /** Compares the models' tables with what the migrations add up to. */

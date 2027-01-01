@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { type StagedClass } from '../autoload/index.js'
@@ -52,27 +51,9 @@ export async function writeChanges(
 
   requireSafeName(name, databaseTarget.directory)
 
-  const { loadSchemas } = await import('../database/load-tables.js')
-  const { readObjectClasses } = await import('../autoload/objects.js')
+  const { loadMigrationTargets } = await import('./targets.js')
   const { askRename } = await import('./ask-rename.js')
-  const schemas = await loadSchemas(root)
-
-  const objects = [...readObjectClasses(root)]
-    .map(([name, file]) => ({
-      target: objectTarget(name, file),
-      tables: schemas.objects[name] ?? {},
-    }))
-    // Without its last model, a class still has tables to remove.
-    .filter(
-      ({ target }) =>
-        Object.hasOwn(schemas.objects, target.object) ||
-        existsSync(path.join(root, target.schemaFile)),
-    )
-
-  const targets: {
-    readonly target: MigrationTarget
-    readonly tables: Readonly<Record<string, unknown>>
-  }[] = [{ target: databaseTarget, tables: schemas.database }, ...objects]
+  const targets = await loadMigrationTargets(root)
 
   const plans: MigrationPlan[] = []
 
@@ -109,7 +90,7 @@ export async function planMigration(
 ): Promise<MigrationPlan | undefined> {
   const { loadSchemas } = await import('../database/load-tables.js')
   const { askRename } = await import('./ask-rename.js')
-  const { database } = await loadSchemas(root, staged)
+  const { database } = await loadSchemas(root, { staged })
 
   return planTarget(
     root,

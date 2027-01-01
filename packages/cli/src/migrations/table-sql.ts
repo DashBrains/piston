@@ -24,6 +24,24 @@ export function createTable(
   return compare(snapshot, undefined, table)
 }
 
+/**
+ * The raw Drizzle Kit statements that change a table in two passes. Each pass
+ * only removes or only adds, so Drizzle Kit never asks about names.
+ */
+export async function tableDiffSql(
+  snapshot: Snapshot,
+  before: Table,
+  after: Table,
+  shared: Table = sharedParts(before, after),
+): Promise<string[]> {
+  if (JSON.stringify(before) === JSON.stringify(after)) return []
+
+  return [
+    ...(await compare(snapshot, before, shared)),
+    ...(await compare(snapshot, shared, after)),
+  ]
+}
+
 /** The statements that change a table which already exists. */
 export async function changeTable(
   snapshot: Snapshot,
@@ -36,11 +54,7 @@ export async function changeTable(
   requireSameTypes(shared, after)
   requireDefaults(before, after, withoutDefault)
 
-  // Each pass only removes or only adds, so Drizzle Kit never asks about names.
-  const sql = [
-    ...(await compare(snapshot, before, shared)),
-    ...(await compare(snapshot, shared, after)),
-  ]
+  const sql = await tableDiffSql(snapshot, before, after, shared)
 
   const removedColumns = Object.keys(before.columns).filter(
     (column) => !Object.hasOwn(after.columns, column),
