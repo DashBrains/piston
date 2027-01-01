@@ -126,8 +126,8 @@ export abstract class Model extends Queryable {
   }
 
   /**
-   * The rules of a new record for `permit()` in controllers. The two packages
-   * do not import each other, so they agree on this name.
+   * The rules of a new record for `permit()` in controllers. The core
+   * package does not import this one, so they agree on this name.
    */
   static '~input'(
     fields: readonly string[] = Object.keys(this.definedFields ?? {}),

@@ -1,3 +1,4 @@
+import { validationMessage } from '@pistonjs/core/messages'
 import { type NotNull } from 'drizzle-orm'
 import {
   type SQLiteColumnBuilderBase,
@@ -51,7 +52,7 @@ export class PasswordField<B extends SQLiteColumnBuilderBase> {
 
         if (plain === undefined) return
 
-        const result = schema.safeParse(plain)
+        const result = schema.safeParse(plain, { error: validationMessage })
 
         if (!result.success) {
           for (const { message } of result.error.issues) {
@@ -60,7 +61,6 @@ export class PasswordField<B extends SQLiteColumnBuilderBase> {
         }
       }),
       prepare: preparePassword,
-      json: () => undefined,
       // The row holds all there is, so nothing needs removing.
       key: () => undefined,
       remove: () => Promise.resolve(),
@@ -92,19 +92,13 @@ export class PasswordField<B extends SQLiteColumnBuilderBase> {
   toZod(): ZodString {
     const { min, max } = this.#rules
 
-    const schema = string(requiredMessage)
-      .min(min, `Must have at least ${characters(min)}`)
-      .max(max, `Must have at most ${characters(max)}`)
+    const schema = string(requiredMessage).min(min).max(max)
 
     // Forms hide what the visitor types, and a blank one changes nothing.
     Object.assign(schema._zod.bag, { password: true })
 
     return schema
   }
-}
-
-function characters(count: number): string {
-  return `${count} ${count === 1 ? 'character' : 'characters'}`
 }
 
 /** Stores a hash in a text column and always hides the field. */

@@ -36,6 +36,11 @@ beforeEach(async () => {
 
 test('hashes a pending password once and verifies normalized text with its stored cost', async () => {
   const account = new Account({ email, password: plain })
+
+  await expect(account.password.matches(plain)).rejects.toThrow(
+    'The password is pending. Save it through the model.',
+  )
+
   await account.save()
 
   const saved = await stored(account.id)

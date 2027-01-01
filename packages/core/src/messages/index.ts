@@ -43,8 +43,7 @@ const countedUnits: ReadonlyMap<string, readonly [string, string]> = new Map([
 const byteUnits = ['KB', 'MB', 'GB'] as const
 
 /**
- * Turns a Zod issue into a short message for a visitor. Kept identical to the
- * copy in `@pistonjs/core` because the two packages do not import each other.
+ * Turns a Zod issue into a short message for a visitor.
  */
 export function validationMessage(issue: core.$ZodRawIssue): string {
   switch (issue.code) {

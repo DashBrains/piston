@@ -18,8 +18,8 @@ const encoding =
 
 /** A password that can be checked without exposing its text or stored hash. */
 export class Password {
-  matches(candidate: string): Promise<boolean> {
-    return matchesPassword(this, candidate)
+  async matches(candidate: string): Promise<boolean> {
+    return matchesHash(storedText(this), candidate)
   }
 
   toString(): string {
@@ -77,16 +77,18 @@ export async function preparePassword(value: unknown): Promise<unknown> {
 }
 
 /** A missing password still costs a hash at the current write settings. */
-export async function matchesPassword(
+export function matchesPassword(
   password: Password | undefined,
   candidate: string,
 ): Promise<boolean> {
-  const state = password === undefined ? undefined : states.get(password)
+  return matchesHash(password && storedText(password), candidate)
+}
 
-  const [, ln, r, p, salt, hash] =
-    state !== undefined && 'stored' in state
-      ? (encoding.exec(state.stored) ?? [])
-      : []
+async function matchesHash(
+  stored: string | undefined,
+  candidate: string,
+): Promise<boolean> {
+  const [, ln, r, p, salt, hash] = encoding.exec(stored ?? '') ?? []
 
   if (salt === undefined || hash === undefined) {
     await derive(candidate, new Uint8Array(16), currentCost())

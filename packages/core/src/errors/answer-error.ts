@@ -3,11 +3,8 @@ import { HTTPException } from 'hono/http-exception'
 import { type ContentfulStatusCode } from 'hono/utils/http-status'
 import { snakeCase } from '../names/index.js'
 import { InvalidInput } from '../params/invalid-input.js'
-import {
-  type FieldIssue,
-  messagesByField,
-  validationMessage,
-} from '../params/messages.js'
+import { validationMessage } from '../messages/index.js'
+import { type FieldIssue, messagesByField } from '../params/messages.js'
 import { wantsHtml } from '../responses/index.js'
 import { ApplicationError } from './application-error.js'
 import { type ErrorAppearance, renderErrorPage } from './error-page.js'

@@ -104,6 +104,11 @@ it('names a secret that is missing or short', async () => {
     'This Worker has no SECRET_KEY',
   )
 
+  // A Worker without a secret treats any other text as not signed.
+  await expect(
+    readSigned({}, { purpose: 'cookie', signed: 'anything' }),
+  ).resolves.toBeUndefined()
+
   await expect(
     readSigned({}, { purpose: 'cookie', signed: `a.${'a'.repeat(43)}` }),
   ).rejects.toThrow('This Worker has no SECRET_KEY')
