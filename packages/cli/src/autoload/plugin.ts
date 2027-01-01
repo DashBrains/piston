@@ -163,7 +163,8 @@ export function autoload({
       if (staged === undefined) return
 
       if (id === `${root}/${staged.path}`) return staged.content
-      if (id === `${root}/${classesFile}`) return renderClasses(classes)
+      if (id === `${root}/${classesFile}`)
+        return renderClasses(classes, pistonNames.has('file'))
       if (id === `${root}/${loadedClassesFile}`)
         return renderLoadedClasses(classes)
     },

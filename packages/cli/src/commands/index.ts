@@ -9,6 +9,7 @@ import { generateChannel } from './generate-channel.js'
 import { generateController } from './generate-controller.js'
 import { generateError } from './generate-error.js'
 import { generateFailedJobs } from './generate-failed-jobs.js'
+import { generateFileCleanup } from './generate-file-cleanup.js'
 import { generateForm } from './generate-form.js'
 import { generateJob } from './generate-job.js'
 import { generateMigration } from './generate-migration.js'
@@ -36,6 +37,7 @@ const commands: readonly Command[] = [
   generateJob,
   generateFailedJobs,
   generateCache,
+  generateFileCleanup,
   generateObject,
   generateChannel,
   generateMigration,

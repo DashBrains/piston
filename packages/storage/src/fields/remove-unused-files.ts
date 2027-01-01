@@ -1,7 +1,7 @@
-import { type Model } from '@pistonjs/database'
+import { Model } from '@pistonjs/database'
 import { primaryModelReads } from '@pistonjs/database/worker'
 import { getTableColumns, getTableName, sql } from 'drizzle-orm'
-import { type SQLiteTable } from 'drizzle-orm/sqlite-core'
+import { type SQLiteColumn, type SQLiteTable } from 'drizzle-orm/sqlite-core'
 import { listFilePages, removeFiles } from '../bucket-files.js'
 import {
   type Duration,
@@ -15,39 +15,39 @@ interface CleanupOptions {
   readonly olderThan?: Duration
 }
 
+type ModelReads = ReturnType<typeof primaryModelReads>
+
 interface FileModel {
   readonly name: string
   readonly definedFields?: typeof Model.definedFields
   readonly table: SQLiteTable
 }
 
-/** Removes old bucket objects that no row in the model's table uses. */
+let appModels: readonly (typeof Model)[] = []
+
+export function connectFileModels(
+  classes: Readonly<Record<string, unknown>>,
+): void {
+  appModels = Object.values(classes).filter(isModel)
+}
+
+/** Removes old bucket objects that no file field in the database uses. */
 export async function removeUnusedFiles(
   model: FileModel,
   { olderThan = '1 day' }: CleanupOptions = {},
 ): Promise<number> {
   const cutoff = Date.now() - minimumAge(olderThan)
 
-  const fields = Object.entries(model.definedFields ?? {}).filter(
-    ([, field]) => field instanceof FileField,
-  )
+  const columns = fileColumns(model)
 
-  if (fields.length === 0) return 0
+  if (columns.length === 0) return 0
 
   const reads = primaryModelReads(model)
   const table = getTableName(model.table)
-  const columns = getTableColumns(model.table)
+  let lookupColumns: readonly SQLiteColumn[] | undefined
   let removed = 0
 
-  for (const [field] of fields) {
-    const column = columns[field]
-
-    if (column === undefined) {
-      throw new Error(`${model.name} has no database column for ${field}.`)
-    }
-
-    const key = sql`json_extract(${column}, '$.key')`
-
+  for (const column of columns) {
     for (const visibility of ['files', 'public'] as const) {
       const prefix = filePrefix({
         objectId: reads.objectId,
@@ -63,13 +63,20 @@ export async function removeUnusedFiles(
 
         if (old.length === 0) continue
 
-        const saved = await reads.all<{ key: string }>(sql`
-          select ${key} as key from ${model.table}
-          where ${key} in (select value from json_each(${JSON.stringify(old)}))
-        `)
+        let unused = await unreferenced(reads, column, old)
 
-        const used = new Set(saved.map(({ key }) => key))
-        const unused = old.filter((key) => !used.has(key))
+        if (unused.length === 0) continue
+
+        // Renames can leave a live key under an older table or column name.
+        lookupColumns ??= await allFileColumns(reads, columns)
+
+        for (const other of lookupColumns) {
+          if (columnId(other) === columnId(column)) continue
+
+          unused = await unreferenced(reads, other, unused)
+
+          if (unused.length === 0) break
+        }
 
         // A page that fails stops the scan. The next run finds its files again.
         if (unused.length > 0) await removeFiles(unused)
@@ -80,6 +87,75 @@ export async function removeUnusedFiles(
   }
 
   return removed
+}
+
+function isModel(value: unknown): value is typeof Model {
+  return typeof value === 'function' && value.prototype instanceof Model
+}
+
+function fileColumns(model: FileModel): SQLiteColumn[] {
+  const fields = Object.entries(model.definedFields ?? {}).filter(
+    ([, field]) => field instanceof FileField,
+  )
+
+  if (fields.length === 0) return []
+
+  const columns = getTableColumns(model.table)
+
+  return fields.map(([field]) => {
+    const column = columns[field]
+
+    if (column === undefined) {
+      throw new Error(`${model.name} has no database column for ${field}.`)
+    }
+
+    return column
+  })
+}
+
+/** Includes each column once and skips models whose migration has not run. */
+async function allFileColumns(
+  reads: ModelReads,
+  own: readonly SQLiteColumn[],
+): Promise<readonly SQLiteColumn[]> {
+  const rows = await reads.all<{ name: string }>(
+    sql`select name from sqlite_master where type = 'table'`,
+  )
+
+  const tables = new Set(rows.map(({ name }) => name))
+
+  const others = reads
+    .models(appModels)
+    .filter(isModel)
+    .flatMap(fileColumns)
+    .filter((column) => tables.has(getTableName(column.table)))
+
+  return [
+    ...new Map(
+      [...own, ...others].map((column) => [columnId(column), column]),
+    ).values(),
+  ]
+}
+
+function columnId({ name, table }: SQLiteColumn): string {
+  return JSON.stringify([getTableName(table), name])
+}
+
+async function unreferenced(
+  reads: ModelReads,
+  column: SQLiteColumn,
+  candidates: readonly string[],
+): Promise<string[]> {
+  const key = sql`json_extract(${column}, '$.key')`
+
+  const saved = await reads.all<{ key: string }>(sql`
+    select ${key} as key from ${column.table}
+    where ${key} in (select value from json_each(${JSON.stringify(candidates)}))
+  `)
+
+  const used = new Set(saved.map(({ key }) => key))
+
+  return candidates.filter((key) => !used.has(key))
 }
 
 function minimumAge(duration: Duration): number {

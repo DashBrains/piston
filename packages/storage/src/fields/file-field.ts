@@ -14,6 +14,7 @@ import {
 } from '../files/index.js'
 import { storeFile } from './file-storage.js'
 import {
+  type FileDetails,
   type PublicFileDetails,
   type PublicStoredFile,
   StoredFile,
@@ -21,6 +22,7 @@ import {
   fromFile,
   fromMetadata,
   pendingFile,
+  savedKey,
   storedMetadata,
 } from './stored-file.js'
 
@@ -62,7 +64,7 @@ export class FileField<
   declare readonly '~request': File
   declare readonly '~json': B['_'] extends { $type: PublicStoredFile }
     ? PublicFileDetails
-    : StoredFile
+    : FileDetails
 
   readonly '~effects': FieldEffects
   readonly isRequiredText = false
@@ -94,14 +96,17 @@ export class FileField<
           : value instanceof StoredFile
             ? value[fileVisibility](isPublic)
             : value,
-      key: (value) => (value instanceof StoredFile ? value.key : undefined),
+      key: (value) =>
+        value instanceof StoredFile ? value[savedKey]() : undefined,
       prepare(value: StoredFile, location) {
         return storeFile(value, location, isPublic)
       },
-      ...(isPublic && {
-        json: (value: unknown) =>
-          value instanceof StoredFile ? value.toJSON() : value,
-      }),
+      json: (value) => {
+        if (!(value instanceof StoredFile)) return value
+        if (isPublic) return value.toJSON()
+
+        return StoredFile.prototype.toJSON.call(value)
+      },
       remove: removeFiles,
     }
   }

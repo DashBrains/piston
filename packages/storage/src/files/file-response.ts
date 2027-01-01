@@ -147,5 +147,7 @@ function responseHeaders(object: R2Object, file?: DownloadDetails): Headers {
 function withoutBody(status: 304 | 412 | 416, headers: Headers): Response {
   headers.delete('content-length')
 
+  if (status !== 304) headers.set('cache-control', 'no-store')
+
   return new Response(null, { status, headers })
 }

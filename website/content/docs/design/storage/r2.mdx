@@ -49,7 +49,7 @@ File fields (`file()`), public files (`publicFiles()`) and unused-file cleanup (
 
 ## Inside a Durable Object
 
-`bucket()` returns the same bucket everywhere. Attachments inside a Durable Object get keys under `objects/<object id>/files/`, and destroying a registered object deletes everything under that prefix. Keys that you write with `bucket()` do not get a prefix automatically, so add the object's ID yourself under another prefix when two objects could pick the same key.
+`bucket()` returns the same bucket everywhere. Attachments inside a Durable Object get keys under `objects/<object id>/files/` or `objects/<object id>/public/`, and destroying a registered object deletes everything under that prefix. Keys that you write with `bucket()` do not get a prefix automatically, so add the object's ID yourself under another prefix when two objects could pick the same key.
 
 ## Open questions
 

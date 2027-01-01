@@ -139,7 +139,9 @@ const signatures: readonly Signature[] = [
   },
 ]
 
-const inlineTypes = new Set(signatures.flatMap(({ types }) => types))
+export const inlineTypes: ReadonlySet<string> = new Set(
+  signatures.flatMap(({ types }) => types),
+)
 
 export function canOpenInline(type: string): boolean {
   return inlineTypes.has(normalizedType(type))

@@ -130,3 +130,62 @@ test('modelTest uses the factory and has no test.todo for required references', 
     ].join('\n'),
   )
 })
+
+test('factory and modelTest use sampleFile() with the first mime type for file fields', () => {
+  const fields = parseFields(
+    [
+      'title:string:required',
+      'pdf:file:required:max=10mb:mime=application/pdf',
+      'image:file:public:mime=image/png,image/jpeg',
+      'note:file',
+    ],
+    'model',
+  )
+
+  expect(modelFactory(generatorName('Invoice', 'model'), fields).content).toBe(
+    [
+      'export const InvoiceFactory = factory(Invoice, ({ index }) => ({',
+      '  title: `Invoice ${index}`,',
+      "  pdf: sampleFile('application/pdf'),",
+      "  image: sampleFile('image/png'),",
+      '  note: sampleFile(),',
+      '}))',
+      '',
+    ].join('\n'),
+  )
+
+  expect(modelTest('Invoice', fields)).toBe(
+    [
+      "import { expect, test } from 'vitest'",
+      '',
+      "test('Invoice stores its fields', async () => {",
+      '  const values = {',
+      "    title: 'Sample title',",
+      "    pdf: sampleFile('application/pdf'),",
+      "    image: sampleFile('image/png'),",
+      '    note: sampleFile(),',
+      '  }',
+      '',
+      '  const record = await InvoiceFactory.create(values)',
+      '  const found = await Invoice.find(record.id)',
+      '',
+      '  expect(found).toMatchObject({',
+      '    ...values,',
+      '    pdf: { name: values.pdf.name, type: values.pdf.type, size: values.pdf.size },',
+      '    image: { name: values.image.name, type: values.image.type, size: values.image.size },',
+      '    note: { name: values.note.name, type: values.note.type, size: values.note.size },',
+      '  })',
+      '})',
+      '',
+      "test('rejects a record without a required field', async () => {",
+      '  await expect(',
+      '    InvoiceFactory.create({',
+      '      // @ts-expect-error This test clears a required field.',
+      '      title: null,',
+      '    }),',
+      '  ).rejects.toThrow(RecordInvalid)',
+      '})',
+      '',
+    ].join('\n'),
+  )
+})

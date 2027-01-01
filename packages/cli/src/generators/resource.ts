@@ -63,11 +63,18 @@ function resourceTest(subject: ModelController): string {
   const {
     resource,
     model: { className: model },
+    fields,
   } = subject
+
+  const hasFiles = fields.some((field) => field.type === 'file')
 
   const expectFields = testedFields(subject)
     .filter(visible)
-    .map(({ inputName }) => `    ${inputName}: input.${inputName},`)
+    .map((field) =>
+      field.type === 'file'
+        ? `    ${field.inputName}: { name: input.${field.inputName}.name, type: input.${field.inputName}.type, size: input.${field.inputName}.size },`
+        : `    ${field.inputName}: input.${field.inputName},`,
+    )
 
   const expected = (id: string): string[] =>
     expectFields.length === 0
@@ -78,6 +85,14 @@ function resourceTest(subject: ModelController): string {
           ...expectFields,
           '  })',
         ]
+
+  const createRequest = hasFiles
+    ? "  const response = await request.post(collection, input, { headers: { accept: 'application/json' } })"
+    : '  const response = await request.json.post(collection, input)'
+
+  const updateRequest = hasFiles
+    ? "  const response = await request.patch(`${collection}/${record.id}`, input, { headers: { accept: 'application/json' } })"
+    : '  const response = await request.json.patch(`${collection}/${record.id}`, input)'
 
   return [
     "import { expect, test } from 'vitest'",
@@ -103,7 +118,7 @@ function resourceTest(subject: ModelController): string {
     testCase('a JSON request creates a record', [
       ...inputLines(subject, 'json'),
       '',
-      '  const response = await request.json.post(collection, input)',
+      createRequest,
       '',
       `  const record = await ${model}.order('id', 'desc').first()`,
       '',
@@ -117,7 +132,7 @@ function resourceTest(subject: ModelController): string {
       '',
       ...inputLines(subject, 'json'),
       '',
-      '  const response = await request.json.patch(`${collection}/${record.id}`, input)',
+      updateRequest,
       '',
       '  expect(response.status).toBe(200)',
       '',

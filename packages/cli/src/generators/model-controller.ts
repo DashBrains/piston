@@ -6,7 +6,13 @@ import {
 } from '../autoload/app-classes.js'
 import { controllerBase } from './controller.js'
 import { type ParsedField, parseFields } from './fields.js'
-import { type ModelOptions, modelFiles, writeModelPlan } from './model.js'
+import { type DownloadAction, downloadActions } from './model-action.js'
+import {
+  type ModelOptions,
+  modelFiles,
+  requireStorageForFiles,
+  writeModelPlan,
+} from './model.js'
 import {
   type GeneratorName,
   generatorName,
@@ -14,7 +20,7 @@ import {
   requireGeneratedNames,
 } from './names.js'
 import { resourceFiles } from './resource.js'
-import { planRoutes } from './routes-file.js'
+import { type RouteAddition, planRoutes } from './routes-file.js'
 import { scaffoldFiles } from './scaffold/index.js'
 import { FilePlan, type GeneratedFile } from './writer.js'
 
@@ -33,7 +39,7 @@ export function generateResourceFiles(
   args: readonly string[],
   options: ModelOptions,
 ): Promise<void> {
-  return generate(root, name, args, options, resourceFiles)
+  return generate(root, name, args, options, resourceFiles, false)
 }
 
 export function generateScaffoldFiles(
@@ -42,7 +48,7 @@ export function generateScaffoldFiles(
   args: readonly string[],
   options: ModelOptions,
 ): Promise<void> {
-  return generate(root, name, args, options, scaffoldFiles)
+  return generate(root, name, args, options, scaffoldFiles, true)
 }
 
 async function generate(
@@ -52,24 +58,32 @@ async function generate(
   options: ModelOptions,
   controllerFiles: (
     subject: ModelController,
+    downloads: readonly DownloadAction[],
   ) => readonly [GeneratedFile, ...GeneratedFile[]],
+  withDownloads: boolean,
 ): Promise<void> {
   const model = modelName(input, options['force-plural'])
   const controller = generatorName(pluralName(model.stem), 'controller')
   const fields = parseFields(args, 'model')
+  const downloads = withDownloads ? downloadActions(fields) : []
+  requireStorageForFiles(root, fields)
   const classes = findAppClasses(root)
   const factories = findFactories(root, classes)
+  const resource = resourceName(controller.className)
 
   const source = modelFiles(model, fields, classes, factories)
 
-  const [controllerFile, ...relatedFiles] = controllerFiles({
-    model,
-    controller,
-    fields,
-    factories,
-    resource: resourceName(controller.className),
-    base: controllerBase(classes),
-  })
+  const [controllerFile, ...relatedFiles] = controllerFiles(
+    {
+      model,
+      controller,
+      fields,
+      factories,
+      resource,
+      base: controllerBase(classes),
+    },
+    downloads,
+  )
 
   const files = [...source, controllerFile, ...relatedFiles]
 
@@ -81,11 +95,22 @@ async function generate(
   const plan = new FilePlan(root, options)
   await plan.collect(files)
 
+  const additions: RouteAddition[] = [
+    ...(fields.some((field) => field.type === 'file' && field.public)
+      ? [{ method: 'use' as const, middleware: 'publicFiles' as const }]
+      : []),
+    { method: 'resources', controller: controller.className },
+    ...downloads.map(({ action, segment }) => ({
+      method: 'get' as const,
+      path: `/${resource}/:id/${segment}`,
+      controller: controller.className,
+      action,
+    })),
+  ]
+
   const route = plan.keeps(controllerFile)
     ? undefined
-    : await planRoutes(root, [
-        { method: 'resources', controller: controller.className },
-      ])
+    : await planRoutes(root, additions)
 
   if (route?.file !== undefined) await plan.collect([route.file])
 

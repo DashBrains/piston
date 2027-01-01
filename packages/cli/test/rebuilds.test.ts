@@ -1,5 +1,6 @@
 import {
   type AnySQLiteColumn,
+  customType,
   integer,
   sqliteTable,
   text,
@@ -209,7 +210,23 @@ test('a new required field without a default is refused', async () => {
 
   await expect(
     lab().generate([withTitle(text('title').notNull())]),
-  ).rejects.toThrow('posts.title: SQLite cannot add a required column')
+  ).rejects.toThrow(
+    'posts.title: SQLite cannot add a required column without a default to an existing table. Give the field a default that is not a function, or add it as optional, fill it and then make it required.',
+  )
+
+  const fileColumn = customType({ dataType: () => 'text' })
+
+  await expect(
+    lab().generate([
+      sqliteTable('posts', {
+        id: id(),
+        body: text('body'),
+        pdf: fileColumn('pdf').notNull(),
+      }),
+    ]),
+  ).rejects.toThrow(
+    'posts.pdf: SQLite cannot add a required column without a default to an existing table. Add it as optional, fill it and then make it required.',
+  )
 
   // The advice: add it as optional, fill it and then make it required.
   await lab().change([withTitle()])

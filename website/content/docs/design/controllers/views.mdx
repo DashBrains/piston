@@ -169,6 +169,7 @@ Type a view's prop with the autoloaded `Form` type, such as `Form<Post>` or `For
 - **IDs**: Every field ID starts with the model or form class name in snake case, such as `post_title` or `comment_body`, so two forms on one page do not collide. A second form for the same class starts with `post_2`.
 - **Input types**: `type` follows the Zod type of the field: `email`, `url`, `number` (with `step="any"` for numbers that allow decimals), `datetime-local` for dates (UTC, `step="any"`, value formatted without the trailing `Z`), `checkbox` for booleans, `file` for files and `text` for everything else.
 - **Required fields**: `required` follows the rules of a new record or the form's schema, including when editing an existing record. Checkboxes never set `required`.
+- **Files**: A browser clears a chosen file when the form comes back after a failed save. `error(name)` then says `Choose the file again`, unless the field has an error of its own. In an edit form, a file input is not `required`, because the record already has its file.
 - **Checkboxes**: A checkbox gets `value="true"` and `checked`. Browsers send nothing for an unticked checkbox, so place a hidden input with value `"0"` before it. Without it, unticking changes nothing in an edit form, and a new record gets the field's default (single-value fields keep the last value; see [Text from HTML forms](/docs/design/controllers/parameters#text-from-html-forms)). When a submitted form leaves a checkbox out, `this.form()` shows it unticked.
 
 ```tsx

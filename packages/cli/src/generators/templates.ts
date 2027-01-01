@@ -1,5 +1,5 @@
 import { literal } from './field-values.js'
-import { type ParsedField, type ScalarField } from './fields.js'
+import { type ParsedField, type ValueField } from './fields.js'
 
 const zod = {
   string: 'string',
@@ -8,6 +8,7 @@ const zod = {
   float: 'number',
   boolean: 'boolean',
   datetime: 'date',
+  file: 'file',
 } as const
 
 type Method = readonly [name: string, argument?: string]
@@ -21,7 +22,19 @@ function fieldDefinition(field: ParsedField, kind: FieldKind): string {
   if (kind === 'model' && field.required) methods.push(['required'])
   if (field.unique) methods.push(['unique'])
 
-  if (field.type !== 'references') {
+  if (field.type === 'file') {
+    if (field.max !== undefined) {
+      methods.push(['max', isZod ? String(field.maxBytes) : literal(field.max)])
+    }
+
+    if (field.mime !== undefined) {
+      methods.push(['mime', `[${field.mime.map(literal).join(', ')}]`])
+    }
+
+    if (field.public) methods.push(['public'])
+    if (field.hidden) methods.push(['hidden'])
+    if (isZod && !field.required) methods.push(['optional'])
+  } else if (field.type !== 'references') {
     const requiredText =
       isZod &&
       field.required &&
@@ -94,7 +107,13 @@ export function fieldClass(
   return `export class ${name} extends ${base}.fields(${shape}) {}\n`
 }
 
-export function sample(field: ScalarField, kind: FieldKind = 'form'): string {
+export function sample(field: ValueField, kind: FieldKind = 'form'): string {
+  if (field.type === 'file') {
+    return field.mime === undefined
+      ? 'sampleFile()'
+      : `sampleFile(${literal(field.mime[0] ?? 'text/plain')})`
+  }
+
   const { type, name, min, max, defaultValue } = field
   const isJson = kind === 'job' || kind === 'channel'
 

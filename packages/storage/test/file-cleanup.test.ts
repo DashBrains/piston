@@ -1,7 +1,11 @@
 import { Model, string } from '@pistonjs/database'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { removeUnusedFiles, file } from '../src/fields/index.js'
+import {
+  connectFileModels,
+  file,
+  removeUnusedFiles,
+} from '../src/fields/index.js'
 import { bucket } from '../src/index.js'
 import { Invoice, invoiceTable, pdf } from './file-fixture.js'
 
@@ -28,7 +32,10 @@ beforeEach(async () => {
   if (objects.length > 0) await storage.delete(objects.map(({ key }) => key))
 })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  connectFileModels({})
+})
 
 async function orphan(prefix: string): Promise<string> {
   const key = `${prefix}${crypto.randomUUID()}`
@@ -162,7 +169,7 @@ it('removes nothing of a page when its query fails', async () => {
   let scans = 0
 
   vi.spyOn(d1, 'prepare').mockImplementation((query) => {
-    if (query.includes('json_each') && ++scans === 2) {
+    if (query.includes('json_each') && ++scans === 4) {
       return prepare('select value from missing_table where value = ?')
     }
 
@@ -174,14 +181,101 @@ it('removes nothing of a page when its query fails', async () => {
   expect(await storage.head(second)).not.toBeNull()
 })
 
-it('validates the minimum before listing any objects', async () => {
+it.each([
+  ['23 hours', RangeError, 'at least 1 day'],
+  ['1000000000000 days', RangeError, 'within a safe duration'],
+] as const)(
+  'rejects %s before listing any objects',
+  async (olderThan, error, message) => {
+    const list = vi.spyOn(storage, 'list')
+
+    const cleaning = removeUnusedFiles(Invoice, { olderThan })
+    await expect(cleaning).rejects.toThrow(error)
+    await expect(cleaning).rejects.toThrow(message)
+
+    expect(list).not.toHaveBeenCalled()
+  },
+)
+
+it('rejects an invalid duration from JavaScript and skips a model without file fields', async () => {
+  class Plain extends Model.fields({ title: string() }) {}
+
   const list = vi.spyOn(storage, 'list')
-
-  await expect(
-    removeUnusedFiles(Invoice, { olderThan: '23 hours' }),
-  ).rejects.toThrow('at least 1 day')
-
+  const prepare = vi.spyOn(d1, 'prepare')
+  // @ts-expect-error JavaScript callers can supply strings outside the duration type.
+  const cleaning = removeUnusedFiles(Invoice, { olderThan: 'yesterday' })
+  await expect(cleaning).rejects.toThrow(TypeError)
+  expect(await removeUnusedFiles(Plain)).toBe(0)
   expect(list).not.toHaveBeenCalled()
+  expect(prepare).not.toHaveBeenCalled()
+})
+
+it('keeps a file after its column is renamed and the old name is reused', async () => {
+  class RenamedInvoice extends Model.fields({ pdf: file(), coverPdf: file() }) {
+    static override readonly tableName = 'invoices'
+  }
+
+  const invoice = await Invoice.create({ number: '1', pdf: pdf() })
+  const key = invoice.pdf.key ?? ''
+  const unused = await orphan('files/invoices/pdf/')
+
+  await d1.batch([
+    d1.prepare('ALTER TABLE invoices RENAME COLUMN pdf TO cover_pdf'),
+    d1.prepare('ALTER TABLE invoices ADD COLUMN pdf TEXT'),
+  ])
+
+  listWithAges(
+    new Map([
+      [key, 2 * day],
+      [unused, 2 * day],
+    ]),
+    100,
+  )
+
+  expect(await removeUnusedFiles(RenamedInvoice)).toBe(1)
+  expect(await storage.head(key)).not.toBeNull()
+  expect(await storage.head(unused)).toBeNull()
+})
+
+it('keeps both files after their columns swap values', async () => {
+  const invoice = await Invoice.create({
+    number: '1',
+    pdf: pdf(),
+    receipt: pdf('receipt'),
+  })
+
+  const pdfKey = invoice.pdf.key ?? ''
+  const receiptKey = invoice.receipt?.key ?? ''
+
+  await d1.prepare('UPDATE invoices SET pdf = receipt, receipt = pdf').run()
+
+  listWithAges(
+    new Map([
+      [pdfKey, 2 * day],
+      [receiptKey, 2 * day],
+    ]),
+    100,
+  )
+
+  expect(await removeUnusedFiles(Invoice)).toBe(0)
+  expect(await storage.head(pdfKey)).not.toBeNull()
+  expect(await storage.head(receiptKey)).not.toBeNull()
+})
+
+it('skips a model whose table does not exist yet and asks a shared column once', async () => {
+  class Contract extends Model.fields({ pdf: file() }) {}
+
+  connectFileModels({ Invoice, SharedInvoice, Contract })
+  const unused = await orphan('files/invoices/pdf/')
+  listWithAges(new Map([[unused, 2 * day]]), 100)
+  const prepare = vi.spyOn(d1, 'prepare')
+
+  expect(await removeUnusedFiles(Invoice)).toBe(1)
+  expect(await storage.head(unused)).toBeNull()
+
+  expect(
+    prepare.mock.calls.filter(([query]) => query.includes('json_each')),
+  ).toHaveLength(2)
 })
 
 it('reads 2000 model rows per candidate page without a file-key index', async () => {
@@ -216,7 +310,9 @@ it('reads 2000 model rows per candidate page without a file-key index', async ()
 
   const queries = prepare.mock.calls
     .map(([sql]) => sql)
-    .filter((sql) => sql.includes('json_each'))
+    .filter(
+      (sql) => sql.includes('json_each') && sql.includes('"invoices"."pdf"'),
+    )
 
   const [query] = queries
 

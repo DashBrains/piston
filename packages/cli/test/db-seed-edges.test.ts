@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { openDatabase } from '../src/database/open-database.js'
@@ -183,4 +183,31 @@ test('a package that only the seeds import does not restart them on a cold cache
 
   expect(seeded.stderr).toContain('db/seeds.ts:7: After the wait')
   expect(await queryAll('SELECT title FROM posts')).toEqual([{ title: 'Ada' }])
+})
+
+test('db seed reports a broken routes file before running seeds', async () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(root, 'package.json'), 'utf8'),
+  ) as { dependencies: Record<string, string> }
+
+  manifest.dependencies['@pistonjs/storage'] = 'workspace:*'
+  write('package.json', JSON.stringify(manifest))
+
+  write(
+    'config/routes.ts',
+    [
+      'export default routes((r) => {',
+      "  r.use(publicFiles('/media'))",
+      "  throw new Error('Routes failed')",
+      '})',
+    ].join('\n'),
+  )
+
+  write('db/seeds.ts', "throw new Error('Seeds should not run')\n")
+
+  expect(await run('db', 'seed')).toEqual({
+    status: 1,
+    stdout: '',
+    stderr: 'config/routes.ts:3: Routes failed',
+  })
 })

@@ -34,7 +34,8 @@ export async function generateChannelFiles(
   const name = generatorName(input, 'channel')
 
   const fields = parseFields(arguments_, 'channel').filter(
-    (field): field is ScalarField => field.type !== 'references',
+    (field): field is ScalarField =>
+      field.type !== 'references' && field.type !== 'file',
   )
 
   const objectClass =

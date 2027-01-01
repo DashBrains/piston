@@ -2,7 +2,11 @@ import { DrizzleQueryError, type SQL } from 'drizzle-orm'
 import { type RunnableQuery } from 'drizzle-orm/runnable-query'
 import { type BaseSQLiteDatabase, type Result } from 'drizzle-orm/sqlite-core'
 import { db } from './db.js'
-import { objectConnection } from './object-connection.js'
+import {
+  type ModelName,
+  objectConnection,
+  storedInObject,
+} from './object-connection.js'
 import { hasOpenObjectTransaction } from './object-transaction.js'
 
 export type ResultKind = 'sync' | 'async'
@@ -26,6 +30,7 @@ export async function runQuery<T>(
 
 interface ModelReads {
   readonly objectId: string | undefined
+  models(appModels: readonly ModelName[]): readonly ModelName[]
   all<T>(query: SQL): Promise<T[]>
 }
 
@@ -40,6 +45,11 @@ export function primaryModelReads(model: {
 
   return {
     objectId: connection?.id.toString(),
+    models(appModels) {
+      return connection === undefined
+        ? appModels.filter((model) => !storedInObject(model))
+        : (connection.owner.models ?? [])
+    },
     async all<T>(query: SQL): Promise<T[]> {
       if (
         connection !== undefined &&

@@ -21,6 +21,22 @@ export function modelTest(
     return 'null'
   })
 
+  const fileFields = fields.filter((field) => field.type === 'file')
+
+  const assertion = !hasFields
+    ? ['  expect(found.id).toBe(record.id)']
+    : fileFields.length === 0
+      ? ['  expect(found).toMatchObject(values)']
+      : [
+          '  expect(found).toMatchObject({',
+          ...(fields.length > fileFields.length ? ['    ...values,'] : []),
+          ...fileFields.map(
+            ({ inputName }) =>
+              `    ${inputName}: { name: values.${inputName}.name, type: values.${inputName}.type, size: values.${inputName}.size },`,
+          ),
+          '  })',
+        ]
+
   const code = [
     "import { expect, test } from 'vitest'",
     '',
@@ -29,9 +45,7 @@ export function modelTest(
     `  const record = await ${factory}.create(${hasFields ? 'values' : ''})`,
     `  const found = await ${className}.find(record.id)`,
     '',
-    hasFields
-      ? '  expect(found).toMatchObject(values)'
-      : '  expect(found.id).toBe(record.id)',
+    ...assertion,
     '})',
     '',
   ]

@@ -29,11 +29,12 @@ export async function changeTable(
   snapshot: Snapshot,
   before: Table,
   after: Table,
+  withoutDefault: ReadonlySet<string> = new Set(),
 ): Promise<TableChange> {
   const { name } = after
   const shared = sharedParts(before, after)
   requireSameTypes(shared, after)
-  requireDefaults(before, after)
+  requireDefaults(before, after, withoutDefault)
 
   // Each pass only removes or only adds, so Drizzle Kit never asks about names.
   const sql = [
@@ -180,15 +181,23 @@ function isUnique({ indexes }: Table, column: string): boolean {
   )
 }
 
-function requireDefaults(before: Table, after: Table): void {
+function requireDefaults(
+  before: Table,
+  after: Table,
+  withoutDefault: ReadonlySet<string>,
+): void {
   for (const { name, notNull, default: value } of Object.values(
     after.columns,
   )) {
     if (Object.hasOwn(before.columns, name)) continue
 
     if (notNull && value === undefined) {
+      const advice = withoutDefault.has(name)
+        ? 'Add it as optional, fill it and then make it required.'
+        : 'Give the field a default that is not a function, or add it as optional, fill it and then make it required.'
+
       throw new Error(
-        `${after.name}.${name}: SQLite cannot add a required column without a default to an existing table. Give the field a default that is not a function, or add it as optional, fill it and then make it required.`,
+        `${after.name}.${name}: SQLite cannot add a required column without a default to an existing table. ${advice}`,
       )
     }
 

@@ -5,6 +5,8 @@ export interface FieldLocation {
   readonly objectId: string | undefined
   readonly table: string
   readonly column: string
+  /** Whether a Durable Object storage transaction is open. */
+  readonly isInTransaction: boolean
 }
 
 /** A field whose immutable values can own data outside the row. */

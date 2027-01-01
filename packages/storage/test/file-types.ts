@@ -3,6 +3,8 @@ import { expectTypeOf } from 'vitest'
 import { file as zodFile } from 'zod'
 import { type Params } from '../../core/src/index.js'
 import {
+  type FileDetails,
+  type PublicFileDetails,
   type PublicStoredFile,
   type StoredFile,
   file,
@@ -63,7 +65,7 @@ expectTypeOf(invoice.update({ pdf: upload, receipt: null })).toEqualTypeOf<
 expectTypeOf(invoice.toJSON()).toEqualTypeOf<{
   id: number
   number: string
-  pdf: StoredFile
+  pdf: FileDetails
   createdAt: Date
   updatedAt: Date
 }>()
@@ -99,6 +101,10 @@ async function publicAndPrivateTypes(): Promise<void> {
   const comment = await Comment.include('article').find(1)
   expectTypeOf(comment.article.coverImage).toEqualTypeOf<PublicStoredFile>()
   expectTypeOf(comment.article.coverImage.url()).toEqualTypeOf<string>()
+
+  expectTypeOf(
+    comment.article.toJSON().coverImage,
+  ).toEqualTypeOf<PublicFileDetails>()
 
   expectTypeOf(comment.article.toJSON().coverImage.url).toEqualTypeOf<
     string | undefined

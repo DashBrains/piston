@@ -86,6 +86,8 @@ it.each([
   ['destroy', false],
   ['replace', true],
   ['destroy', true],
+  ['copy', false],
+  ['copy', true],
 ] as const)(
   'keeps the old file when %s calls rollback (nested: %s)',
   async (action, nested) => {
@@ -125,7 +127,7 @@ it('keeps the old file when the transaction began outside Piston', async () => {
   expect(await stub.read(id)).toBe('%PDF-1.7\nobject')
 })
 
-it.each(['replace', 'destroy'] as const)(
+it.each(['replace', 'copy', 'destroy'] as const)(
   'retires the old file after the outer transaction commits %s',
   async (action) => {
     const stub = namespace.get(namespace.newUniqueId())
@@ -153,7 +155,7 @@ it('cleans only the current object and refuses to read data that could roll back
   await storage.put(privateOrphan, 'private')
   await storage.put(publicOrphan, 'public')
 
-  await runInDurableObject(stub, async (instance) => {
+  await runInDurableObject(stub, async (instance, { storage: sqlite }) => {
     const list = storage.list.bind(storage)
 
     const pages = vi
@@ -174,13 +176,18 @@ it('cleans only the current object and refuses to read data that could roll back
       )
 
       expect(await storage.head(original.key ?? '')).not.toBeNull()
+      sqlite.sql.exec('INSERT INTO archived_documents SELECT * FROM documents')
+      sqlite.sql.exec('DELETE FROM documents')
       expect(await instance.clean()).toBe(2)
     } finally {
       pages.mockRestore()
     }
   })
 
-  expect(await stub.read(original.id)).toBe('%PDF-1.7\nobject')
+  expect(await (await storage.get(original.key ?? ''))?.text()).toBe(
+    '%PDF-1.7\nobject',
+  )
+
   expect(await other.read(otherFile.id)).toBe('%PDF-1.7\nobject')
   expect(await storage.head(privateOrphan)).toBeNull()
   expect(await storage.head(publicOrphan)).toBeNull()

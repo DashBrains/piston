@@ -28,7 +28,12 @@ test('the test, controller and view resolve the same public URL', async () => {
     url,
   })
 
-  expect(invoice.toJSON().pdf).not.toHaveProperty('url')
+  expect(invoice.toJSON().pdf).toStrictEqual({
+    name: invoice.pdf.name,
+    type: invoice.pdf.type,
+    size: invoice.pdf.size,
+  })
+
   expect(invoice.pdf).not.toHaveProperty('url')
 
   expect(await (await request.json.get('/invoices/1/note-url')).json()).toEqual(
@@ -61,6 +66,11 @@ test('the test, controller and view resolve the same public URL', async () => {
 
   const partial = await publicRequest(url, { headers: { range: 'bytes=0-5' } })
   expect(partial.status).toBe(206)
+
+  expect(partial.headers.get('cache-control')).toBe(
+    head.headers.get('cache-control'),
+  )
+
   expect(partial.headers.get('content-range')).toBe(`bytes 0-5/${note.size}`)
   expect(new TextDecoder().decode(await partial.arrayBuffer())).toBe('Sample')
 
@@ -69,6 +79,7 @@ test('the test, controller and view resolve the same public URL', async () => {
   })
 
   expect(unsatisfiable.status).toBe(416)
+  expect(unsatisfiable.headers.get('cache-control')).toBe('no-store')
 
   expect(unsatisfiable.headers.get('content-range')).toBe(
     `bytes */${note.size}`,
@@ -79,6 +90,11 @@ test('the test, controller and view resolve the same public URL', async () => {
   })
 
   expect(cached.status).toBe(304)
+
+  expect(cached.headers.get('cache-control')).toBe(
+    head.headers.get('cache-control'),
+  )
+
   expect(cached.body).toBeNull()
 
   const changed = await publicRequest(url, {
@@ -87,6 +103,7 @@ test('the test, controller and view resolve the same public URL', async () => {
   })
 
   expect(changed.status).toBe(412)
+  expect(changed.headers.get('cache-control')).toBe('no-store')
   expect(changed.body).toBeNull()
 
   await invoice.update({ note: sampleFile() })
@@ -114,10 +131,17 @@ test('a Durable Object has the public URL and deletes files of both visibilities
 
   expect(northURL).not.toBe(southURL)
   const photo = await north.photo(1)
-  expect(photo.previewImage?.url).toBe(northURL)
-  expect(photo.image).not.toHaveProperty('url')
+  const imageDetails = { name: image.name, type: image.type, size: image.size }
+  expect(photo.image).toStrictEqual(imageDetails)
+  expect(photo.previewImage).toStrictEqual({ ...imageDetails, url: northURL })
 
   const reply = await publicRequest(northURL)
+  expect(reply.status).toBe(200)
+
+  expect(reply.headers.get('cache-control')).toBe(
+    'public, max-age=31536000, immutable',
+  )
+
   expect(reply.headers.get('content-type')).toBe('image/png')
   expect(reply.headers.get('content-disposition')).toMatch(/^inline; /)
   expect(await reply.arrayBuffer()).toEqual(await image.arrayBuffer())
@@ -227,6 +251,44 @@ test('plain Hono supports the default mount and passes through other requests', 
     )
 
     expect(await (await app.request('/files-elsewhere')).text()).toBe('outside')
+  } finally {
+    publicFiles('/media')
+  }
+})
+
+test.each([
+  '',
+  '/',
+  'media',
+  '/media/',
+  '/v1//media',
+  '/v1/../media',
+  '/media?x=1',
+])('rejects the mount path %j', (path) => {
+  expect(() => publicFiles(path)).toThrow(TypeError)
+})
+
+test('plain Hono can mount public files under /v1/media', async () => {
+  const invoice = await Invoice.create({
+    number: '7',
+    pdf: sampleFile('application/pdf'),
+    note: sampleFile(),
+  })
+
+  const app = new Hono()
+  app.use(publicFiles('/v1/media'))
+
+  try {
+    const url = invoice.note?.url() ?? ''
+    expect(url).toMatch(/^\/v1\/media\/invoices\/note\//)
+    const reply = await app.request(url)
+    expect(reply.status).toBe(200)
+
+    expect(new TextDecoder().decode(await reply.arrayBuffer())).toBe(
+      await sampleFile().text(),
+    )
+
+    expect((await app.request(url.replace('/v1', ''))).status).toBe(404)
   } finally {
     publicFiles('/media')
   }
