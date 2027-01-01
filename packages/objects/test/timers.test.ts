@@ -652,12 +652,12 @@ test('refuses model records, uncloneable arguments, bad delays and invalid metho
 
   for (const delay of ['', '-1 second', '1.5 hours', '1 week', '10']) {
     await expect(stub.scheduleBadDelay(delay)).rejects.toThrow(
-      'A duration must be a whole number of seconds, minutes, hours or days.',
+      'A delay must be a whole number of seconds, minutes, hours or days.',
     )
   }
 
   await expect(stub.scheduleBadDelay('999999999999999 days')).rejects.toThrow(
-    'The duration is too long. Use a shorter duration.',
+    'A delay is too long. Use a shorter duration.',
   )
 
   for (const method of [

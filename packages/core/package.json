@@ -25,19 +25,30 @@
     "./routing": {
       "types": "./dist/routing/index.d.ts",
       "default": "./dist/routing/index.js"
+    },
+    "./duration": {
+      "types": "./dist/duration/index.d.ts",
+      "default": "./dist/duration/index.js"
+    },
+    "./signing": {
+      "types": "./dist/signing/index.d.ts",
+      "default": "./dist/signing/index.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "peerDependencies": {
     "hono": "^5.0.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
     "@cloudflare/workers-types": "5.20261217.1",
     "hono": "5.0.5",
+    "vitest": "5.1.2",
     "zod": "4.6.7"
   }
 }

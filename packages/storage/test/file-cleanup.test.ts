@@ -183,7 +183,7 @@ it('removes nothing of a page when its query fails', async () => {
 
 it.each([
   ['23 hours', RangeError, 'at least 1 day'],
-  ['1000000000000 days', RangeError, 'within a safe duration'],
+  ['1000000000000 days', RangeError, 'olderThan is too long'],
 ] as const)(
   'rejects %s before listing any objects',
   async (olderThan, error, message) => {

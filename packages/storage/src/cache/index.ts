@@ -3,7 +3,7 @@ import {
   type Duration,
   millisecondsPerUnit,
   parseDuration,
-} from '../duration.js'
+} from '@pistonjs/core/duration'
 import { d1RowBytes, d1SizeError, deleteD1, readD1, writeD1 } from './d1.js'
 import { type JsonInput, type JsonValue, encodeValue } from './json.js'
 
@@ -63,12 +63,6 @@ export async function cached<T>(
         'Workers KV limits a cache duration to 2,147,483,647 seconds.',
       )
     }
-  }
-
-  if (!Number.isSafeInteger(Date.now() + milliseconds)) {
-    throw new RangeError(
-      'The cache duration is too long. Use a shorter duration.',
-    )
   }
 
   const saved =
