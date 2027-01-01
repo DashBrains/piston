@@ -111,25 +111,20 @@ async function openLocalWorker(
   const server = await createServer({
     root,
     configFile: false,
-    logLevel: 'silent',
     cacheDir,
     ...viteOptions,
-    ...(deployed === undefined
-      ? {}
-      : {
-          mode: deployed.environment,
-          logLevel: 'info',
-          customLogger: {
-            ...createLogger('silent'),
-            // Vite reports its own work before the seed prints anything.
-            info(message) {
-              if (ready) process.stdout.write(`${message}\n`)
-            },
-            warn: writeError,
-            warnOnce: writeError,
-            error: writeError,
-          },
-        }),
+    ...(deployed !== undefined && { mode: deployed.environment }),
+    // Output of the application arrives through Vite's logger.
+    customLogger: {
+      ...createLogger('silent'),
+      // Vite reports its own work before the application's code starts.
+      info(message) {
+        if (ready) process.stdout.write(`${message}\n`)
+      },
+      warn: writeError,
+      warnOnce: writeError,
+      error: writeError,
+    },
     server: { host: '127.0.0.1', port: 0, watch: null, ws: false },
     plugins: [
       ...(deployed === undefined ? [] : [deployedSeedBindings(() => refused)]),
