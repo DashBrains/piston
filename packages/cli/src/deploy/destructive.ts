@@ -2,17 +2,12 @@ import {
   applicationPackages,
   databasePackage,
 } from '../application-packages.js'
-import { migrationsDirectory } from '../migrations/directory.js'
-import { type SchemaRemoval } from '../migrations/unsafe-migrations.js'
 import { type BuildBinding, type BuildOutput } from './build-output.js'
 import { type Cf } from './cf.js'
 import { type LiveWorker } from './live-worker.js'
 import { planDatabaseMigrations } from './migrations.js'
-import { liveObjectClasses } from './object-classes.js'
-import {
-  type ObjectSchemaRemoval,
-  planObjectMigrations,
-} from './object-migrations.js'
+import { currentClass, liveObjectClasses } from './object-classes.js'
+import { planObjectMigrations } from './object-migrations.js'
 import { terminal } from './terminal.js'
 
 interface CheckOptions {
@@ -50,16 +45,15 @@ export async function checkDestructiveChanges({
     ? await planObjectMigrations(root, output, live)
     : undefined
 
-  const deleted = liveObjectClasses(live).filter((name) => {
-    const entry = output.worker.exports?.[name]
+  const deleted = liveObjectClasses(live).filter(
+    (name) =>
+      output.worker.exports?.[currentClass(output, name)]?.state === 'deleted',
+  )
 
-    return entry?.type === 'durable-object' && entry.state === 'deleted'
-  })
-
-  reportDestructiveChanges({
+  report({
     allowDestructive,
-    database: migrations?.removals ?? [],
-    objects: objects?.removals ?? [],
+    database: migrations?.changes ?? [],
+    objects: objects?.changes ?? [],
     deleted,
   })
 
@@ -68,40 +62,31 @@ export async function checkDestructiveChanges({
 
 interface DestructiveChanges {
   readonly allowDestructive: boolean
-  readonly database: readonly SchemaRemoval[]
-  readonly objects: readonly ObjectSchemaRemoval[]
+  readonly database: readonly string[]
+  readonly objects: readonly string[]
   readonly deleted: readonly string[]
 }
 
-function reportDestructiveChanges({
+function report({
   allowDestructive,
   database,
   objects,
   deleted,
 }: DestructiveChanges): void {
   const changes = [
-    ...database.map(
-      (removal) =>
-        `  ${migrationsDirectory}/${removal.migration} removes ${removedName(removal)}.`,
-    ),
-    ...objects.map(
-      (removal) =>
-        `  ${removal.directory}/${removal.migration} removes ${removedName(removal)} in Durable Object class ${removal.object}.`,
-    ),
+    ...database,
+    ...objects,
     ...deleted.map(
       (name) =>
-        `  Publishing deletes Durable Object class ${name} and permanently erases every instance and its data.`,
+        `Publishing deletes Durable Object class ${name} and permanently erases every instance and its data.`,
     ),
-  ]
+  ].map((change) => `  ${change}`)
 
   if (changes.length === 0) return
 
   if (allowDestructive) {
     terminal.write(
-      [
-        'Proceeding with destructive changes because --allow-destructive is set.',
-        ...changes,
-      ].join('\n'),
+      ['Continuing because --allow-destructive is set.', ...changes].join('\n'),
     )
 
     return
@@ -125,18 +110,10 @@ function reportDestructiveChanges({
 
   throw new Error(
     [
-      'Deployment stopped because it would make destructive changes.',
+      'Deployment stopped because it can lose data or break the live code.',
       ...changes,
       ...advice,
       'Pass --allow-destructive to continue.',
     ].join('\n'),
   )
-}
-
-function removedName({ table, column }: SchemaRemoval): string {
-  const tableName = JSON.stringify(table)
-
-  return column === undefined
-    ? `table ${tableName}`
-    : `column ${JSON.stringify(column)} from table ${tableName}`
 }

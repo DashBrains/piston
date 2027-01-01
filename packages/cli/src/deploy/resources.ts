@@ -18,7 +18,6 @@ interface ResourceOptions {
   readonly output: BuildOutput
   readonly connections: readonly Connection[]
   readonly createResources: boolean
-  readonly environment: string
 }
 
 export async function connectResources({
@@ -26,10 +25,7 @@ export async function connectResources({
   output,
   connections,
   createResources,
-  environment,
 }: ResourceOptions): Promise<void> {
-  await confirmExisting(connections, environment)
-
   const missing = new Map(
     connections
       .filter(({ id }) => id === undefined)
@@ -98,7 +94,7 @@ async function createMissing(
 }
 
 /** A resource with the name Piston chose can belong to another project. */
-async function confirmExisting(
+export async function confirmExisting(
   connections: readonly Connection[],
   environment: string,
 ): Promise<void> {

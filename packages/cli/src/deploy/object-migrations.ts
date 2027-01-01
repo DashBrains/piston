@@ -2,26 +2,18 @@ import * as z from 'zod'
 import { readObjectClasses } from '../autoload/objects.js'
 import { objectTarget } from '../migrations/directory.js'
 import { readObjectMigrations } from '../migrations/read.js'
-import {
-  type SchemaRemoval,
-  unsafeMigrations,
-} from '../migrations/unsafe-migrations.js'
 import { type BuildOutput } from './build-output.js'
 import { type LiveWorker } from './live-worker.js'
-import { liveObjectClasses } from './object-classes.js'
+import { destructiveMigrations } from './migration-changes.js'
+import { currentClass, liveObjectClasses } from './object-classes.js'
 
 export const objectMigrationsBinding = 'PISTON_OBJECT_MIGRATIONS'
 
-const recordSchema = z.record(z.string(), z.string().min(1))
-
-export interface ObjectSchemaRemoval extends SchemaRemoval {
-  readonly object: string
-  readonly directory: string
-}
+const recordSchema = z.record(z.string(), z.array(z.string()))
 
 interface ObjectMigrations {
   readonly binding: { type: 'text'; value: string } | undefined
-  readonly removals: readonly ObjectSchemaRemoval[]
+  readonly changes: readonly string[]
 }
 
 export async function planObjectMigrations(
@@ -29,78 +21,62 @@ export async function planObjectMigrations(
   output: BuildOutput,
   live: LiveWorker | undefined,
 ): Promise<ObjectMigrations> {
-  const classes = readObjectClasses(root)
   const liveNames = priorClassNames(output, live)
-  let record: Map<string, string> | undefined
-  const latest = new Map<string, string>()
-  const removals: ObjectSchemaRemoval[] = []
+  const record = readRecord(live)
+  const shipped: [string, string[]][] = []
+  const changes: string[] = []
 
-  for (const [object, file] of classes) {
+  for (const [object, file] of readObjectClasses(root)) {
     const target = objectTarget(object, file)
-    const { directory } = target
-    const migrations = await readObjectMigrations(root, directory)
-    const newest = migrations.at(-1)
+    const migrations = await readObjectMigrations(root, target.directory)
+    const versions = migrations.map(({ name }) => version(name))
 
-    if (newest === undefined) continue
-
-    latest.set(object, newest.name)
+    if (versions.length > 0) shipped.push([object, versions])
 
     const liveName = liveNames.get(object)
+    const deployed = liveName === undefined ? undefined : record.get(liveName)
 
-    if (liveName === undefined) continue
+    if (deployed === undefined) continue
 
-    record ??= readRecord(live)
-    const last = record.get(liveName)
+    const missing = deployed.filter((name) => !versions.includes(name))
 
-    if (last === undefined || last === newest.name) continue
-
-    const index = migrations.findIndex(({ name }) => name === last)
-
-    if (index === -1) {
+    if (missing.length > 0) {
       throw new Error(
-        `The live Durable Object class ${liveName} was deployed with migration ${last}. Restore ${directory}/${last} before deploying.`,
+        `The live Durable Object class ${liveName} has migrations that are not in ${target.directory}: ${missing.join(', ')}. Restore these files before deploying.`,
       )
     }
 
-    const applied = migrations.slice(0, index + 1).map(({ name }) => name)
+    const applied = migrations
+      .map(({ name }) => name)
+      .filter((name) => deployed.includes(version(name)))
 
-    for (const removal of await unsafeMigrations(root, target, applied)) {
-      removals.push({ ...removal, object, directory })
-    }
+    changes.push(...(await destructiveMigrations(root, target, applied)))
   }
 
   const binding: ObjectMigrations['binding'] =
-    latest.size === 0
+    shipped.length === 0
       ? undefined
-      : {
-          type: 'text',
-          value: JSON.stringify(Object.fromEntries(latest)),
-        }
+      : { type: 'text', value: JSON.stringify(Object.fromEntries(shipped)) }
 
-  return { binding, removals }
+  return { binding, changes }
 }
 
+/** Cloudflare limits a text binding to 5 KB, which holds about 300 of these. */
+function version(migration: string): string {
+  return migration.match(/^\d{14}(?=_)/)?.[0] ?? migration
+}
+
+/** The name in the live Worker of each class that the build declares. */
 function priorClassNames(
-  { worker }: BuildOutput,
+  output: BuildOutput,
   live: LiveWorker | undefined,
 ): Map<string, string> {
-  const names = new Map<string, string>()
-
-  for (const name of liveObjectClasses(live)) {
-    const entry = worker.exports?.[name]
-
-    const renamedTo =
-      entry?.type === 'durable-object' && entry.state === 'renamed'
-        ? entry.renamedTo
-        : undefined
-
-    names.set(renamedTo ?? name, name)
-  }
-
-  return names
+  return new Map(
+    liveObjectClasses(live).map((name) => [currentClass(output, name), name]),
+  )
 }
 
-function readRecord(live: LiveWorker | undefined): Map<string, string> {
+function readRecord(live: LiveWorker | undefined): Map<string, string[]> {
   const binding = live?.bindings.find(
     ({ name, type }) =>
       name === objectMigrationsBinding && type === 'plain_text',

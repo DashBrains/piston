@@ -280,6 +280,10 @@ export class Application {
     )
   }
 
+  remove(file: string): void {
+    rmSync(path.join(this.root, file))
+  }
+
   async deploy({ args = [], env = {}, answers }: RunOptions = {}): Promise<{
     status: number | null
     stdout: string

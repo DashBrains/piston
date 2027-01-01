@@ -16,10 +16,11 @@ const nextObjectMigration = '20270101064439_add_stock.sql'
 const dropObjectMigration = '20270101064440_drop_products.sql'
 const createProducts = 'CREATE TABLE products (id INTEGER);'
 const dropD1Migration = '0001_drop_draft.sql'
-const stopped = 'Deployment stopped because it would make destructive changes.'
 
-const allowed =
-  'Proceeding with destructive changes because --allow-destructive is set.'
+const stopped =
+  'Deployment stopped because it can lose data or break the live code.'
+
+const allowed = 'Continuing because --allow-destructive is set.'
 
 const override = ['--create-resources', '--allow-destructive']
 const d1Finding = `  db/migrate/${dropD1Migration} removes column "draft" from table "posts".`
@@ -53,16 +54,26 @@ function objectSql(folder: string, file: string, sql: string): void {
   app.write(`db/objects/${folder}/${file}`, sql)
 }
 
-function objectRecord(latest: Record<string, string>) {
-  return { name: binding, type: 'plain_text', text: JSON.stringify(latest) }
+/** The live Worker records the timestamp of each file. */
+function objectRecord(files: Record<string, string[]>) {
+  const versions = Object.entries(files).map(([name, migrations]) => [
+    name,
+    migrations.map((file) => file.slice(0, 14)),
+  ])
+
+  return {
+    name: binding,
+    type: 'plain_text',
+    text: JSON.stringify(Object.fromEntries(versions)),
+  }
 }
 
-function expectRecord(latest?: Record<string, string>): void {
+function expectRecord(files?: Record<string, string[]>): void {
   const bindings = app
     .state()
     .live?.bindings.filter(({ name }) => name === binding)
 
-  expect(bindings).toEqual(latest === undefined ? [] : [objectRecord(latest)])
+  expect(bindings).toEqual(files === undefined ? [] : [objectRecord(files)])
 }
 
 function useObjects(): void {
@@ -152,7 +163,7 @@ test('checks D1 in ledger order before it creates a resource or applies a migrat
   expect(app.state().r2).toEqual([{ name: 'blog-bucket' }])
 })
 
-test('records the newest shipped file on every deploy and checks later object migrations', async () => {
+test('records the shipped files on every deploy and checks new object migrations', async () => {
   useObjects()
   objectClass('Store', 'store')
   objectClass('Counter', 'counter')
@@ -161,7 +172,7 @@ test('records the newest shipped file on every deploy and checks later object mi
   objectSql('store', '20270101064500_notes.sql', '/* Reserved for later */;')
 
   expect((await app.deploy()).status).toBe(0)
-  expectRecord({ Store: firstObjectMigration })
+  expectRecord({ Store: [firstObjectMigration] })
   expect(JSON.parse(app.read('worker.json')).env).toEqual({})
 
   objectSql(
@@ -171,18 +182,65 @@ test('records the newest shipped file on every deploy and checks later object mi
   )
 
   expect((await app.deploy()).status).toBe(0)
-  expectRecord({ Store: nextObjectMigration })
+  expectRecord({ Store: [firstObjectMigration, nextObjectMigration] })
 
   objectSql('store', dropObjectMigration, 'DROP TABLE products;')
 
   await expectStopped([storeFinding, objectAdvice])
   await expectAllowed([storeFinding])
-  expectRecord({ Store: dropObjectMigration })
+
+  const shipped = [
+    firstObjectMigration,
+    nextObjectMigration,
+    dropObjectMigration,
+  ]
+
+  expectRecord({ Store: shipped })
 
   const later = await app.deploy()
   expect(later.status).toBe(0)
-  expect(later.stdout).not.toContain('destructive changes')
-  expectRecord({ Store: dropObjectMigration })
+  expect(later.stdout).not.toContain('--allow-destructive')
+  expectRecord({ Store: shipped })
+
+  app.remove(`db/objects/store/${nextObjectMigration}`)
+  const missing = await app.deploy()
+  expect(missing.status).toBe(1)
+
+  expect(missing.stderr).toBe(
+    'The live Durable Object class Store has migrations that are not in db/objects/store: 20270101064439. Restore these files before deploying.',
+  )
+})
+
+test('checks an object migration that is older than the live ones', async () => {
+  useObjects()
+  objectClass('Store', 'store')
+  app.build({}, { exports: { Store: liveObject } })
+  objectSql('store', firstObjectMigration, createProducts)
+  objectSql('store', dropObjectMigration, 'CREATE TABLE tags (id INTEGER);')
+  expect((await app.deploy()).status).toBe(0)
+
+  objectSql('store', nextObjectMigration, 'DROP TABLE products;')
+
+  const finding = `  db/objects/store/${nextObjectMigration} removes table "products" in Durable Object class Store.`
+  await expectStopped([finding, objectAdvice])
+  await expectAllowed([finding])
+})
+
+test('asks for the flag when the migrations need data that an empty database lacks', async () => {
+  app.useDatabase(database.uuid)
+  app.prepare({ live: version, applied: [firstMigration, nextMigration] })
+  app.build({ DB: { type: 'd1', id: database.uuid } })
+
+  app.write(
+    'db/migrate/20270101000003_add_note.sql',
+    'ALTER TABLE made_by_hand ADD COLUMN note TEXT;',
+  )
+
+  const finding =
+    '  db/migrate could not be checked, because its migrations fail on an empty database: db/migrate/20270101000003_add_note.sql: Error: D1_ERROR: no such table: made_by_hand: SQLITE_ERROR'
+
+  await expectStopped([finding, ...d1Advice])
+  await expectAllowed([finding])
 })
 
 test('requires the flag to delete a live class and skips its published tombstone', async () => {
@@ -194,7 +252,7 @@ test('requires the flag to delete a live class and skips its published tombstone
 
   const later = await app.deploy()
   expect(later.status).toBe(0)
-  expect(later.stdout).not.toContain('destructive changes')
+  expect(later.stdout).not.toContain('--allow-destructive')
   expectRecord()
 })
 
@@ -210,7 +268,7 @@ test('reports D1, object SQL, and live class deletions together before any write
       ...version,
       bindings: [
         { name: 'DB', type: 'd1', database_id: database.uuid },
-        objectRecord({ Store: firstObjectMigration }),
+        objectRecord({ Store: [firstObjectMigration] }),
       ],
       exports: {
         Store: liveObject,
@@ -237,16 +295,16 @@ test('reports D1, object SQL, and live class deletions together before any write
   await expectAllowed(findings)
 })
 
-test('continues the record under the new class and migration folder on rename', async () => {
+test('continues the record under the last name of a renamed class', async () => {
   useObjects()
-  objectClass('Shop', 'shop')
-  objectSql('shop', firstObjectMigration, createProducts)
-  objectSql('shop', dropObjectMigration, 'DROP TABLE products;')
+  objectClass('Market', 'market')
+  objectSql('market', firstObjectMigration, createProducts)
+  objectSql('market', dropObjectMigration, 'DROP TABLE products;')
 
   app.prepare({
     live: {
       ...version,
-      bindings: [objectRecord({ Store: firstObjectMigration })],
+      bindings: [objectRecord({ Store: [firstObjectMigration] })],
       exports: { Store: liveObject },
     },
   })
@@ -255,23 +313,24 @@ test('continues the record under the new class and migration folder on rename', 
     {},
     {
       exports: {
-        Shop: liveObject,
+        Market: liveObject,
+        Shop: { ...liveObject, state: 'renamed', renamedTo: 'Market' },
         Store: { ...liveObject, state: 'renamed', renamedTo: 'Shop' },
       },
     },
   )
 
-  const finding = `  db/objects/shop/${dropObjectMigration} removes table "products" in Durable Object class Shop.`
+  const finding = `  db/objects/market/${dropObjectMigration} removes table "products" in Durable Object class Market.`
   await expectStopped([finding, objectAdvice])
   await expectAllowed([finding])
-  expectRecord({ Shop: dropObjectMigration })
+  expectRecord({ Market: [firstObjectMigration, dropObjectMigration] })
 })
 
 test.each([
   { description: 'without a binding', bindings: [] },
   {
     description: 'without a class entry',
-    bindings: [objectRecord({ Counter: firstObjectMigration })],
+    bindings: [objectRecord({ Counter: [firstObjectMigration] })],
   },
 ])('starts tracking a live object $description', async ({ bindings }) => {
   useObjects()
@@ -287,8 +346,8 @@ test.each([
 
   const result = await app.deploy()
   expect(result.status).toBe(0)
-  expect(result.stdout).not.toContain('destructive changes')
-  expectRecord({ Store: dropObjectMigration })
+  expect(result.stdout).not.toContain('--allow-destructive')
+  expectRecord({ Store: [firstObjectMigration, dropObjectMigration] })
 })
 
 test('deploys additions to D1 and writes no object record without SQL files', async () => {
@@ -311,7 +370,7 @@ test('deploys additions to D1 and writes no object record without SQL files', as
 
   const result = await app.deploy()
   expect(result.status).toBe(0)
-  expect(result.stdout).not.toContain('destructive changes')
+  expect(result.stdout).not.toContain('--allow-destructive')
   expect(app.state().applied).toEqual([firstMigration, nextMigration, added])
   expectRecord()
 })

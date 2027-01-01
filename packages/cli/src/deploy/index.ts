@@ -15,7 +15,7 @@ import { migrateDatabase } from './migrations.js'
 import { missingClassTransitions } from './object-classes.js'
 import { objectMigrationsBinding } from './object-migrations.js'
 import { planConnections } from './resource-plan.js'
-import { connectResources } from './resources.js'
+import { confirmExisting, connectResources } from './resources.js'
 import { checkSecrets } from './secrets.js'
 import { readProduction, requireSeparateResources } from './shared-resources.js'
 import { terminal } from './terminal.js'
@@ -93,6 +93,9 @@ export async function deploy(
     })
   }
 
+  // The checks below read the database, so it must be the application's own.
+  await confirmExisting(connections, environment)
+
   const database = connections.find(
     ({ binding }) => binding === databaseBinding,
   )
@@ -113,7 +116,6 @@ export async function deploy(
     output,
     connections,
     createResources,
-    environment,
   })
 
   if (objectBinding !== undefined) {

@@ -2,14 +2,11 @@ import * as z from 'zod'
 import { databaseBinding } from '../database/binding.js'
 import { databaseTarget, migrationsDirectory } from '../migrations/directory.js'
 import { readMigrations } from '../migrations/read.js'
-import {
-  type SchemaRemoval,
-  unsafeMigrations,
-} from '../migrations/unsafe-migrations.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
 import { type BuildOutput } from './build-output.js'
 import { type Cf, CfError } from './cf.js'
 import { type LiveWorker } from './live-worker.js'
+import { destructiveMigrations } from './migration-changes.js'
 import { terminal } from './terminal.js'
 
 const ledger = 'd1_migrations'
@@ -41,7 +38,7 @@ interface PlanOptions {
 
 interface DatabaseMigrations {
   readonly pending: readonly string[]
-  readonly removals: readonly SchemaRemoval[]
+  readonly changes: readonly string[]
 }
 
 export async function planDatabaseMigrations({
@@ -63,12 +60,12 @@ export async function planDatabaseMigrations({
 
   requireAppliedFiles(worker, applied, names)
 
-  const removals =
+  const changes =
     applied.length === 0
       ? []
-      : await unsafeMigrations(root, databaseTarget, applied)
+      : await destructiveMigrations(root, databaseTarget, applied)
 
-  return { pending, removals }
+  return { pending, changes }
 }
 
 interface MigrationOptions {
