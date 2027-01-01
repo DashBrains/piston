@@ -57,7 +57,7 @@ it('has a pending immutable value until saving, then reads the file from R2', as
 
   await invoice.save()
   const { key, checksum } = invoice.pdf
-  expect(key).toMatch(/^files\/[\da-f-]{36}$/)
+  expect(key).toMatch(/^files\/invoices\/pdf\/[\da-f-]{36}$/)
   expect(checksum).toMatch(/^[\da-f]{32}$/)
   expect(invoice.receipt?.key).not.toBe(key)
   const object = await r2.head(key ?? '')

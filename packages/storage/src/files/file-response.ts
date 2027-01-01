@@ -2,20 +2,26 @@ import { bucket } from '../bucket.js'
 import { disposition, fileName } from './file-name.js'
 import { canOpenInline } from './media-types.js'
 import { canUseRange, conditionalStatus } from './request-conditions.js'
-import { type StoredMetadata, StoredFileNotFound } from './stored-file.js'
+import { StoredFileNotFound } from './not-found.js'
 
 type Range = { readonly start: number; readonly end: number } | 'unsatisfiable'
 
+interface DownloadDetails {
+  readonly name: string
+  readonly type: string
+  readonly size: number
+}
+
 export async function fileResponse(
-  file: StoredMetadata,
+  key: string,
   request: Request,
+  file?: DownloadDetails,
 ): Promise<Response> {
   const storage = bucket()
-  const { key } = file
   const { method, headers: sent } = request
 
-  let range =
-    method === 'GET' ? byteRange(sent.get('range'), file.size) : undefined
+  const rangeHeader = method === 'GET' ? sent.get('range') : null
+  let range = file === undefined ? undefined : byteRange(rangeHeader, file.size)
 
   const ifRange = sent.get('if-range')
 
@@ -31,6 +37,7 @@ export async function fileResponse(
   if (
     method === 'HEAD' ||
     conditional ||
+    (file === undefined && rangeHeader !== null) ||
     range === 'unsatisfiable' ||
     (range !== undefined && ifRange !== null)
   ) {
@@ -38,11 +45,13 @@ export async function fileResponse(
 
     if (object === null) throw new StoredFileNotFound(key)
 
-    const headers = responseHeaders(file, object)
+    const headers = responseHeaders(object, file)
     const status = conditionalStatus(sent, object)
 
     if (status !== undefined) return withoutBody(status, headers)
     if (method === 'HEAD') return new Response(null, { headers })
+
+    range = byteRange(rangeHeader, object.size)
 
     if (ifRange !== null && !canUseRange(ifRange, object)) range = undefined
 
@@ -64,7 +73,7 @@ export async function fileResponse(
 
   if (object === null) throw new StoredFileNotFound(key)
 
-  const headers = responseHeaders(file, object)
+  const headers = responseHeaders(object, file)
 
   if (range !== undefined) {
     const { start, end } = range
@@ -109,18 +118,29 @@ function byteRange(header: string | null, size: number): Range | undefined {
   return { start, end }
 }
 
-function responseHeaders(file: StoredMetadata, object: R2Object): Headers {
+function responseHeaders(object: R2Object, file?: DownloadDetails): Headers {
+  const { httpMetadata } = object
+
+  const type =
+    file?.type ?? httpMetadata?.contentType ?? 'application/octet-stream'
+
+  const contentDisposition =
+    file === undefined
+      ? (httpMetadata?.contentDisposition ?? disposition(type, 'download'))
+      : disposition(type, fileName(file.name))
+
   return new Headers({
-    'content-type': canOpenInline(file.type)
-      ? file.type
-      : 'application/octet-stream',
+    'content-type': canOpenInline(type) ? type : 'application/octet-stream',
     'content-length': String(object.size),
-    'content-disposition': disposition(file.type, fileName(file.name)),
+    'content-disposition': contentDisposition,
     'last-modified': object.uploaded.toUTCString(),
     etag: object.httpEtag,
     'accept-ranges': 'bytes',
     'x-content-type-options': 'nosniff',
-    'cache-control': 'private, no-cache',
+    'cache-control':
+      file === undefined
+        ? 'public, max-age=31536000, immutable'
+        : 'private, no-cache',
   })
 }
 

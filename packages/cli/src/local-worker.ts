@@ -70,12 +70,19 @@ async function openLocalWorker(
     packages,
   )
 
-  // Seeds and jobs call the application's Durable Objects, so this Worker
-  // exports them too.
-  const render = (): string =>
-    packages.has(objectsPackage)
-      ? `export * from ${JSON.stringify(`/${objectsFile}`)}\n${options.render()}`
-      : options.render()
+  // Seeds and retried jobs can use public file URLs without serving HTTP routes.
+  const routes = '/config/routes.ts'
+
+  const imports = [
+    ...(packages.has(objectsPackage)
+      ? [`export * from ${JSON.stringify(`/${objectsFile}`)}`]
+      : []),
+    ...(storage && existsSync(`${resolvedRoot}${routes}`)
+      ? [`import ${JSON.stringify(routes)}`]
+      : []),
+  ]
+
+  const render = () => [...imports, options.render()].join('\n')
 
   // A cache of its own keeps CLI runs from replacing the dev server's packages.
   const cacheDir = path.join(

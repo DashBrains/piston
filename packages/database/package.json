@@ -22,6 +22,10 @@
       "types": "./dist/objects/index.d.ts",
       "default": "./dist/objects/index.js"
     },
+    "./worker": {
+      "types": "./dist/worker/index.d.ts",
+      "default": "./dist/worker/index.js"
+    },
     "./schema": {
       "types": "./dist/schema/index.d.ts",
       "default": "./dist/schema/index.js"

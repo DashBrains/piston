@@ -1,8 +1,9 @@
-import { DrizzleQueryError } from 'drizzle-orm'
+import { DrizzleQueryError, type SQL } from 'drizzle-orm'
 import { type RunnableQuery } from 'drizzle-orm/runnable-query'
 import { type BaseSQLiteDatabase, type Result } from 'drizzle-orm/sqlite-core'
 import { db } from './db.js'
 import { objectConnection } from './object-connection.js'
+import { hasOpenObjectTransaction } from './object-transaction.js'
 
 export type ResultKind = 'sync' | 'async'
 
@@ -20,6 +21,44 @@ export async function runQuery<T>(
     return await query(objectConnection(model)?.database ?? db())
   } catch (error) {
     throw queryError(error)
+  }
+}
+
+interface ModelReads {
+  readonly objectId: string | undefined
+  all<T>(query: SQL): Promise<T[]>
+}
+
+/** Reads rows from the primary database or the model's current object. */
+export function primaryModelReads(model: {
+  readonly name: string
+}): ModelReads {
+  const connection = objectConnection(model)
+
+  // The D1 binding reads from the primary unless a replication session is opened.
+  const database = connection?.database ?? db()
+
+  return {
+    objectId: connection?.id.toString(),
+    async all<T>(query: SQL): Promise<T[]> {
+      if (
+        connection !== undefined &&
+        hasOpenObjectTransaction(connection.storage)
+      ) {
+        throw new Error(
+          'Read committed model rows outside the Durable Object storage transaction.',
+        )
+      }
+
+      try {
+        const rows = await database.all<T>(query)
+        await connection?.storage.sync()
+
+        return rows
+      } catch (error) {
+        throw queryError(error)
+      }
+    },
   }
 }
 

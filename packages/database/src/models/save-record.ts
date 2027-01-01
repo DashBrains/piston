@@ -1,6 +1,12 @@
+import { getTableName } from 'drizzle-orm'
 import { objectConnection } from '../connection/index.js'
 import { type EffectFields } from '../fields/index.js'
-import { RecordNotFound, Retirement, type Source } from '../records/index.js'
+import {
+  RecordNotFound,
+  Retirement,
+  type Source,
+  columnOf,
+} from '../records/index.js'
 import { RecordInvalid, validate } from '../validations/index.js'
 import { editsToSave } from './changes.js'
 import { snapshot } from './snapshots.js'
@@ -31,6 +37,8 @@ export async function saveRecord(
   }
 
   const connection = objectConnection(model)
+  const table = getTableName(model.table)
+  const objectId = connection?.id.toString()
   const staged = new Retirement()
   const prepared = { ...edits }
 
@@ -40,7 +48,12 @@ export async function saveRecord(
 
       if (value === null) continue
 
-      const stored = await hook.prepare(value, connection?.id.toString())
+      const stored = await hook.prepare(value, {
+        objectId,
+        table,
+        column: columnOf(model, field).name,
+      })
+
       prepared[field] = stored
       staged.addValue(hook, stored)
     }

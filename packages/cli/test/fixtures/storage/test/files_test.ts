@@ -203,7 +203,7 @@ test('files inside an object carry its ID and go with it', async () => {
   await gallery.destroy()
 
   const [left, ...rest] = await keys()
-  expect(left).toMatch(/^objects\/[0-9a-f]{64}\/files\//)
+  expect(left).toMatch(/^objects\/[0-9a-f]{64}\/files\/photos\/image\//)
   expect(rest).toEqual([])
 
   const kept = await request.get('/galleries/south/photos/1')

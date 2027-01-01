@@ -1,7 +1,7 @@
 import { Model } from '@pistonjs/database'
 import { expect, it, vi } from 'vitest'
 import { file } from '../src/fields/index.js'
-import { detectType } from '../src/fields/media-types.js'
+import { detectType } from '../src/files/index.js'
 import { Invoice, pdf } from './file-fixture.js'
 
 const toBytes = (...bytes: number[]): Uint8Array<ArrayBuffer> =>

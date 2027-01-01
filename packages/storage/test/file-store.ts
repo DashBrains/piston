@@ -1,7 +1,7 @@
 import { Model } from '@pistonjs/database'
 import { objectTables } from '@pistonjs/database/objects'
 import { DurableObject } from 'cloudflare:workers'
-import { file } from '../src/fields/index.js'
+import { file, removeUnusedFiles } from '../src/fields/index.js'
 import { bucket } from '../src/index.js'
 import { pdf } from './file-fixture.js'
 
@@ -112,6 +112,28 @@ export class FileStore extends DurableObject<unknown> {
       await this.replace(id)
       txn.rollback()
     })
+  }
+
+  clean(): Promise<number> {
+    return tables.run(this.ctx.storage, this.ctx.id, () =>
+      removeUnusedFiles(Document),
+    )
+  }
+
+  cleanInTransaction(id: number): Promise<void> {
+    const { storage } = this.ctx
+
+    return tables.run(storage, this.ctx.id, () =>
+      storage.transaction(async (txn) => {
+        storage.sql.exec('DELETE FROM documents WHERE id = ?', id)
+
+        try {
+          await removeUnusedFiles(Document)
+        } finally {
+          txn.rollback()
+        }
+      }),
+    )
   }
 
   read(id: number): Promise<string> {

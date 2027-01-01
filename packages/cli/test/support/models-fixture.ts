@@ -44,12 +44,13 @@ export function copyCoreApplication(root: string): void {
 export async function runPiston(
   root: string,
   args: readonly string[],
+  timeout = 25_000,
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
   const command = spawn(process.execPath, [bin, ...args], {
     cwd: root,
     env: { ...process.env, NO_COLOR: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 25_000,
+    timeout,
   })
 
   const [stdout, stderr, [status]] = await Promise.all([

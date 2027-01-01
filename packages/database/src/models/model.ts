@@ -214,8 +214,15 @@ export abstract class Model extends Queryable {
 
     const names = [id, ...visible, ...timestamps, ...loadedNames(model, this)]
 
+    const effects = this.#effects()
+
     return Object.fromEntries(
-      names.map((name) => [name, record[name]]),
+      names.map((name) => {
+        const json = effects.get(name)?.json
+        const value = record[name]
+
+        return [name, json === undefined ? value : json(value)]
+      }),
     ) as RecordJSON<this>
   }
 

@@ -16,3 +16,18 @@ async function permittedFiles(params: Params, invoice: Invoice): Promise<void> {
 }
 
 void permittedFiles
+
+async function publicAndPrivateFiles(invoice: Invoice): Promise<void> {
+  expectTypeOf(removeUnusedFiles(Invoice)).toEqualTypeOf<Promise<number>>()
+  expectTypeOf(invoice.note).toEqualTypeOf<PublicStoredFile | null>()
+  expectTypeOf(invoice.toJSON().note?.url).toEqualTypeOf<string | undefined>()
+  const gallery = await Gallery.create({ name: 'types' })
+  const photo = await gallery.photo(1)
+  expectTypeOf(photo.previewImage?.url).toEqualTypeOf<string | undefined>()
+  // @ts-expect-error Private RPC file details have no URL.
+  void photo.image.url
+  // @ts-expect-error Private fields expose no URL.
+  invoice.pdf.url()
+}
+
+void publicAndPrivateFiles

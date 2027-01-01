@@ -65,3 +65,9 @@ export function deferRemoval(
 
   return transaction !== undefined
 }
+
+export function hasOpenObjectTransaction(
+  storage: DurableObjectStorage,
+): boolean {
+  return openTransactions.get(storage)?.at(-1) !== undefined
+}
