@@ -1,6 +1,5 @@
 import * as z from 'zod'
 import {
-  type DeployedApplication,
   deployedApplication,
   liveDatabase,
   liveJobsQueue,
@@ -21,13 +20,6 @@ const registryPage = z.tuple([
     ),
   }),
 ])
-
-const queues = z.array(
-  z.object({
-    queue_name: z.string(),
-    consumers: z.array(z.object({ script: z.string().optional() })).optional(),
-  }),
-)
 
 export async function migrateObjects(
   root: string,
@@ -55,7 +47,6 @@ export async function migrateObjects(
 
   const database = liveDatabase(application)
   const queue = await liveJobsQueue(application)
-  const failureLocation = await failures(application)
   const sql = `SELECT id, uuid FROM registered_objects WHERE object_class = ? AND state = 'ready' AND id > ? ORDER BY id LIMIT ${pageSize}`
   let after = 0
   let sent = 0
@@ -88,21 +79,20 @@ export async function migrateObjects(
       if (results.length < pageSize) break
     }
   } catch (cause) {
-    // The table comes with the first class that has static lookup.
-    if (/no such table: registered_objects/.test(String(cause))) {
-      throw new Error(notRegistered(className), { cause })
+    if (sent > 0) {
+      terminal.write(
+        `Sent ${sent} ${className} migration jobs to ${queue.name} before the command failed.`,
+      )
     }
 
-    if (sent === 0) throw cause
-
-    throw new Error(
-      `Sent ${sent} ${className} migration jobs to ${queue.name} before the command failed. ${cause instanceof Error ? cause.message : String(cause)}`,
-      { cause },
-    )
+    // The table comes with the first class that has static lookup.
+    if (!/no such table: registered_objects/.test(String(cause))) throw cause
   }
 
   if (sent === 0) {
-    terminal.write(notRegistered(className))
+    terminal.write(
+      `No ${className} objects are registered. Piston can list only the objects of a class with static lookup. Other objects migrate when they next wake.`,
+    )
 
     return
   }
@@ -111,32 +101,5 @@ export async function migrateObjects(
     `Sent ${sent} ${className} migration ${sent === 1 ? 'job' : 'jobs'} to ${queue.name}.`,
   )
 
-  terminal.write(failureLocation)
-}
-
-function notRegistered(className: string): string {
-  return `No ${className} objects are registered. Piston can list only the objects of a class with static lookup. Other objects migrate when they next wake.`
-}
-
-async function failures({
-  cf,
-  live,
-  worker,
-  environment,
-}: DeployedApplication): Promise<string> {
-  const name = live.bindings.find(
-    ({ name, type }) => name === 'FAILED_JOBS' && type === 'queue',
-  )?.queue_name
-
-  if (!name)
-    throw new Error(
-      `The deployed Worker ${worker} has no FAILED_JOBS queue binding.`,
-    )
-
-  const result = await cf.read('queues list', ['--name', name], queues)
-  const queue = result.find(({ queue_name }) => queue_name === name)
-
-  return queue?.consumers?.some(({ script }) => script === worker)
-    ? `See failures with piston jobs failed ${environment}.`
-    : `Failures wait in the ${name} queue. The deployed Worker has no FailedJob consumer.`
+  terminal.write(`See failures with piston jobs failed ${environment}.`)
 }

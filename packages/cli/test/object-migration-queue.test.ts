@@ -288,7 +288,7 @@ test('the built Worker migrates sleeping objects, retries older code and records
     expect(missing).toMatchObject({ attempts: 7 })
 
     expect(missing?.errorMessage).toContain(
-      `still running older code. Migration version ${futureVersion}`,
+      `still runs older code, without the migration ${futureVersion}`,
     )
 
     expect(failed).toMatchObject({ attempts: 1, errorName: 'MigrationFailed' })

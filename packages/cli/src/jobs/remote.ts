@@ -15,7 +15,6 @@ const pageSize = 20
 const rowSchema = z.looseObject({ id: z.int().positive() })
 
 const storedJob = z.object({
-  id: z.int(),
   job: z.string(),
   args: z.string(),
   object: z.string().nullish(),
@@ -47,9 +46,9 @@ export async function retryRemoteFailedJobs(
   const application = await deployedApplication(root, environment)
   const { cf } = application
   // A job that fails again adds a record, so choose the records before sending.
-  const stored = new Set(await readIds(application))
-  const ids = target.all ? [...stored] : target.ids
-  const missing = ids.filter((id) => !stored.has(id))
+  const existing = new Set(await readIds(application))
+  const ids = target.all ? [...existing] : target.ids
+  const missing = ids.filter((id) => !existing.has(id))
 
   if (missing.length > 0) throw jobsNotFound(missing)
 
@@ -63,7 +62,21 @@ export async function retryRemoteFailedJobs(
   let failed = false
 
   for await (const row of readRows(application, ids)) {
-    const { id, job, args, object } = storedJob.parse(row)
+    const { id } = row
+    // The table belongs to the application, so its columns can differ.
+    const stored = storedJob.safeParse(row)
+
+    if (!stored.success) {
+      failed = true
+
+      process.stderr.write(
+        `Failed #${id}: The record needs the text columns job and args.\n`,
+      )
+
+      continue
+    }
+
+    const { job, args, object } = stored.data
 
     try {
       const target = object ? JSON.parse(object) : null

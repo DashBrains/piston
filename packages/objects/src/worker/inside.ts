@@ -1,3 +1,4 @@
+import * as z from 'zod'
 import { type DurableObject, type ObjectClass } from '../durable-object.js'
 import { callerError, objectStubForName } from '../rpc/client.js'
 import {
@@ -7,6 +8,8 @@ import {
 } from '../rpc/current-object.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { type ForwardedRequest } from '../rpc/inside.js'
+
+const migrationArgs = z.object({ versions: z.array(z.string()) })
 
 interface InsideExecutionContext {
   waitUntil(promise: Promise<unknown>): void
@@ -38,11 +41,7 @@ export interface InsideHandlers {
     | undefined
   /** Performs a job that the queue consumer sent to this object. */
   readonly runJob?:
-    | ((
-        job: string,
-        args: unknown,
-        appliedMigrations: () => readonly string[],
-      ) => Promise<InvalidArguments | undefined>)
+    | ((job: string, args: unknown) => Promise<InvalidArguments | undefined>)
     | undefined
 }
 
@@ -168,17 +167,36 @@ export function addInsideMethods<Wrapper extends object>(
         args: unknown,
       ): Promise<InvalidArguments | undefined> {
         return enter(this, name, async () => {
+          if (job === '~piston:migrate-object') {
+            requireMigrations(entry.appliedMigrations(this), args)
+
+            return undefined
+          }
+
           if (handlers.runJob === undefined) {
             throw new Error(
               `This Worker cannot run ${job} in ${object.name}. Add @pistonjs/jobs and load the Worker through piston() or pistonTest().`,
             )
           }
 
-          return handlers.runJob(job, args, () => entry.appliedMigrations(this))
+          return handlers.runJob(job, args)
         })
       },
     },
   })
+}
+
+/** Waking the object applied what its code holds, which can be older code. */
+function requireMigrations(applied: readonly string[], args: unknown): void {
+  const missing = migrationArgs
+    .parse(args)
+    .versions.find((version) => !applied.includes(version))
+
+  if (missing !== undefined) {
+    throw new Error(
+      `The Durable Object still runs older code, without the migration ${missing}.`,
+    )
+  }
 }
 
 /** RPC drops `request.cf`, so it travels beside the request. */

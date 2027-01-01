@@ -3,13 +3,11 @@ import { Application, database, version } from './application.js'
 
 const worker = 'blog-staging'
 const jobs = { queue_name: 'staging-work', queue_id: 'jobs-id' }
-const failed = { queue_name: 'staging-failures', queue_id: 'failed-id' }
 const versions = ['20270101000001', 'legacy.sql']
 
 const bindings = [
   { name: 'DB', type: 'd1', database_id: database.uuid },
   { name: 'JOBS', type: 'queue', queue_name: jobs.queue_name },
-  { name: 'FAILED_JOBS', type: 'queue', queue_name: failed.queue_name },
   {
     name: 'PISTON_OBJECT_MIGRATIONS',
     type: 'plain_text',
@@ -51,8 +49,6 @@ beforeEach(() => {
     'export class Counter extends ApplicationObject {}',
   )
 
-  app.write('app/models/failed_job.ts', 'export class FailedJob {}')
-
   app.prepare({
     workers: {
       [worker]: {
@@ -66,7 +62,7 @@ beforeEach(() => {
       },
     },
     d1: [database],
-    queues: [jobs, { ...failed, consumers: [{ script: worker }] }],
+    queues: [jobs],
     registeredObjects: [],
   })
 })
@@ -142,24 +138,6 @@ test('pages ready objects and sends live migration versions in batches of 40', a
   expect(app.calls().map(([command]) => command)).not.toContain('deploy')
 })
 
-test('tells the developer where failures wait without a failed job consumer', async () => {
-  app.remove('app/models/failed_job.ts')
-
-  app.prepare({
-    queues: [jobs, { ...failed, consumers: [] }],
-    registeredObjects: [
-      { id: 1, uuid: 'store', object_class: 'Store', state: 'ready' },
-    ],
-  })
-
-  expect(await migrate()).toEqual({
-    status: 0,
-    stdout:
-      'Sent 1 Store migration job to staging-work.\nFailures wait in the staging-failures queue. The deployed Worker has no FailedJob consumer.',
-    stderr: '',
-  })
-})
-
 test.each([
   [
     'Unknown',
@@ -186,16 +164,16 @@ test.each([
 )
 
 test.each([
-  ['the registry holds none of them', [], 0],
-  ['the database has no registry', undefined, 1],
-])('says which objects it can list when %s', async (_case, objects, status) => {
+  ['the registry holds none of them', []],
+  ['the database has no registry', undefined],
+])('says which objects it can list when %s', async (_case, objects) => {
   app.prepare({ registeredObjects: objects })
 
   const result = await migrate('Counter')
 
-  expect(result.status).toBe(status)
+  expect(result.status).toBe(0)
 
-  expect(result.stdout + result.stderr).toBe(
+  expect(result.stdout).toBe(
     'No Counter objects are registered. Piston can list only the objects of a class with static lookup. Other objects migrate when they next wake.',
   )
 

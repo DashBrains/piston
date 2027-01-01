@@ -41,7 +41,6 @@ interface AccountState {
   queues: {
     queue_name: string
     queue_id: string
-    consumers?: { script: string }[]
   }[]
   registeredObjects?:
     | {
