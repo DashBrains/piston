@@ -101,7 +101,7 @@ Without an environment, `piston db migrate`, `piston db seed`, `piston jobs fail
 
 These deployed commands do not build or publish the Worker. They look up the live Worker on Cloudflare through `cf`, sign you in or ask which account to use when needed (or read `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`), and use the live Worker's bindings. `piston db seed` uses only its `DB` binding. If the Worker is not deployed yet, they stop and tell you to run `piston deploy` first.
 
-Deployed seeds ask for confirmation. Pass `--yes` to accept without a prompt. Local seeds also run any jobs they enqueue. `piston db reset` works only on your machine and also clears the local Durable Objects of this Worker before migrating and seeding. Stop `piston dev` before running `piston db reset` when the application has Durable Objects. See [Seeds](/docs/design/models/seeds).
+Deployed seeds ask for confirmation. Pass `--yes` to accept without a prompt. Local seeds also run any jobs they enqueue. `piston db reset` works only on your machine and also clears the local Durable Objects of this Worker before migrating and seeding. Stop `piston dev` before you reset an application with Durable Objects. See [Seeds](/docs/design/models/seeds).
 
 ## Open questions
 

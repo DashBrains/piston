@@ -1,8 +1,7 @@
 import path from 'node:path'
-import { runningLocalServer } from '../local-server.js'
 import { applyMigrations } from '../migrations/apply.js'
 import { readMigrations } from '../migrations/read.js'
-import { clearDurableObjects, durableObjectClasses } from './durable-objects.js'
+import { clearDurableObjects } from './durable-objects.js'
 import { emptyDatabase } from './empty-database.js'
 import { openDatabase } from './open-database.js'
 import { hasSeedFile, runSeeds, seedFile } from './seed.js'
@@ -16,21 +15,8 @@ import { databaseWorkerConfig } from './worker-config.js'
 export async function reset(root: string): Promise<void> {
   const migrations = await readMigrations(root)
   const { worker, binding } = await databaseWorkerConfig(root)
-  const objects = durableObjectClasses(root, worker)
-  const hasObjects = objects.length > 0
   const folder = path.join(root, '.cloudflare/state/v3')
-
-  if (hasObjects) {
-    const server = runningLocalServer(root)
-
-    if (server !== undefined) {
-      throw new Error(
-        `Stop the local development server (process ${server}) before running piston db reset, because this application has Durable Objects.`,
-      )
-    }
-
-    clearDurableObjects(folder, worker.name, objects)
-  }
+  const clearedObjects = await clearDurableObjects(folder, worker.name)
 
   const { database, close } = await openDatabase({
     worker,
@@ -50,7 +36,7 @@ export async function reset(root: string): Promise<void> {
         })
       } catch (cause) {
         throw new Error(
-          `${formatFailure(cause)}\n${failureState(applied, migrations.length, hasObjects)}.`,
+          `${formatFailure(cause)}\n${failureState(applied, migrations.length, clearedObjects)}.`,
           { cause },
         )
       }
@@ -66,13 +52,15 @@ export async function reset(root: string): Promise<void> {
       await runSeeds(root)
     } catch (cause) {
       throw new Error(
-        `${formatFailure(cause)}\n${failureState(migrations.length, migrations.length, hasObjects)}, but ${seedFile} did not finish.`,
+        `${formatFailure(cause)}\n${failureState(migrations.length, migrations.length, clearedObjects)}, but ${seedFile} did not finish.`,
         { cause },
       )
     }
   }
 
-  process.stdout.write(`${summary(migrations.length, seeded, hasObjects)}\n`)
+  process.stdout.write(
+    `${summary(migrations.length, seeded, clearedObjects)}\n`,
+  )
 }
 
 function formatFailure(cause: unknown): string {
@@ -85,11 +73,11 @@ function formatFailure(cause: unknown): string {
 function failureState(
   applied: number,
   total: number,
-  hasObjects: boolean,
+  clearedObjects: boolean,
 ): string {
   const done = ['the database was emptied']
 
-  if (hasObjects) done.push('Durable Objects were cleared')
+  if (clearedObjects) done.push('Durable Objects were cleared')
 
   if (total > 0) {
     const count = applied === total ? total : `${applied} of ${total}`
@@ -102,11 +90,11 @@ function failureState(
 function summary(
   migrations: number,
   seeded: boolean,
-  hasObjects: boolean,
+  clearedObjects: boolean,
 ): string {
   const done = ['reset database']
 
-  if (hasObjects) done.push('cleared Durable Objects')
+  if (clearedObjects) done.push('cleared Durable Objects')
 
   if (migrations > 0) {
     done.push(

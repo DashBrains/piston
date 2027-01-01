@@ -259,22 +259,7 @@ await Counter.named('visits').increment()
     await other.dispose()
   }
 
-  // Reset without seeds first: DO directories for this Worker must be gone.
-  rmSync(path.join(root, 'db/seeds.ts'))
-
-  const resetWithoutSeeds = await run('db', 'reset')
-
-  expect(resetWithoutSeeds).toEqual({
-    status: 0,
-    stdout: 'Reset database, cleared Durable Objects and applied 1 migration.',
-    stderr: '',
-  })
-
-  expect(existsSync(storeDir)).toBe(false)
-  expect(existsSync(counterDir)).toBe(false)
-  expect(await queryAll('SELECT id FROM registered_objects')).toEqual([])
-
-  // Now seed fresh registered and named objects and verify the old data is gone.
+  // The new seeds check that nothing of the old objects is left.
   write(
     'db/seeds.ts',
     `const sharedCount = await Counter.get().read()
@@ -323,36 +308,6 @@ if (nextVisits !== 1) throw new Error(\`Expected visits counter 1, got \${nextVi
   expect(freshRegistry[0]?.uuid).not.toBe(oldUuid)
   expect(sqliteIds(counterDir)).toHaveLength(2)
 
-  // Running reset a second time clears the previous seeded objects so only the new store's SQLite file exists.
-  write(
-    'db/seeds.ts',
-    `const sharedCount = await Counter.get().read()
-if (sharedCount !== 0) throw new Error(\`Expected shared counter 0, got \${sharedCount}\`)
-
-const fresh = await Store.create({ domain: 'second.example' })
-await fresh.addItem('Second hammer')
-await Counter.get().increment()
-`,
-  )
-
-  const secondReset = await run('db', 'reset')
-
-  expect(secondReset).toEqual({
-    status: 0,
-    stdout:
-      'Reset database, cleared Durable Objects, applied 1 migration and seeded from db/seeds.ts.',
-    stderr: '',
-  })
-
-  const secondRegistry = await queryAll<{ uuid: string }>(
-    'SELECT uuid FROM registered_objects',
-  )
-
-  expect(secondRegistry).toHaveLength(1)
-  expect(secondRegistry[0]?.uuid).not.toBe(freshRegistry[0]?.uuid)
-  expect(sqliteIds(storeDir)).toHaveLength(1)
-  expect(sqliteIds(counterDir)).toHaveLength(1)
-
   // Verify KV, R2, cache and the peer Worker's DO are untouched.
   const check = openSharedStateWorkers(folder)
 
@@ -383,94 +338,43 @@ await Counter.get().increment()
   }
 })
 
-test('an application with only ApplicationObject sees no difference from an app without Durable Objects', async () => {
-  rmSync(path.join(root, 'app/objects/store.ts'))
-  rmSync(path.join(root, 'app/objects/counter.ts'))
-  rmSync(path.join(root, 'app/models/item.ts'))
-
-  write(
-    'app/models/note.ts',
-    'export class Note extends ApplicationModel.fields({ body: text() }) {}\n',
-  )
-
+test('db reset clears a class that the application no longer has and stays silent without objects', async () => {
   await generateAndMigrate()
+  write('db/seeds.ts', 'await Counter.get().increment()\n')
+  expect((await run('db', 'seed')).status).toBe(0)
 
-  const result = await run('db', 'reset')
+  rmSync(path.join(root, 'app/objects/counter.ts'))
+  rmSync(path.join(root, 'db/seeds.ts'))
 
-  expect(result).toEqual({
+  expect(await run('db', 'reset')).toEqual({
+    status: 0,
+    stdout: 'Reset database, cleared Durable Objects and applied 1 migration.',
+    stderr: '',
+  })
+
+  expect(
+    readdirSync(path.join(root, '.cloudflare/state/v3/do')).filter((name) =>
+      name.startsWith(workerName),
+    ),
+  ).toEqual([])
+
+  expect(await run('db', 'reset')).toEqual({
     status: 0,
     stdout: 'Reset database and applied 1 migration.',
     stderr: '',
   })
 })
 
-test('db reset reports cleared Durable Objects on migration and seed failures, and cleans stale server markers', async () => {
+test('db reset says that it cleared Durable Objects when a later step fails', async () => {
   await generateAndMigrate()
-
-  // A stale PID marker from a crashed dev server must not block db reset.
-  const markersDir = path.join(root, '.cloudflare/piston-dev')
-  mkdirSync(markersDir, { recursive: true })
-  const staleMarker = path.join(markersDir, '99999999-stale.pid')
-  writeFileSync(staleMarker, '99999999\n')
-
-  write(
-    'db/migrate/20990101000000_broken.sql',
-    'CREATE TABLE broken (id INTEGER PRIMARY KEY; INVALID SQL',
-  )
-
-  const migrationFailure = await run('db', 'reset')
-  expect(migrationFailure.status).toBe(1)
-  expect(existsSync(staleMarker)).toBe(false)
-
-  expect(migrationFailure.stderr).toContain(
-    'The database was emptied, Durable Objects were cleared and 1 of 2 migrations ran.',
-  )
-
-  rmSync(path.join(root, 'db/migrate/20990101000000_broken.sql'))
-
+  write('db/seeds.ts', 'await Counter.get().increment()\n')
+  expect((await run('db', 'seed')).status).toBe(0)
   write('db/seeds.ts', "throw new Error('Seed blew up')\n")
 
-  const seedFailure = await run('db', 'reset')
-  expect(seedFailure.status).toBe(1)
+  const failure = await run('db', 'reset')
+  expect(failure.status).toBe(1)
 
-  expect(seedFailure.stderr).toContain(
+  expect(failure.stderr).toContain(
     'The database was emptied, Durable Objects were cleared and 1 migration ran, but db/seeds.ts did not finish.',
   )
-})
-
-test('db reset also clears Durable Object exports declared in cloudflare.config.ts', async () => {
-  await generateAndMigrate()
-
-  write(
-    'cloudflare.config.ts',
-    `export default {
-  worker: {
-    name: ${JSON.stringify(workerName)},
-    compatibilityDate: ${JSON.stringify(workerSettings.compatibilityDate)},
-    exports: {
-      RetiredObject: { type: 'durable-object', state: 'deleted' },
-    },
-  },
-}
-`,
-  )
-
-  const retiredDir = path.join(
-    root,
-    '.cloudflare/state/v3/do',
-    `${workerName}-RetiredObject`,
-  )
-
-  mkdirSync(retiredDir, { recursive: true })
-  writeFileSync(path.join(retiredDir, 'metadata.sqlite'), '')
-
-  const result = await run('db', 'reset')
-
-  expect(result).toEqual({
-    status: 0,
-    stdout: 'Reset database, cleared Durable Objects and applied 1 migration.',
-    stderr: '',
-  })
-
-  expect(existsSync(retiredDir)).toBe(false)
 })

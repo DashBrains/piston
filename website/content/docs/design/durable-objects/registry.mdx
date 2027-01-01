@@ -73,4 +73,4 @@ Each query inside an object reaches one store. For search, reports or an admin l
 
 ## Resetting local data
 
-Running `piston db reset` clears the local Durable Object directories that belong to this Worker inside `.cloudflare/state/v3/do` before it empties local D1, applies migrations and runs `db/seeds.ts`. Both registered and named objects start clean, so emptying `registered_objects` and creating new objects in seeds does not leave unreachable objects behind. Files uploaded to local R2 by those objects stay in R2. Stop `piston dev` before running `piston db reset` when the application has Durable Objects.
+`piston db reset` deletes the local data of every Durable Object of this Worker together with the local database, so no object is left without its registry row. Stop `piston dev` first. Files that the objects uploaded to local R2 stay there. Read more about [`piston db reset`](/docs/design/models/seeds).

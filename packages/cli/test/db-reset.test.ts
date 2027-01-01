@@ -342,7 +342,10 @@ test('db reset stops with a clear message while vite dev runs on an app with Dur
   const blocked = await run('db', 'reset')
   expect(blocked.status).toBe(1)
   expect(blocked.stdout).toBe('')
-  expect(blocked.stderr).toContain('Stop the local development server')
+
+  expect(blocked.stderr).toContain(
+    'Local Durable Objects are in use. Stop piston dev',
+  )
 
   // Nothing was changed while the dev server was running.
   expect(await request('/read')).toEqual({ count: 2 })
