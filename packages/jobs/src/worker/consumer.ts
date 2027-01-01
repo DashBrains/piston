@@ -27,6 +27,14 @@ interface JobBindings {
 
 type QueueHandler = (batch: MessageBatch, env: JobBindings) => Promise<void>
 
+/** What piston objects migrate sends. The object itself does the work. */
+const migrateObjectJob = '~piston:migrate-object'
+
+class MigrateObject extends Job {
+  // The growing waits add up to 38 minutes, for objects that run older code.
+  static override retries = 6
+}
+
 export function createJobConsumer(
   classes: LoadedClasses,
   failedQueueName: string | undefined,
@@ -120,8 +128,8 @@ async function consume(
   try {
     await run()
   } catch (error) {
-    if (error instanceof ObjectJobInvalid) {
-      await fail(message, body, error, failedQueue, random)
+    if (error instanceof ObjectJobInvalid || cannotMigrate(body, error)) {
+      await fail(message, body, asError(error), failedQueue, random)
     } else if (missingRecord(error)) {
       logFailure(body.job, attempts, 'dropped', error)
       message.ack()
@@ -202,6 +210,8 @@ export async function runObjectJob(
 }
 
 function findJob(classes: LoadedClasses, name: string): JobClass {
+  if (name === migrateObjectJob) return MigrateObject
+
   // The class name survives the build even if an export uses another name.
   for (const value of Object.values(classes)) {
     if (
@@ -251,6 +261,11 @@ async function fail(
 
   logFailure(body.job, message.attempts, 'sent to FAILED_JOBS', error)
   message.ack()
+}
+
+/** The object's own data breaks the migration, so another attempt would too. */
+function cannotMigrate({ job }: JobMessage, error: unknown): boolean {
+  return job === migrateObjectJob && asError(error).name === 'MigrationFailed'
 }
 
 function missingRecord(error: unknown): error is Error {

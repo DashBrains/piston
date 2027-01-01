@@ -17,6 +17,8 @@ export interface ObjectMigration {
 export interface ObjectTables {
   /** Applies the pending migrations. */
   open(storage: DurableObjectStorage): void
+  /** Reads the applied versions, in the format of PISTON_OBJECT_MIGRATIONS. */
+  appliedMigrations(storage: DurableObjectStorage): readonly string[]
   /** Runs code of the application with this storage. */
   run<T>(
     storage: DurableObjectStorage,
@@ -62,11 +64,16 @@ export function objectTables(
             storage.kv.put(migrationsKey, [...applied, name])
           })
         } catch (cause) {
-          throw new MigrationFailed(owner.name, name, { cause })
+          throw new MigrationFailed(owner.name, name, cause)
         }
 
         applied.add(name)
       }
+    },
+    appliedMigrations(storage) {
+      return (storage.kv.get<string[]>(migrationsKey) ?? []).map(
+        (name) => name.match(/^\d{14}(?=_)/)?.[0] ?? name,
+      )
     },
     run(storage, id, callback) {
       const database = drizzle(storage)

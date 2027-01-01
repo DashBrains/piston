@@ -90,6 +90,10 @@ export class Cf {
     return new Cf(this.#root, this.#bin, account)
   }
 
+  async run(command: string, args: readonly string[] = []): Promise<void> {
+    await this.#exec(command, args)
+  }
+
   async read<T>(
     command: string,
     args: readonly string[],
@@ -119,20 +123,23 @@ export class Cf {
     args: readonly string[],
     schema: z.ZodType<T>,
   ): Promise<{ value: T; stderr: string }> {
+    const { stdout, stderr } = await this.#exec(command, args)
+
+    return { value: decode(`cf ${command}`, stdout, schema), stderr }
+  }
+
+  async #exec(
+    command: string,
+    args: readonly string[],
+  ): Promise<{ stdout: string; stderr: string }> {
     const argv = [...command.split(' '), ...args]
 
     try {
-      const { stdout, stderr } = await exec(
-        process.execPath,
-        [this.#bin, ...argv],
-        {
-          cwd: this.#root,
-          env: this.#env(),
-          maxBuffer: 16 * 1024 * 1024,
-        },
-      )
-
-      return { value: decode(`cf ${command}`, stdout, schema), stderr }
+      return await exec(process.execPath, [this.#bin, ...argv], {
+        cwd: this.#root,
+        env: this.#env(),
+        maxBuffer: 16 * 1024 * 1024,
+      })
     } catch (cause) {
       if (cause instanceof Error && 'stdout' in cause && 'stderr' in cause) {
         // execFile exposes the command, arguments and streams on the exception.

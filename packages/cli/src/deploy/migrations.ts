@@ -1,9 +1,7 @@
 import * as z from 'zod'
-import { databaseBinding } from '../database/binding.js'
 import { databaseTarget, migrationsDirectory } from '../migrations/directory.js'
 import { readMigrations } from '../migrations/read.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
-import { type BuildOutput } from './build-output.js'
 import { type Cf, CfError } from './cf.js'
 import { type LiveWorker } from './live-worker.js'
 import { destructiveMigrations } from './migration-changes.js'
@@ -70,7 +68,7 @@ export async function planDatabaseMigrations({
 
 interface MigrationOptions {
   readonly cf: Cf
-  readonly output: BuildOutput
+  readonly databaseId: string | undefined
   readonly live: LiveWorker | undefined
   readonly pending: readonly string[]
 }
@@ -78,13 +76,11 @@ interface MigrationOptions {
 /** Returns whether it applied a migration. */
 export async function migrateDatabase({
   cf,
-  output: { worker },
+  databaseId: id,
   live,
   pending,
 }: MigrationOptions): Promise<boolean> {
   if (pending.length === 0) return false
-
-  const id = worker.env[databaseBinding]?.id
 
   if (!id)
     throw new Error('The build did not resolve an ID for the DB binding.')

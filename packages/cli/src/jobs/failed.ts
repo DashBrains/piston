@@ -7,12 +7,26 @@ import {
   type FormatFailedJobsOptions,
   formatFailedJobs,
 } from './format.js'
+import { readRemoteFailedJobs } from './remote.js'
 
-/** Lists records from the local `failed_jobs` table. */
+export interface ListFailedJobsOptions extends FormatFailedJobsOptions {
+  readonly environment?: string | undefined
+}
+
+/** Lists records from the local or live `failed_jobs` table. */
 export async function listFailedJobs(
   root: string,
-  options: FormatFailedJobsOptions,
+  options: ListFailedJobsOptions,
 ): Promise<void> {
+  const rows =
+    options.environment === undefined
+      ? await readLocalRows(root)
+      : await readRemoteFailedJobs(root, options.environment)
+
+  process.stdout.write(formatFailedJobs(rows.map(toRecord), options))
+}
+
+async function readLocalRows(root: string): Promise<readonly Row[]> {
   if (!findAppClasses(root).has('FailedJob')) {
     throw new Error(
       'FailedJob is not defined. Run piston generate failed-jobs and piston db migrate first.',
@@ -28,9 +42,7 @@ export async function listFailedJobs(
   })
 
   try {
-    const rows = await readRows(database)
-    const records = rows.map(toRecord)
-    process.stdout.write(formatFailedJobs(records, options))
+    return await readRows(database)
   } finally {
     await close()
   }

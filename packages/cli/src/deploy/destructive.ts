@@ -50,7 +50,7 @@ export async function checkDestructiveChanges({
       output.worker.exports?.[currentClass(output, name)]?.state === 'deleted',
   )
 
-  report({
+  reportDestructiveChanges({
     allowDestructive,
     database: migrations?.changes ?? [],
     objects: objects?.changes ?? [],
@@ -63,15 +63,15 @@ export async function checkDestructiveChanges({
 interface DestructiveChanges {
   readonly allowDestructive: boolean
   readonly database: readonly string[]
-  readonly objects: readonly string[]
-  readonly deleted: readonly string[]
+  readonly objects?: readonly string[]
+  readonly deleted?: readonly string[]
 }
 
-function report({
+export function reportDestructiveChanges({
   allowDestructive,
   database,
-  objects,
-  deleted,
+  objects = [],
+  deleted = [],
 }: DestructiveChanges): void {
   const changes = [
     ...database,
@@ -110,7 +110,7 @@ function report({
 
   throw new Error(
     [
-      'Deployment stopped because it can lose data or break the live code.',
+      'Stopped because these changes can lose data or break the live code.',
       ...changes,
       ...advice,
       'Pass --allow-destructive to continue.',

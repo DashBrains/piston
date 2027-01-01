@@ -4,7 +4,9 @@ import { type Command } from './command.js'
 
 export const jobsFailed: Command = {
   name: 'jobs failed',
-  usage: [['[--json]', 'List local failed job records']],
+  usage: [
+    ['[environment] [--json]', 'List local or deployed failed job records'],
+  ],
   requires: [databasePackage, jobsPackage],
   read(args) {
     const options = readOptions(args)
@@ -18,7 +20,11 @@ export const jobsFailed: Command = {
   },
 }
 
-function readOptions(args: string[]): { json: boolean } | undefined {
+function readOptions(
+  args: string[],
+):
+  | { readonly environment: string | undefined; readonly json: boolean }
+  | undefined {
   try {
     const { positionals, values } = parseArgs({
       args,
@@ -26,9 +32,9 @@ function readOptions(args: string[]): { json: boolean } | undefined {
       allowPositionals: true,
     })
 
-    if (positionals.length > 0) return undefined
+    if (positionals.length > 1) return undefined
 
-    return { json: values.json }
+    return { environment: positionals[0], json: values.json }
   } catch (error) {
     if (!(error instanceof Error)) throw error
 

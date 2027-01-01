@@ -3,11 +3,13 @@ import { databasePackage, jobsPackage } from '../application-packages.js'
 import { type RetryTarget } from '../jobs/index.js'
 import { type Command } from './command.js'
 
+const idPattern = /^[1-9]\d*$/
+
 export const jobsRetry: Command = {
   name: 'jobs retry',
   usage: [
-    ['<id ...>', 'Run local failed jobs by id'],
-    ['--all', 'Run all local failed jobs'],
+    ['[environment] <id ...>', 'Run local or deployed failed jobs by id'],
+    ['[environment] --all', 'Run all local or deployed failed jobs'],
   ],
   requires: [databasePackage, jobsPackage],
   read(args) {
@@ -31,17 +33,24 @@ function readTarget(args: string[]): RetryTarget | undefined {
       allowPositionals: true,
     })
 
+    // Ids are numbers, so another first word names the environment.
+    const named =
+      positionals[0] !== undefined && !idPattern.test(positionals[0])
+
+    const environment = named ? positionals[0] : undefined
+    const rawIds = named ? positionals.slice(1) : positionals
+
     if (values.all) {
-      return positionals.length === 0 ? { all: true } : undefined
+      return rawIds.length === 0 ? { all: true, environment } : undefined
     }
 
-    if (positionals.length === 0) return undefined
+    if (rawIds.length === 0) return undefined
 
     const ids: number[] = []
     const seen = new Set<number>()
 
-    for (const raw of positionals) {
-      if (!/^[1-9]\d*$/.test(raw)) {
+    for (const raw of rawIds) {
+      if (!idPattern.test(raw)) {
         process.stderr.write(`${raw}: Expected a failed job id.\n`)
 
         return undefined
@@ -61,7 +70,7 @@ function readTarget(args: string[]): RetryTarget | undefined {
       }
     }
 
-    return { all: false, ids }
+    return { all: false, ids, environment }
   } catch (error) {
     if (!(error instanceof Error)) throw error
 

@@ -48,7 +48,10 @@ interface DataResource {
  */
 export async function readProduction(
   root: string,
+  environment: string,
 ): Promise<Production | undefined> {
+  if (environment === productionEnvironment) return undefined
+
   const file = path.join(root, cloudflareConfigFile)
 
   if (!existsSync(file)) return undefined
@@ -78,6 +81,18 @@ export function productionInAccount(
     production.account !== account
 
   return other ? undefined : production?.worker
+}
+
+export function requireOwnName(
+  name: string,
+  environment: string,
+  production: WorkerOutput | undefined,
+): void {
+  if (production?.name === name) {
+    throw new Error(
+      `Production is also named ${name} in ${cloudflareConfigFile}. Name the Worker without -${environment}. Piston adds it.`,
+    )
+  }
 }
 
 interface SharedResourcesOptions {

@@ -11,9 +11,10 @@ features:
 
 <Callout title="Draft">
   Generating migrations from models for D1 and Durable Objects, writing empty
-  migrations by hand, applying pending migrations locally, in tests and on
-  deploy, stopping on destructive migrations and applying object migrations on
-  wake are agreed and built. Undoing a migration is not designed yet.
+  migrations by hand, applying pending migrations locally, in tests, on deploy
+  and against a deployed database, stopping on destructive migrations and
+  applying object migrations on wake are agreed and built. Undoing a migration
+  is not designed yet.
 </Callout>
 
 You can generate a migration from your models or write one by hand. D1 migrations are SQL files in `db/migrate/`, and Durable Object migrations are SQL files in `db/objects/<name>/`. Both use `<time>_<name>.sql` (for example, `20261231101500_create_posts.sql`), and Piston applies them in order.
@@ -23,6 +24,7 @@ piston generate migration [name]                            # writes SQL for wha
 piston generate migration <name> --empty                    # creates a blank D1 migration for you to fill in
 piston generate migration <name> --empty --object <Class>   # creates a blank migration for one object class
 piston db migrate                                           # applies every pending D1 migration locally
+piston db migrate production                                # applies pending D1 migrations to a deployed environment without publishing
 ```
 
 `piston generate migration` compares your D1 models with `db/schema.json` and each Durable Object's `static models` with `db/objects/<name>/schema.json`, writes any new SQL files and updates each snapshot together. If any target fails, Piston writes nothing. Commit `db/migrate/`, `db/schema.json` and `db/objects/`. When you omit the name, Piston derives it from the change. Passing `--empty` writes a blank SQL file and requires a name, and `--object` works only with `--empty`. You can edit any generated file before you apply it. Do not edit it afterwards, because each file runs once.
@@ -56,9 +58,18 @@ The command refuses a change that would lose something, and says what to do inst
 
 `piston db migrate` applies pending files to the local D1 database and records them in `d1_migrations`, the table that Wrangler uses. Tests apply pending migrations on their own before each test file runs.
 
+Pass an environment name, such as `piston db migrate production` or `piston db migrate staging`, to apply pending files from `db/migrate/` to a deployed D1 database without building or publishing the Worker:
+
+```text
+Applying the database migrations:
+  20270101000001_update_posts.sql
+```
+
+Use `piston db migrate <environment>` instead of `piston deploy` when you want to migrate a live database without releasing new code. Examples are an index, or a column that the live code no longer uses. Because the live Worker keeps running unchanged, every migration you apply this way must suit the old code. Like `piston deploy`, the command stops on destructive changes unless you pass `--allow-destructive`, which requires an environment name.
+
 Models listed in a Durable Object's `static models` get their own migrations in `db/objects/<name>/` and apply them when the object wakes. See [Object migrations](/docs/design/durable-objects/migrations).
 
-`piston deploy` stops before creating resources or migrating when a pending migration drops or renames a table or column that the database already has, unless you pass `--allow-destructive`. It applies pending SQL files from `db/migrate/` to the target environment's D1 database before publishing the new Worker, and leaves the old code live when a file fails. See [Destructive changes](/docs/design/operations/deployment#destructive-changes).
+`piston deploy` runs the same destructive-change check before creating resources or migrating, applies pending SQL files from `db/migrate/` to the target environment's D1 database before publishing the new Worker, and leaves the old code live when a file fails. See [Destructive changes](/docs/design/operations/deployment#destructive-changes).
 
 ## Open questions
 

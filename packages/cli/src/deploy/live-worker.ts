@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { isSignedOut, signIn } from './account.js'
 import { type Cf, CfError } from './cf.js'
 
 const deploymentsSchema = z.object({
@@ -60,6 +61,22 @@ export async function liveWorker(
   return { ...(await readVersion(cf, name, version)), versionId: version }
 }
 
+/** Reads the live Worker, signing in once when authentication is missing. */
+export async function readLiveWorker(
+  cf: Cf,
+  name: string,
+): Promise<LiveWorker | undefined> {
+  try {
+    return await liveWorker(cf, name)
+  } catch (cause) {
+    if (!isSignedOut(cause)) throw cause
+
+    await signIn(cf)
+
+    return liveWorker(cf, name)
+  }
+}
+
 /** A rollout can serve more than one version, each with its own bindings. */
 export async function liveBindings(
   cf: Cf,
@@ -82,7 +99,7 @@ export async function liveVersion(
 
   if (others.length > 0) {
     throw new Error(
-      `${name} splits traffic across Worker versions. Finish the traffic split before deploying.`,
+      `${name} splits traffic across Worker versions. Finish the traffic split first.`,
     )
   }
 

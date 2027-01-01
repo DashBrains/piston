@@ -25,7 +25,7 @@ export const terminal = {
       ).trim()
     } catch (cause) {
       process.stdout.write('\n')
-      throw new Error('Deployment cancelled.', { cause })
+      throw new Error('Cancelled.', { cause })
     } finally {
       prompt.close()
     }

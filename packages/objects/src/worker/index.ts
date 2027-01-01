@@ -33,6 +33,7 @@ const postponeAlarm = Symbol('postponeAlarm')
 
 interface ObjectTables {
   open(storage: DurableObjectStorage): void
+  appliedMigrations(storage: DurableObjectStorage): readonly string[]
   run<T>(
     storage: DurableObjectStorage,
     id: DurableObjectId,
@@ -196,6 +197,8 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
         handlers,
         state: (wrapper: ObjectExport) => wrapper.ctx,
         env: (wrapper: ObjectExport) => wrapper.env,
+        appliedMigrations: (wrapper: ObjectExport) =>
+          tables?.appliedMigrations(wrapper.ctx.storage) ?? [],
         async run(wrapper, callback) {
           const instance = wrapper[applicationObject]()
 

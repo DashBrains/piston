@@ -7,12 +7,10 @@ features:
   Hiding private arguments: built
 ---
 
-<Callout title="Draft">
+<Callout title="Status">
   `piston generate failed-jobs`, `FailedJob`, `JobFailure`, `enqueueJob`, the
-  failed queue consumer, `piston jobs failed` and `piston jobs retry` are agreed
-  and built for local development, builds and tests. Running `piston jobs
-  failed` and `piston jobs retry` against a deployed application is not built
-  yet.
+  failed queue consumer, `piston jobs failed` and `piston jobs retry` are built
+  for local and deployed applications, builds and tests.
 </Callout>
 
 Without a `FailedJob` model, failed jobs wait in `<worker-name>-jobs-failed` until Cloudflare Queues expires them. Adding `FailedJob` stores each failure in your database so you can inspect it, hide private values and run the job again.
@@ -165,18 +163,31 @@ await failed.retry()
 
 `retry()` calls `enqueueJob({ job, args, object })` from `@pistonjs/jobs`, which is autoloaded. Without an `object`, or with `null`, the job runs outside any object. `enqueueJob` sends a job by class name without needing the class to be loaded, and runs the same JSON round-trip and 128 KB size checks as `later`.
 
-On your machine, two commands work against the local database.
+Two CLI commands inspect and retry failed jobs against your local database or a deployed environment such as `production` or `staging`.
 
 ```sh
 piston jobs failed
-piston jobs failed --json
+piston jobs failed production
+piston jobs failed production --json
 piston jobs retry 1 2
-piston jobs retry --all
+piston jobs retry production 15 18
+piston jobs retry production --all
 ```
 
-- `piston jobs failed` prints one line per record with its id, job name, attempt count, time and error. It never prints arguments, but an error message that your code writes can contain one. It leaves out columns that you removed from the table and shortens long errors.
-- `piston jobs failed --json` prints a JSON array with every column of the table, including the arguments and stack trace.
-- `piston jobs retry <id ...>` and `piston jobs retry --all` run the selected jobs in workerd against the local database, along with any follow-up jobs they enqueue. The local queue lives in the memory of the `piston dev` process, so another process cannot send to it. A job that succeeds loses its record. When the job or a follow-up job fails, the record stays, and the command prints the error and exits with status 1. The next retry starts from the first job again. A job that throws `RecordNotFound` counts as done, as it does in the queue.
+`piston jobs failed [environment]` prints one line per record with its id, job name, attempt count, time and error. It never prints arguments, though an error message that your code writes can contain one. It leaves out columns that you removed from the table and shortens long errors. Pass `--json` to print a JSON array with every column of the table, including the arguments and stack trace.
+
+`piston jobs retry` behaves differently on your machine and against a deployed environment.
+
+Without an environment, `piston jobs retry <id ...>` and `piston jobs retry --all` run the selected jobs in workerd in the terminal's process against the local database, along with any follow-up jobs they enqueue. The local queue lives in the memory of the `piston dev` process, so another process cannot send to it. A job that succeeds loses its record, and `RecordNotFound` counts as done, as it does in the queue. When a job or a follow-up job fails, its record stays, and the command prints the error and exits with status 1. The next retry starts from the first job again.
+
+With an environment, `piston jobs retry <environment> <id ...>` and `piston jobs retry <environment> --all` send each selected job to the live Worker's `JOBS` queue and delete its record from `failed_jobs`, without waiting for the job to run.
+
+```text
+Sent #15 (NotifyRoomJob) to blog-jobs.
+Sent #18 (CleanupJob) to blog-jobs.
+```
+
+A deployed job that fails again comes back in `failed_jobs` as a new record with a new id. With `--all`, Piston reads the existing ids before sending so a job that fails again right away is sent only once. If sending a job fails, its record stays in `failed_jobs`. If deleting fails after sending, Piston warns that another retry will send the job again. In either case, the command exits with status 1. Both local and deployed retries check every given id first and stop without running or sending anything if an id is missing.
 
 ## Deleting old records
 

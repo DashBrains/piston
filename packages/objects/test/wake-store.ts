@@ -126,5 +126,6 @@ export const wakeTables: ObjectTables = {
   open(storage) {
     versions[version].open(storage)
   },
+  appliedMigrations: versions.broken.appliedMigrations,
   run: versions.broken.run,
 }

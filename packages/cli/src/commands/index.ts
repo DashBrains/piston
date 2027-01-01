@@ -20,6 +20,7 @@ import { generateResource } from './generate-resource.js'
 import { generateScaffold } from './generate-scaffold.js'
 import { jobsFailed } from './jobs-failed.js'
 import { jobsRetry } from './jobs-retry.js'
+import { objectsMigrate } from './objects-migrate.js'
 import { routes } from './routes.js'
 import { test } from './test.js'
 import { types } from './types.js'
@@ -48,6 +49,7 @@ const commands: readonly Command[] = [
   dbReset,
   jobsFailed,
   jobsRetry,
+  objectsMigrate,
 ]
 
 /** Runs one command and returns the exit code. */

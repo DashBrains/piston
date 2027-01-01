@@ -165,7 +165,7 @@ test('stops on a traffic split and on an unexpected Cloudflare response', async 
   expect(split.status).toBe(1)
 
   expect(split.stderr).toBe(
-    'blog splits traffic across Worker versions. Finish the traffic split before deploying.',
+    'blog splits traffic across Worker versions. Finish the traffic split first.',
   )
 
   expect(app.calls()).toEqual([whoami, workersList])

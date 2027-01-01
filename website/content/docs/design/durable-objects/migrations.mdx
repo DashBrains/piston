@@ -3,14 +3,13 @@ title: Object migrations
 description: Change tables inside objects, and rename or delete Durable Object classes safely.
 features:
   Migrating an object when it wakes: built
-  Migrating every object with a command: designed
+  Migrating every object with a command: built
   Renaming or removing a class: built
 ---
 
 <Callout title="Status">
-  `static models` with migrations on wake and renaming or deleting a class
-  through `exports` in `cloudflare.config.ts` are built. `piston objects
-  migrate` is agreed and not built yet.
+  `static models` with migrations on wake, `piston objects migrate` and renaming
+  or deleting a class through `exports` in `cloudflare.config.ts` are built.
 </Callout>
 
 ## Tables inside an object
@@ -74,7 +73,24 @@ Calling `this.ctx.storage.deleteAll()` also removes the object's tables and its 
 
 ### Migrating every object ahead of time
 
-`piston objects migrate Store` is planned for the deploy step, because it needs to call the deployed Worker. In the agreed design, it calls each registered store through a queue. An object can [run the old code for up to five minutes](https://developers.cloudflare.com/durable-objects/best-practices/access-durable-objects-storage/) after a deploy, so the command waits until each store reports the new version and lists the stores that fail.
+To migrate registered objects after a deploy instead of waiting for each one to wake, run `piston objects migrate <Class> <environment>`:
+
+```sh
+piston objects migrate Store staging
+```
+
+```text
+Sent 203 Store migration jobs to staging-work.
+See failures with piston jobs failed staging.
+```
+
+The command sends one job for each registered object to the live `JOBS` queue and ends without waiting for them. It needs `@pistonjs/database`, `@pistonjs/jobs` and `@pistonjs/objects`.
+
+Piston can list only the objects of a class that declares `static lookup`, because Cloudflare keeps no list of the names of other objects. Those migrate when they next wake.
+
+Each job wakes its object, which applies its pending migrations. An object can [run the old code for up to five minutes](https://developers.cloudflare.com/durable-objects/best-practices/access-durable-objects-storage/) after a deploy. The queue then tries the job up to six more times over about 38 minutes, and sends it to the failed queue if the object still runs older code after that.
+
+When an object's own data breaks a migration, another attempt would fail too, so the job goes to the failed queue at once. `piston jobs failed staging` shows the migration file and SQLite's error. Fix the migration, deploy it, wait five minutes so that no object still runs the old file, and send the job again with `piston jobs retry staging <id>`. Without a [`FailedJob` model](/docs/design/jobs/failed-jobs), these jobs stay in the failed queue until Cloudflare deletes them.
 
 ## Renaming or removing a class
 

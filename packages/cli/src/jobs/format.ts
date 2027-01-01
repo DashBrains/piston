@@ -48,6 +48,16 @@ export function formatFailedJobs(
   return `${lines.join('\n')}\n`
 }
 
+export function jobsNotFound(ids: readonly number[]): Error {
+  const list = ids.join(', ')
+
+  return new Error(
+    ids.length === 1
+      ? `Failed job ${list} was not found.`
+      : `Failed jobs ${list} were not found.`,
+  )
+}
+
 /** Errors can hold line breaks and codes that change the terminal. */
 function cell(value: unknown): string {
   return value === null || value === undefined
