@@ -1,4 +1,4 @@
-import { type Context } from 'hono'
+import { type Context, Hono } from 'hono'
 import { deleteCookie, generateCookie, getCookie, setCookie } from 'hono/cookie'
 import { type Duration, parseDuration } from '../duration/index.js'
 import { readSigned, signValue } from '../signing/index.js'
@@ -146,4 +146,37 @@ function covers(host: string, hostname: string): boolean {
   return host.startsWith('.')
     ? `.${hostname}`.endsWith(host)
     : hostname === host
+}
+
+/** What a browser sends to `url` after `write` set its cookies, for tests. */
+export async function cookieHeader(
+  url: string,
+  env: object,
+  write: (cookies: Cookies) => unknown,
+): Promise<string> {
+  const app = new Hono()
+  const sent = new Map<string, string>()
+
+  app.get('*', async (c) => {
+    await write(new Cookies(c))
+
+    return c.body(null)
+  })
+
+  app.onError((error) => {
+    throw error
+  })
+
+  const response = await app.request(url, undefined, env)
+
+  for (const cookie of response.headers.getSetCookie()) {
+    const [pair = '', ...attributes] = cookie.split('; ')
+    const name = pair.slice(0, pair.indexOf('='))
+
+    // A later cookie replaces an earlier one, and a deletion has no lifetime.
+    if (attributes.includes('Max-Age=0')) sent.delete(name)
+    else sent.set(name, pair)
+  }
+
+  return [...sent.values()].join('; ')
 }

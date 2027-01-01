@@ -108,3 +108,30 @@ test('receive times out with the path and can wait for a later message', async (
     await browser.close()
   }
 })
+
+test('a channel reads a signed cookie from withCookies, refuses without it, and blocks cookies after authorize', async () => {
+  const signedPath = '/rooms/signed/cookie'
+
+  await expect(request.connect(signedPath)).rejects.toThrow(
+    /403.*refused the connection/,
+  )
+
+  const browser = await request.withCookies((cookies) =>
+    cookies.signed.set('session', 'ada'),
+  )
+
+  const socket = await browser.connect(signedPath)
+
+  try {
+    expect(await socket.receive()).toEqual({ userId: 'ada' })
+
+    socket.send({ body: 'read cookies' })
+
+    expect(await socket.receive()).toEqual({
+      cookiesError:
+        'The request context is available only in authorize(). Return what you need from authorize().',
+    })
+  } finally {
+    await socket.close()
+  }
+})

@@ -58,6 +58,8 @@ function invalidBindings(): void {
   Channel.in({ room: ChannelRoom, also: ChannelRoom })
   // @ts-expect-error A channel cannot shadow a channel property.
   Channel.in({ member: ChannelRoom })
+  // @ts-expect-error A channel cannot shadow cookies.
+  Channel.in({ cookies: ChannelRoom })
 }
 
 routes((r) => {

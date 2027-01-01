@@ -1,4 +1,5 @@
-import { exports } from 'cloudflare:workers'
+import { type Cookies, cookieHeader } from '@pistonjs/core/cookies'
+import { env, exports } from 'cloudflare:workers'
 import { type BrowserConnection, acceptConnection } from './socket.js'
 
 export const siteOrigin = 'https://app.test'
@@ -35,7 +36,27 @@ type Send<Data> = (
   options?: RequestOptions,
 ) => Promise<Response>
 
-function get(accept: string): Send<Query> {
+/** Sends requests to the test application's Worker. */
+export interface TestClient {
+  readonly connect: (
+    path: string,
+    options?: RequestOptions,
+  ) => Promise<BrowserConnection>
+  readonly get: Send<Query>
+  readonly post: Send<Form>
+  readonly put: Send<Form>
+  readonly patch: Send<Form>
+  readonly delete: Send<Form>
+  readonly json: {
+    readonly get: Send<Query>
+    readonly post: Send<Json>
+    readonly put: Send<Json>
+    readonly patch: Send<Json>
+    readonly delete: Send<Json>
+  }
+}
+
+function get(accept: string, cookies: string): Send<Query> {
   return (path, query, options) => {
     const url = new URL(path, siteOrigin)
 
@@ -43,25 +64,32 @@ function get(accept: string): Send<Query> {
       url.searchParams.append(name, text(value))
     }
 
-    return send(url, { method: 'GET', accept, headers: options?.headers })
+    return send(url, {
+      method: 'GET',
+      accept,
+      cookies,
+      headers: options?.headers,
+    })
   }
 }
 
-function form(method: WriteMethod): Send<Form> {
+function form(method: WriteMethod, cookies: string): Send<Form> {
   return (path, data, options) =>
     send(new URL(path, siteOrigin), {
       method,
       accept: browserAccept,
+      cookies,
       headers: options?.headers,
       body: data === undefined ? undefined : formBody(data),
     })
 }
 
-function json(method: WriteMethod): Send<Json> {
+function json(method: WriteMethod, cookies: string): Send<Json> {
   return (path, data, options) =>
     send(new URL(path, siteOrigin), {
       method,
       accept: jsonType,
+      cookies,
       headers: options?.headers,
       body: data === undefined ? undefined : JSON.stringify(data),
       contentType: data === undefined ? undefined : jsonType,
@@ -113,6 +141,7 @@ function formBody(data: Form): URLSearchParams | FormData {
 interface SendOptions {
   readonly method: WriteMethod | 'GET'
   readonly accept: string
+  readonly cookies: string
   readonly headers?: RequestHeaders | undefined
   readonly body?: FormData | URLSearchParams | string | undefined
   readonly contentType?: string | undefined
@@ -123,6 +152,10 @@ function send(url: URL, options: SendOptions): Promise<Response> {
 
   if (!headers.has('accept')) headers.set('accept', options.accept)
   if (!headers.has('origin')) headers.set('origin', url.origin)
+
+  const cookies = [headers.get('cookie'), options.cookies].filter(Boolean)
+
+  if (cookies.length > 0) headers.set('cookie', cookies.join('; '))
 
   if (options.contentType !== undefined && !headers.has('content-type')) {
     headers.set('content-type', options.contentType)
@@ -138,30 +171,49 @@ function send(url: URL, options: SendOptions): Promise<Response> {
 
 async function connect(
   path: string,
+  cookies: string,
   options?: RequestOptions,
 ): Promise<BrowserConnection> {
   const url = new URL(path, siteOrigin)
   const headers = new Headers(options?.headers)
   headers.set('upgrade', 'websocket')
 
-  const response = await send(url, { method: 'GET', accept: jsonType, headers })
+  const response = await send(url, {
+    method: 'GET',
+    accept: jsonType,
+    cookies,
+    headers,
+  })
 
   return acceptConnection(path, response)
 }
 
+function client(cookies = ''): TestClient {
+  return {
+    connect: (path, options) => connect(path, cookies, options),
+    get: get(browserAccept, cookies),
+    post: form('POST', cookies),
+    put: form('PUT', cookies),
+    patch: form('PATCH', cookies),
+    delete: form('DELETE', cookies),
+    json: {
+      get: get(jsonType, cookies),
+      post: json('POST', cookies),
+      put: json('PUT', cookies),
+      patch: json('PATCH', cookies),
+      delete: json('DELETE', cookies),
+    },
+  }
+}
+
+async function withCookies(
+  write: (cookies: Cookies) => unknown,
+): Promise<TestClient> {
+  return client(await cookieHeader(siteOrigin, env, write))
+}
+
 /** Calls the test application's Worker and returns its response. */
 export const request = {
-  connect,
-  get: get(browserAccept),
-  post: form('POST'),
-  put: form('PUT'),
-  patch: form('PATCH'),
-  delete: form('DELETE'),
-  json: {
-    get: get(jsonType),
-    post: json('POST'),
-    put: json('PUT'),
-    patch: json('PATCH'),
-    delete: json('DELETE'),
-  },
+  ...client(),
+  withCookies,
 } as const

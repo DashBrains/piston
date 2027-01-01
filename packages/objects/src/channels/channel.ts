@@ -1,3 +1,4 @@
+import { Cookies } from '@pistonjs/core/cookies'
 import { type Context } from 'hono'
 import { type ZodObject, type ZodRawShape, type output, object } from 'zod'
 import { type DurableObject, type ObjectClass } from '../durable-object.js'
@@ -182,6 +183,11 @@ export abstract class Channel {
     }
 
     return this.#context
+  }
+
+  /** The cookies of the upgrade request, available only in authorize(). */
+  get cookies(): Cookies {
+    return new Cookies(this.c)
   }
 
   get connection(): ChannelConnection<ChannelMember<this>> {

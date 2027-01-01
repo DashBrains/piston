@@ -22,6 +22,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./cookies": {
+      "types": "./dist/cookies/index.d.ts",
+      "default": "./dist/cookies/index.js"
+    },
     "./routing": {
       "types": "./dist/routing/index.d.ts",
       "default": "./dist/routing/index.js"

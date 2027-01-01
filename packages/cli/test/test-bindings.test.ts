@@ -1,6 +1,13 @@
-import { type ChildProcess, spawn } from 'node:child_process'
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import path from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import {
@@ -227,6 +234,183 @@ test('readTestBindings skips SECRET_KEY and SECRET_KEY_PREVIOUS secrets and keep
     unsupported: [],
   })
 })
+
+test('readTestBindings reads rateLimit bindings with their namespace and simple config', async () => {
+  const dir = mkdtempSync(path.join(fixtures, 'copy-test-bindings-'))
+  tempDirs.push(dir)
+
+  writeCloudflareConfig(
+    dir,
+    [
+      "      SIGN_IN_LIMIT: bindings.rateLimit({ namespace: '1001', simple: { limit: 10, period: 60 } }),",
+      "      API_LIMIT: bindings.rateLimit({ namespace: '1002', simple: { limit: 2, period: 10 }, scope: 'global' }),",
+    ].join('\n'),
+  )
+
+  const result = await readTestBindings(dir, 'test', {
+    database: false,
+    jobs: false,
+    failedJobs: false,
+    storage: false,
+  })
+
+  expect(result).toMatchObject({
+    ratelimits: {
+      SIGN_IN_LIMIT: {
+        namespace_id: '1001',
+        simple: { limit: 10, period: 60 },
+      },
+      API_LIMIT: {
+        namespace_id: '1002',
+        simple: { limit: 2, period: 10 },
+      },
+    },
+    unsupported: [],
+  })
+})
+
+test('pistonTest provides rate limiters to controllers and objects, isolates namespaces, resets between tests and retries, and types c.env', async () => {
+  const root = copyStorageFixture()
+
+  const tsconfigPath = path.join(root, 'tsconfig.json')
+
+  const tsconfig = JSON.parse(readFileSync(tsconfigPath, 'utf8')) as {
+    compilerOptions: { paths: Record<string, string[]> }
+  }
+
+  tsconfig.compilerOptions.paths['@pistonjs/cli/config'] = [
+    '../../../dist/config/index.d.ts',
+  ]
+
+  writeFileSync(tsconfigPath, JSON.stringify(tsconfig, null, 2))
+
+  writeCloudflareConfig(
+    root,
+    [
+      "      PRIMARY_LIMIT: bindings.rateLimit({ namespace: '2001', simple: { limit: 2, period: 60 } }),",
+      "      SHARED_LIMIT: bindings.rateLimit({ namespace: '2001', simple: { limit: 2, period: 60 } }),",
+      "      OTHER_LIMIT: bindings.rateLimit({ namespace: '2002', simple: { limit: 2, period: 60 } }),",
+    ].join('\n'),
+  )
+
+  writeFileSync(
+    path.join(root, 'app/controllers/limits_controller.ts'),
+    `export class LimitsController extends ApplicationController {
+  async check() {
+    const key = this.c.req.query('key') ?? 'visitor'
+    const which = this.c.req.query('which') ?? 'primary'
+
+    const limiter: RateLimit =
+      which === 'shared'
+        ? this.c.env.SHARED_LIMIT
+        : which === 'other'
+          ? this.c.env.OTHER_LIMIT
+          : this.c.env.PRIMARY_LIMIT
+
+    const { success } = await limiter.limit({ key })
+
+    return this.json({ success }, success ? 200 : 429)
+  }
+}
+`,
+  )
+
+  writeFileSync(
+    path.join(root, 'app/objects/rate_limited_room.ts'),
+    `export class RateLimitedRoom extends ApplicationObject {
+  async attempt(key: string): Promise<boolean> {
+    const { success } = await this.env.PRIMARY_LIMIT.limit({ key })
+
+    return success
+  }
+}
+`,
+  )
+
+  writeFileSync(
+    path.join(root, 'config/routes.ts'),
+    `export default routes((r) => {
+  r.get('/limit', LimitsController, 'check')
+})
+`,
+  )
+
+  writeFileSync(
+    path.join(root, 'test/rate_limit_test.ts'),
+    `import { expect, test } from 'vitest'
+
+async function hit(which: string, key = 'alice'): Promise<boolean> {
+  const response = await request.get('/limit', { which, key })
+  const body = (await response.json()) as { success: boolean }
+
+  expect(response.status).toBe(body.success ? 200 : 429)
+
+  return body.success
+}
+
+test('enforces the limit, separates namespaces, shares one namespace, and works inside a Durable Object', async () => {
+  // Primary limiter allows 2 calls then refuses the 3rd.
+  expect(await hit('primary')).toBe(true)
+  expect(await hit('primary')).toBe(true)
+  expect(await hit('primary')).toBe(false)
+
+  // A limiter with the same namespace shares the counter.
+  expect(await hit('shared')).toBe(false)
+
+  // A limiter with a different namespace counts apart.
+  expect(await hit('other')).toBe(true)
+  expect(await hit('other')).toBe(true)
+  expect(await hit('other')).toBe(false)
+
+  // A Durable Object can call the same rate limiter binding.
+  const room = RateLimitedRoom.named('lobby')
+  expect(await room.attempt('room-key')).toBe(true)
+  expect(await room.attempt('room-key')).toBe(true)
+  expect(await room.attempt('room-key')).toBe(false)
+})
+
+test('starts at zero in the next test', async () => {
+  expect(await hit('primary')).toBe(true)
+  expect(await hit('other')).toBe(true)
+  expect(await RateLimitedRoom.named('lobby').attempt('room-key')).toBe(true)
+})
+
+let attempts = 0
+
+test('starts at zero in a retry', { retry: 1 }, async () => {
+  expect(await hit('primary', 'retry-key')).toBe(true)
+  expect(await hit('primary', 'retry-key')).toBe(true)
+  expect(await hit('primary', 'retry-key')).toBe(false)
+
+  attempts += 1
+  expect(attempts).toBe(2)
+})
+`,
+  )
+
+  const testResult = await runPiston(
+    root,
+    ['test', 'rate_limit_test.ts'],
+    60_000,
+  )
+
+  expect(testResult.status, testResult.stdout + testResult.stderr).toBe(0)
+  expect(testResult.stdout).toContain('3 passed')
+  expect(testResult.stderr).not.toContain('Tests cannot provide')
+
+  const tsc = spawnSync(
+    process.execPath,
+    [
+      path.join(import.meta.dirname, '../node_modules/typescript/bin/tsc'),
+      '--noEmit',
+      '-p',
+      root,
+    ],
+    { encoding: 'utf8' },
+  )
+
+  expect(tsc.status, tsc.stdout + tsc.stderr).toBe(0)
+}, 60_000)
 
 test('pistonTest provides a fixed SECRET_KEY without config, skips secret warnings and lets a text binding win', async () => {
   const root = copyStorageFixture()
