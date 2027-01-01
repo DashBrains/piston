@@ -78,6 +78,10 @@ export class Counter extends ApplicationObject {
     await this.add(10)
   }
 
+  tryLaterIn(): Promise<void> {
+    return this.laterIn('1 minute', 'add', 1)
+  }
+
   hiddenLocally(): string {
     return this.#hidden() + this.appPrivate()
   }

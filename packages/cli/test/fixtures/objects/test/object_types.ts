@@ -40,7 +40,10 @@ async function objectTypes(): Promise<void> {
     (counter) => counter.cachedLabel('ok'),
   )
 
-  void [inspected, namedInspected]
+  const sharedTimers: Promise<void> = runTimers(Counter)
+  const namedTimers: Promise<void> = runTimers(Store, 'shop-a')
+
+  void [inspected, namedInspected, sharedTimers, namedTimers]
 
   // Explicit import from cloudflare:workers keeps Cloudflare's own DurableObject.
   type NativeCheck = NativeObject extends CloudflareDurableObject ? true : false

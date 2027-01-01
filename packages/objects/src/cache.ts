@@ -1,14 +1,11 @@
+import {
+  type Duration,
+  millisecondsPerUnit,
+  parseDuration,
+} from './duration.js'
 import { type ObjectResult, objectResult } from './rpc/result.js'
 
-const millisecondsPerUnit = {
-  second: 1000,
-  minute: 60_000,
-  hour: 3_600_000,
-  day: 86_400_000,
-}
-
-type Unit = keyof typeof millisecondsPerUnit
-export type CacheDuration = `${bigint} ${Unit | `${Unit}s`}`
+export type CacheDuration = Duration
 
 const prefix = '~piston:cache:'
 const sweepInterval = millisecondsPerUnit.minute
@@ -76,25 +73,4 @@ export class ObjectCache {
     for (const key of expired) kv.delete(key)
     this.#sweepAt = now + sweepInterval
   }
-}
-
-function parseDuration(duration: CacheDuration, now: number): number {
-  const match = /^(\d+) (second|minute|hour|day)s?$/.exec(duration)
-  const unit = match?.[2] as Unit | undefined
-
-  if (unit === undefined) {
-    throw new TypeError(
-      'A cache duration must be a whole number of seconds, minutes, hours or days.',
-    )
-  }
-
-  const milliseconds = Number(match?.[1]) * millisecondsPerUnit[unit]
-
-  if (!Number.isSafeInteger(now + milliseconds)) {
-    throw new RangeError(
-      'The cache duration is too long. Use a shorter duration.',
-    )
-  }
-
-  return milliseconds
 }

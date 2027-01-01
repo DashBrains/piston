@@ -501,6 +501,7 @@ test('the object generator refuses method names that a Durable Object uses itsel
     'then',
     'constructor',
     'cached',
+    'laterIn',
     'ctx',
     'env',
   ]) {

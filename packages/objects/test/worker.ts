@@ -30,6 +30,14 @@ import {
   registryStoreTables,
 } from './registry-store.js'
 import {
+  TimerRegistryStore as TimerRegistryStoreClass,
+  TimerStore as TimerStoreClass,
+  TimerWakeStore as TimerWakeStoreClass,
+  timerRegistryTables,
+  timerStoreTables,
+  timerWakeTables,
+} from './timer-store.js'
+import {
   exportDurableObject,
   registerObjectErrors,
 } from '@pistonjs/objects/worker'
@@ -40,6 +48,7 @@ registerObjects(
   RegistryBrokenClass,
   RegistryOutletClass,
   RegistryStoreClass,
+  TimerRegistryStoreClass,
 )
 
 registerObjectErrors(core, database, {
@@ -73,6 +82,15 @@ export const RegistryStore = exportDurableObject(RegistryStoreClass, {
 export const RegistryOutlet = exportDurableObject(RegistryOutletClass)
 export const RegistryBroken = exportDurableObject(RegistryBrokenClass, {
   tables: brokenTables,
+})
+export const TimerStore = exportDurableObject(TimerStoreClass, {
+  tables: timerStoreTables,
+})
+export const TimerWakeStore = exportDurableObject(TimerWakeStoreClass, {
+  tables: timerWakeTables,
+})
+export const TimerRegistryStore = exportDurableObject(TimerRegistryStoreClass, {
+  tables: timerRegistryTables,
 })
 
 const app = core.routes((r) => {

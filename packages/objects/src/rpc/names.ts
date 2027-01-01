@@ -8,7 +8,14 @@ const handlers = [
 ] as const
 
 const stubNames = ['name', 'id', 'dup', 'then'] as const
-const internalNames = ['constructor', 'cached', 'ctx', 'env'] as const
+
+const internalNames = [
+  'constructor',
+  'cached',
+  'laterIn',
+  'ctx',
+  'env',
+] as const
 
 export type ReservedMethod =
   | (typeof handlers)[number]
@@ -17,6 +24,15 @@ export type ReservedMethod =
 
 export function isHandler(name: string): boolean {
   return handlers.some((handler) => handler === name)
+}
+
+export function isReservedMethod(name: string): boolean {
+  return (
+    isHandler(name) ||
+    stubNames.some((reserved) => reserved === name) ||
+    internalNames.some((reserved) => reserved === name) ||
+    name.startsWith('~piston:')
+  )
 }
 
 export function objectMethods(prototype: object, base: object): string[] {

@@ -56,6 +56,7 @@ test('exposes prototype methods, with no thenable or handlers on the Piston stub
   for (const name of [
     'then',
     'cached',
+    'laterIn',
     'constructor',
     'field',
     'countLabel',
@@ -74,7 +75,7 @@ test('exposes prototype methods, with no thenable or handlers on the Piston stub
   const native = exports.Counter.getByName('methods')
   expect(await Reflect.get(native, 'appPrivate')()).toBe('method')
 
-  for (const name of ['hidden', '#hidden', 'cached']) {
+  for (const name of ['hidden', '#hidden', 'cached', 'laterIn']) {
     let error: unknown
 
     try {

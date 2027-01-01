@@ -14,9 +14,9 @@ features:
 
 <Callout title="Draft">
   Tests in the Workers runtime with a local `DB` binding, automatic D1
-  migrations before each test attempt, recorded jobs, Durable Object resets and
-  `runInObject`, factories, request helpers, response checks, schedules and
-  `piston test` are built. R2, object timer and room helpers, fake services and
+  migrations before each test attempt, recorded jobs, Durable Object resets,
+  `runInObject` and `runTimers`, factories, request helpers, response checks,
+  schedules and `piston test` are built. R2 and room helpers, fake services and
   the other helpers on this page are planned proposals.
 </Callout>
 
@@ -89,7 +89,7 @@ export const CommentFactory = factory(Comment, async ({ index, values }) => ({
 
 `PostFactory.create({ title: 'Mine' })` returns a `Post`. `PostFactory.createMany(3)` creates three posts. Each factory starts its index at 1 in every test file and keeps counting from test to test, so check the values that a test passes itself rather than `Post 1`. A supplied value overrides the default, including `null` for a nullable field. An `undefined` value leaves the default in place. The comment factory reads `values.postId` to use an existing post when one is supplied.
 
-Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. In an application with `@pistonjs/jobs`, `assertEnqueued`, `assertNotEnqueued`, `runJobs` and `runSchedule` are autoloaded in `test/` as well. In an application with `@pistonjs/objects`, `runInObject` is autoloaded in `test/`. You can also import these helpers from `@pistonjs/cli/testing`. When two factories create each other, TypeScript needs the type of one of them. Import `Factory` from there and write `export const PostFactory: Factory<typeof Post> = factory(…)`.
+Files under `test/` can use `factory`, `request`, `assertRedirect`, `assertInvalid` and the named exports from `test/factories/` without imports. In an application with `@pistonjs/jobs`, `assertEnqueued`, `assertNotEnqueued`, `runJobs` and `runSchedule` are autoloaded in `test/` as well. In an application with `@pistonjs/objects`, `runInObject` and `runTimers` are autoloaded in `test/`. You can also import these helpers from `@pistonjs/cli/testing`. When two factories create each other, TypeScript needs the type of one of them. Import `Factory` from there and write `export const PostFactory: Factory<typeof Post> = factory(…)`.
 
 The generated `test/tsconfig.json` extends the application config. It includes the tests, Piston's declarations for the application and tests, `lib/`, and the application's own `.d.ts` files. The application config also includes `lib/` and its own declarations. Running the tests or `piston types` writes Piston's declarations.
 
@@ -129,15 +129,21 @@ const roomCount = await runInObject(Counter, 'room-a', (object) =>
 )
 ```
 
+Use `runTimers` to run waiting object timers in due order without waiting for their delay or depending on the test clock. Pass the class for a shared object, or the class and name or ID for a named or registered object. It also runs timers that those timers schedule, up to 1,000 timers per call, drops `RecordNotFound` and lets any other error fail the test with its original stack trace.
+
+```ts title="test/objects/cart_test.ts"
+await Cart.named('guest-1').add(42)
+await runTimers(Cart, 'guest-1')
+```
+
 ## Other helpers
 
-| To test                | The test can                                            |
-| ---------------------- | ------------------------------------------------------- |
-| A Durable Object timer | Fire the next timer without waiting for it              |
-| A chat room            | Connect several clients and read what each one receives |
-| Email and AI           | Check what was sent, with a set answer for each AI call |
-| A service              | Replace it with a fake that has the same methods        |
-| Other HTTP services    | Set the response. A request without one fails the test  |
+| To test             | The test can                                            |
+| ------------------- | ------------------------------------------------------- |
+| A chat room         | Connect several clients and read what each one receives |
+| Email and AI        | Check what was sent, with a set answer for each AI call |
+| A service           | Replace it with a fake that has the same methods        |
+| Other HTTP services | Set the response. A request without one fails the test  |
 
 ## Open questions
 

@@ -17,6 +17,12 @@ import {
 } from './registry/types.js'
 import { type ObjectStub, objectClient } from './rpc/client.js'
 import { type ObjectResult } from './rpc/result.js'
+import {
+  type TimerArgs,
+  type TimerDelay,
+  type TimerMethod,
+  scheduleTimer,
+} from './timers/index.js'
 
 const objectClassSymbol = Symbol.for('piston.object.class')
 
@@ -157,5 +163,30 @@ export class DurableObject<Env = Cloudflare.Env> extends CloudflareObject<Env> {
     load: () => T | PromiseLike<T>,
   ): Promise<ObjectResult<T>> {
     return this.#cache.read(key, duration, load)
+  }
+
+  /** Schedules a public method of this object to run after `delay`. */
+  protected laterIn<
+    This extends DurableObject<unknown>,
+    Name extends keyof This & string,
+    const Args extends readonly unknown[],
+  >(
+    this: This &
+      Record<
+        Name,
+        ((...args: TimerArgs<Args>) => unknown) | ((...args: Args) => unknown)
+      >,
+    delay: TimerDelay,
+    method: TimerMethod<Name>,
+    ...args: Args
+  ): Promise<void> {
+    return scheduleTimer(
+      this,
+      DurableObject.prototype,
+      this.ctx.storage,
+      delay,
+      method,
+      args,
+    )
   }
 }

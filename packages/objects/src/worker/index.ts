@@ -10,6 +10,7 @@ import { runInCurrentObject } from '../rpc/current-object.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { isHandler, objectMethods } from '../rpc/names.js'
 import { objectResult } from '../rpc/result.js'
+import { addTimerAlarm, hasDueTimer, runAllTimers } from '../timers/index.js'
 import { type InsideHandlers, addInsideMethods } from './inside.js'
 
 export { durableObjectStub } from '../rpc/client.js'
@@ -18,6 +19,7 @@ export { type InsideHandlers, jobObjects } from './inside.js'
 
 const applicationObject = Symbol('applicationObject')
 const objectScope = Symbol('objectScope')
+const objectState = Symbol('objectState')
 const postponeAlarm = Symbol('postponeAlarm')
 
 interface ObjectTables {
@@ -49,6 +51,7 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
   class ObjectExport extends CloudflareObject<Env> {
     #application: Application<T> | undefined
+    #constructorFailure: { readonly error: unknown } | undefined
 
     constructor(ctx: DurableObjectState, env: Env) {
       super(ctx, env)
@@ -58,8 +61,25 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
       try {
         this.#open()
       } catch (error) {
-        throw outgoingObjectError(error)
+        // A throw here fails the event, drops what the constructor wrote and
+        // makes Cloudflare create the object again for the next event.
+        if (!hasDueTimer(ctx.storage)) throw outgoingObjectError(error)
+
+        // With a timer due, the event can be its alarm. Cloudflare drops an
+        // alarm that keeps failing, so that event postpones it and then throws.
+        this.#constructorFailure = { error }
       }
+    }
+
+    /** Fails the event and resets the object, as a throw in the constructor does. */
+    #failConstructor(error: unknown): never {
+      const outgoing = outgoingObjectError(error)
+
+      this.ctx
+        .blockConcurrencyWhile(() => Promise.reject(outgoing))
+        .catch(() => {})
+
+      throw outgoing
     }
 
     #open(): Application<T> {
@@ -78,6 +98,12 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
         () => new ObjectClass(this.ctx, this.env),
       )
 
+      if (Object.hasOwn(instance, 'alarm')) {
+        throw new TypeError(
+          `${ObjectClass.name} declares alarm as a field, and Cloudflare calls only methods. Write it as a method, alarm() { … }.`,
+        )
+      }
+
       this.#application = { instance }
 
       return this.#application
@@ -85,6 +111,10 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
     [applicationObject](): T {
       if (registered) requireObjectMarker(ObjectClass, this.ctx)
+
+      if (this.#constructorFailure !== undefined) {
+        this.#failConstructor(this.#constructorFailure.error)
+      }
 
       const application = this.#open()
 
@@ -97,15 +127,23 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
     async [postponeAlarm](): Promise<boolean> {
       if (registered && !canOpenObject(this.ctx.storage)) return true
 
-      const application = this.#open()
+      if (this.#constructorFailure !== undefined) {
+        await this.ctx.storage.setAlarm(Date.now() + 60_000)
+        await this.ctx.storage.sync()
+        this.#failConstructor(this.#constructorFailure.error)
+      }
 
-      if (!('error' in application)) return false
+      try {
+        this[applicationObject]()
 
-      // eslint-disable-next-line no-console -- No caller receives an alarm's error.
-      console.error(application.error)
-      await this.ctx.storage.setAlarm(Date.now() + 60_000)
+        return false
+      } catch (error) {
+        // eslint-disable-next-line no-console -- No caller receives an alarm's error.
+        console.error(error)
+        await this.ctx.storage.setAlarm(Date.now() + 60_000)
 
-      return true
+        return true
+      }
     }
 
     [objectScope]<Result>(callback: () => Result): Result {
@@ -114,6 +152,20 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
           ? callback()
           : tables.run(this.ctx.storage, callback),
       )
+    }
+
+    [objectState](): DurableObjectState {
+      return this.ctx
+    }
+
+    static installTimerAlarm(): void {
+      addTimerAlarm(this.prototype, {
+        object: ObjectClass,
+        state: (wrapper: ObjectExport) => wrapper.ctx,
+        postpone: (wrapper: ObjectExport) => wrapper[postponeAlarm](),
+        instance: (wrapper: ObjectExport) => wrapper[applicationObject](),
+        runInScope: (wrapper, callback) => wrapper[objectScope](callback),
+      })
     }
 
     static installRegistryMethods(): void {
@@ -143,10 +195,11 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
   if (registered) ObjectExport.installRegistryMethods()
 
-  for (const name of objectMethods(
-    ObjectClass.prototype,
-    DurableObject.prototype,
-  )) {
+  const methods = objectMethods(ObjectClass.prototype, DurableObject.prototype)
+
+  if (!methods.includes('alarm')) ObjectExport.installTimerAlarm()
+
+  for (const name of methods) {
     if (registered && ['lookup', 'rename', 'destroy'].includes(name)) {
       throw new TypeError(
         `${ObjectClass.name}.${name}() conflicts with a registered Durable Object handle. Rename the method.`,
@@ -230,4 +283,25 @@ export async function runWithObjectInstance<
 
   // A returned query runs when it is awaited, which must happen in the scope.
   return wrapper[objectScope](async () => await callback(instance))
+}
+
+/** Runs waiting Piston timers on an object without waiting for their delay. */
+export async function runObjectTimers<T extends DurableObject<unknown>>(
+  object: ObjectClass<T>,
+  entrypoint: object,
+): Promise<void> {
+  const instance = objectInstance(object, entrypoint)
+
+  // Only Piston's wrapper has these internal symbols.
+  const wrapper = entrypoint as {
+    [objectScope]<Value>(run: () => Value): Value
+    [objectState](): DurableObjectState
+  }
+
+  await runAllTimers({
+    className: object.name,
+    instance,
+    state: wrapper[objectState](),
+    runInScope: (callback) => wrapper[objectScope](callback),
+  })
 }

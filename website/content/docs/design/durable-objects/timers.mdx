@@ -1,20 +1,95 @@
 ---
 title: Object timers
-description: Planned timers that wake an object later.
+description: Timers that wake a Durable Object later, with per-timer retries.
 features:
-  Any number of timers: designed
-  Retries for each timer: designed
+  Any number of timers: built
+  Retries for each timer: built
   Cancelling and repeating: not designed
 ---
 
-<Callout title="Agreed, not built">
-  `this.laterIn` with independent per-timer retries is agreed and not built yet.
-  Cancelling and repeating timers are not designed yet.
+<Callout title="Status">
+  `this.laterIn`, per-timer retries and `runTimers` are built in
+  `@pistonjs/objects` and `@pistonjs/cli`. Cancelling and repeating timers are
+  not designed yet.
 </Callout>
 
-Cloudflare gives each object [one alarm](https://developers.cloudflare.com/durable-objects/api/alarms/). `this.laterIn('1 hour', 'closeCart', cartId)` stores any number of timers and sets the alarm to the earliest one.
+Cloudflare gives each object [one alarm](https://developers.cloudflare.com/durable-objects/api/alarms/). `this.laterIn` stores any number of timers in the object's synchronous KV storage and sets the alarm to the earliest one.
 
-Each timer retries on its own, with the same retries and waits as a job. Cloudflare [stops retrying an alarm](https://developers.cloudflare.com/durable-objects/api/alarms/) after six failed retries, so Piston catches each timer's error and always sets the next alarm. One broken timer cannot stop the others.
+```ts title="app/objects/cart.ts"
+export class Cart extends ApplicationObject {
+  static models = [Item]
+
+  async add(productId: number) {
+    await Item.create({ productId })
+    await this.laterIn('1 hour', 'remind', productId)
+  }
+
+  // Runs in this object one hour later.
+  async remind(productId: number) {
+    for (const item of await Item.where({ productId })) {
+      await item.update({ reminded: true })
+    }
+  }
+
+  async reminded() {
+    const items = await Item.where({ reminded: true })
+    return items.map((item) => item.productId)
+  }
+}
+```
+
+## Scheduling a timer
+
+`this.laterIn(delay, method, ...args)` returns a promise that resolves once the timer and the alarm are on disk, so a reset right after it loses neither. Setting a later timer does not move an earlier alarm. Adding an earlier timer moves the alarm forward.
+
+- Delays use whole numbers of seconds, minutes, hours or days, such as `'30 seconds'`, `'1 hour'` or `'2 days'`. Timers have no 24-hour limit. A Cloudflare alarm cannot be set past the year 2262, so `laterIn` refuses a longer delay. `'0 seconds'` waits at least one millisecond, and the timer then runs in an alarm of the object.
+- `method` names a public method of the same object class, including inherited methods. TypeScript checks the method name and its arguments, including in subclasses. It does not refuse an extra argument that the method does not take. Piston also checks at run time that the method exists. Cloudflare handlers such as `alarm` and `fetch`, and reserved names such as `laterIn` and `cached`, are refused.
+- Arguments use Durable Object storage's structured clone, so values such as `Date`, `Map`, `Set`, `BigInt` and typed arrays survive storage. Passing a value that cannot be cloned throws an error naming the method. Passing a model record throws an error telling you to pass its ID instead.
+- A class that defines its own `alarm()` cannot call `this.laterIn()`, because Cloudflare gives each object one alarm. Replace `alarm()` with `this.laterIn()`. Classes with their own `alarm()` and no timers keep working as before. Write `alarm` as a method, because Piston refuses a field with that name. A call to `this.ctx.storage.setAlarm()` needs your own `alarm()` method. Without one, only Piston's timers run.
+- An object keeps its stored alarm when a deploy changes which code handles it. Before you replace `alarm()` with `laterIn()`, or the reverse, let the pending work finish. Your old `alarm()` data is not a Piston timer, and your new `alarm()` does not run Piston's timers.
+
+## Running and repeated runs
+
+When the alarm fires, Piston runs every due timer in order of its due time, one after another. Each timer runs in the same scope as an RPC method, so object models work and any job it enqueues stays outside the object.
+
+Cloudflare stops an alarm [after 15 minutes](https://developers.cloudflare.com/durable-objects/platform/limits/). When an alarm has run for one minute, Piston moves the timers that still wait to a new alarm, so a slow timer does not use up the time of the others. One timer must finish within 14 minutes. Split longer work into several timers or jobs.
+
+Before a timer runs, Piston stores its next attempt and sets the alarm. It then runs the method, and deletes the stored attempt when the method succeeds. If the object resets in the middle of a run, such as after a crash or `ctx.abort()`, the timer wakes up again after its retry wait and counts that run as an attempt. It is neither lost nor repeated forever. When the last attempt ends in a reset, Piston logs that no result was recorded.
+
+A timer can run more than once, just as [Cloudflare's alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) do. Write timer methods so that repeating the same call is safe.
+
+If an object migration or the constructor fails when the alarm fires, the error is logged and Piston postpones the alarm by a minute. Pending timers stay untouched and do not count an attempt.
+
+On a registered object, `destroy()` clears pending timers and the alarm along with the rest of the object's storage, and a late alarm does nothing. Calling an unknown ID never stores a timer.
+
+## Retries and failures
+
+Each timer retries on its own. Cloudflare [stops retrying an alarm](https://developers.cloudflare.com/durable-objects/api/alarms/) after six failed retries, so Piston catches each timer's error and keeps running the other due timers. One broken timer cannot stop the others.
+
+Timers use the same retry count and waits as [jobs](/docs/design/jobs#retries-and-failures). Each timer retries up to five times, with waits of the attempt number to the fourth power plus 2 seconds, plus up to 15 percent random jitter, rounded down to whole seconds and capped at 24 hours. The wait starts when the attempt fails.
+
+- Throwing `RecordNotFound` ends the timer without retrying.
+- A timer whose method was removed in a later deploy fails like any other error and names the missing method.
+- After the last attempt fails, Piston logs an error naming the class, the object, the method and the cause, and deletes the timer.
+
+## Testing
+
+In tests, call `await runTimers(Cart)` for a shared object or `await runTimers(Cart, name)` for a named or registered object. `runTimers` is autoloaded in `test/` when `@pistonjs/objects` is installed.
+
+```ts title="test/objects/cart_test.ts"
+import { expect, test } from 'vitest'
+
+test('runs scheduled timers without waiting for their delay', async () => {
+  const cart = Cart.named('guest-1')
+  await cart.add(42)
+
+  await runTimers(Cart, 'guest-1')
+
+  expect(await cart.reminded()).toEqual([42])
+})
+```
+
+`runTimers` runs every waiting timer in due order without waiting for their delay and without depending on the test clock. It also runs follow-up timers that those timers schedule, up to 1,000 timers per call. Like `runJobs()`, it drops `RecordNotFound` and lets any other error fail the test with its original stack trace.
 
 ## Open questions
 
