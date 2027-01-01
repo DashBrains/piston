@@ -1,6 +1,6 @@
 import { controllerFile } from '../controller.js'
 import { type FileField } from '../fields.js'
-import { downloadActions, permit } from '../model-action.js'
+import { type DownloadAction, permit } from '../model-action.js'
 import { type ModelController } from '../model-controller.js'
 import { type GeneratedFile } from '../writer.js'
 import { scaffoldTest } from './test.js'
@@ -8,6 +8,7 @@ import { scaffoldViews } from './views.js'
 
 export function scaffoldFiles(
   subject: ModelController,
+  downloads: readonly DownloadAction[],
 ): readonly [GeneratedFile, ...GeneratedFile[]] {
   const {
     controller,
@@ -17,7 +18,7 @@ export function scaffoldFiles(
   } = subject
 
   const controllerName = controller.className
-  const views = scaffoldViews(subject)
+  const views = scaffoldViews(subject, downloads)
   const input = fields.length === 0 ? '{}' : 'input'
   const find = `    const record = await ${model}.find(this.params.id)`
   const createInput = permit(model, fields)
@@ -26,8 +27,6 @@ export function scaffoldFiles(
   const optionalFiles = fields.filter(
     (field): field is FileField => field.type === 'file' && !field.required,
   )
-
-  const downloads = downloadActions(fields)
 
   function redirect(action: 'show' | 'index'): string {
     const args = [
@@ -138,7 +137,7 @@ export function scaffoldFiles(
     ...Object.values(views),
     {
       path: `test/controllers/${controller.stem}_test.ts`,
-      content: scaffoldTest(subject),
+      content: scaffoldTest(subject, downloads),
     },
   ]
 }

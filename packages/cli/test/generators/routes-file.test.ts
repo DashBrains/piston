@@ -245,7 +245,7 @@ test('adds r.use(publicFiles()) first in an empty block and in a concise arrow',
   )
 })
 
-test('skips adding publicFiles() when routes already call publicFiles with any path', async () => {
+test('recognizes a top-level use of publicFiles with a custom base path', async () => {
   const custom =
     "export default routes((r) => {\n  r.use(publicFiles('/media'))\n  r.resources(PostsController)\n})\n"
 
@@ -256,22 +256,92 @@ test('skips adding publicFiles() when routes already call publicFiles with any p
       edit: { verb: 'route', previous: custom },
     },
   })
+})
 
-  const scoped =
-    "export default routes((r) => {\n  r.scope('/admin', (r) => {\n    r.use(publicFiles())\n  })\n})\n"
+test.each([
+  ['', "router.use('/admin', publicFiles())"],
+  ['', "router.scope('/admin', (r) => { r.use(publicFiles()) })"],
+  ['', 'if (enabled) router.use(publicFiles())'],
+  ['', 'other.use(publicFiles())'],
+  ['', 'const middleware = publicFiles()'],
+  ['const middleware = publicFiles()\n', 'router.use(middleware)'],
+  [
+    "import { publicFiles as serveFiles } from '@pistonjs/storage'\n",
+    'router.use(serveFiles())',
+  ],
+])(
+  'prints the manual middleware line and still adds routes (%s %s)',
+  async (prefix, statement) => {
+    const source = `${prefix}export default routes((router) => {\n  ${statement}\n})\n`
+    writeFileSync(path.join(root, 'config/routes.ts'), source)
 
-  expect((await edit(scoped, usePublicFiles))?.file?.content).toBe(
-    [
-      'export default routes((r) => {',
-      '  r.use(publicFiles())',
-      "  r.scope('/admin', (r) => {",
-      '    r.use(publicFiles())',
-      '  })',
-      '})',
-      '',
-    ].join('\n'),
+    expect(await planRoutes(root, [usePublicFiles, addition])).toMatchObject({
+      warning: 'Add router.use(publicFiles()) to config/routes.ts.',
+      file: {
+        content: source.replace(
+          '\n})',
+          '\n  router.resources(PostsController)\n})',
+        ),
+      },
+    })
+
+    expect(await edit(source, usePublicFiles)).toEqual({
+      warning: 'Add router.use(publicFiles()) to config/routes.ts.',
+    })
+  },
+)
+
+test('puts middleware above the comment attached to the first route', async () => {
+  const source = `export default routes((r) => {\n  // @ts-expect-error This example relies on a dynamic action\n  r.get('/example', PostsController, action)\n})\n`
+
+  expect((await edit(source, usePublicFiles))?.file?.content).toBe(
+    source.replace('{\n', '{\n  r.use(publicFiles())\n'),
   )
 })
+
+test('keeps a directive with the first resource when adding middleware and a download', async () => {
+  const source = `export default routes((r) => {\n  // @ts-expect-error Deliberately invalid options\n  r.resources(PostsController, options)\n})\n`
+  writeFileSync(path.join(root, 'config/routes.ts'), source)
+
+  const edited = await planRoutes(root, [
+    usePublicFiles,
+    addition,
+    {
+      method: 'get',
+      path: '/posts/:id/pdf',
+      controller: 'PostsController',
+      action: 'pdf',
+    },
+  ])
+
+  expect(edited?.file?.content).toBe(
+    source.replace(
+      '{\n',
+      "{\n  r.use(publicFiles())\n  r.get('/posts/:id/pdf', PostsController, 'pdf')\n",
+    ),
+  )
+})
+
+test.each([
+  '(router.root(HomeController))',
+  '[router.root(HomeController)]',
+  '`route`',
+])(
+  'avoids joining middleware to %s in a block or concise callback',
+  async (expression) => {
+    for (const body of [`{\n  ${expression}\n}`, expression]) {
+      const source = `export default routes((router) => ${body})\n`
+      writeFileSync(path.join(root, 'config/routes.ts'), source)
+
+      expect(await planRoutes(root, [usePublicFiles, addition])).toMatchObject({
+        warning: 'Add router.use(publicFiles()) to config/routes.ts.',
+        file: {
+          content: `export default routes((router) => {\n  ${expression}\n  router.resources(PostsController)\n})\n`,
+        },
+      })
+    }
+  },
+)
 
 test('prints the manual publicFiles() line when the routes file has an unusual shape', async () => {
   expect(await edit('export default routes(draw)', usePublicFiles)).toEqual({

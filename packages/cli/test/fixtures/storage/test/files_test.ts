@@ -128,6 +128,26 @@ test('a file of the wrong kind shows its error in the form', async () => {
   expect(await keys()).toEqual([])
 })
 
+test('a failed edit asks for a chosen replacement file again', async () => {
+  const invoice = await Invoice.create({ number: '7', pdf: pdf('original') })
+
+  const response = await request.patch(`/invoices/${invoice.id}`, {
+    number: '',
+    pdf: pdf('replacement', 'replacement.pdf'),
+  })
+
+  const page = await response.text()
+
+  expect(response.status).toBe(422)
+
+  expect(page).toContain(
+    '<input id="invoice_pdf" name="pdf" aria-describedby="invoice_pdf_error" type="file"',
+  )
+
+  expect(page).toContain('<p id="invoice_pdf_error">Choose the file again</p>')
+  expect((await Invoice.find(invoice.id)).pdf.key).toBe(invoice.pdf.key)
+})
+
 test('an oversized upload shows its limit in the form and in JSON', async () => {
   const values = { number: '7', pdf: pdf('x'.repeat(1024 ** 2)) }
 

@@ -1,7 +1,7 @@
 import { appNameOf } from '../../autoload/app-classes.js'
 import { literal } from '../field-values.js'
-import { type ParsedField } from '../fields.js'
-import { downloadActions, isPublicImage, visible } from '../model-action.js'
+import { type FileField, type ParsedField } from '../fields.js'
+import { type DownloadAction, isPublicImage, visible } from '../model-action.js'
 import { type ModelController } from '../model-controller.js'
 import { sentenceCase } from '../template-layout.js'
 import { type GeneratedFile } from '../writer.js'
@@ -15,7 +15,10 @@ export function recordLabel(
   return fields.find((field) => field.type === 'string' && visible(field))
 }
 
-export function scaffoldViews(subject: ModelController): Views {
+export function scaffoldViews(
+  subject: ModelController,
+  downloadActions: readonly DownloadAction[],
+): Views {
   const {
     model,
     controller: { className: controller },
@@ -43,7 +46,7 @@ export function scaffoldViews(subject: ModelController): Views {
   const hasFiles = fields.some((field) => field.type === 'file')
 
   const downloads = new Map(
-    downloadActions(fields).map(({ field, action }) => [field.name, action]),
+    downloadActions.map(({ field, action }) => [field, action]),
   )
 
   function view(
@@ -124,13 +127,19 @@ ${link(route('index'), `Back to ${lowerMany}`, '        ')}
   const formType = `Form<${model.className}>`
   const editProps = `{ record, form }: { record: ${model.className}; form: ${formType} }`
 
+  const editFormProps = [
+    `action={${route('update')}}`,
+    hasFiles ? 'record={record}' : 'method="PATCH"',
+    'form={form}',
+  ]
+
   const edit = view(
     'edit',
     editProps,
     `    <>
       <title>Edit ${lowerSingle}</title>
       <h1>Edit ${lowerSingle}</h1>
-${tag('      ', formName, [`action={${route('update')}}`, 'method="PATCH"', 'form={form}'], true)}
+${tag('      ', formName, editFormProps, true)}
       <p>
 ${link(route('show'), `Back to ${lowerSingle}`, '        ')}
       </p>
@@ -140,7 +149,7 @@ ${link(route('show'), `Back to ${lowerSingle}`, '        ')}
   const formOpen = hasFiles
     ? [
         '    <form',
-        '      action={method ? `${action}?_method=${method}` : action}',
+        '      action={record ? `${action}?_method=PATCH` : action}',
         '      method="post"',
         '      encType="multipart/form-data"',
         '    >',
@@ -170,11 +179,11 @@ ${link(route('index'), `Back to ${lowerMany}`, '        ')}
       'form',
       `{
   action,
-  method,
+  ${hasFiles ? 'record' : 'method'},
   form,
 }: {
   action: string
-  method?: 'PATCH'
+  ${hasFiles ? `record?: ${model.className}` : "method?: 'PATCH'"}
   form: ${formType}
 }`,
       `${formOpen}
@@ -201,16 +210,25 @@ function fieldLabel(inputName: string): string {
 function detail(
   field: ParsedField,
   controller: string,
-  downloads: ReadonlyMap<string, string>,
+  downloads: ReadonlyMap<FileField, string>,
 ): string {
   const property = `record.${field.inputName}`
 
   if (field.type === 'file') {
-    const body = field.public
-      ? isPublicImage(field)
-        ? `<img src={${property}.url()} alt={${property}.name} />`
-        : `<a href={${property}.url()}>{${property}.name}</a>`
-      : `<a href={pathTo(${controller}, ${literal(downloads.get(field.name) ?? field.name)}, record.id)}>{${property}.name}</a>`
+    const action = downloads.get(field)
+
+    if (!field.public && action === undefined) {
+      throw new Error(`No download action for ${field.name}.`)
+    }
+
+    const href =
+      action === undefined
+        ? `${property}.url()`
+        : `pathTo(${controller}, ${literal(action)}, record.id)`
+
+    const body = isPublicImage(field)
+      ? `<img src={${href}} alt={heading} />`
+      : `<a href={${href}}>{${property}.name}</a>`
 
     const content = field.required
       ? `            ${body}`
@@ -261,17 +279,7 @@ function formField(field: ParsedField): string {
           true,
         )
 
-  const remove =
-    field.type === 'file' && !field.required
-      ? [
-          "        {method === 'PATCH' && (",
-          '          <label>',
-          `            <input type="checkbox" name="remove_${inputName}" value="true" />`,
-          `            Remove ${label.toLowerCase()}`,
-          '          </label>',
-          '        )}',
-        ]
-      : []
+  const stored = field.type === 'file' ? storedFile(field, label) : []
 
   return [
     '      <div>',
@@ -287,10 +295,29 @@ function formField(field: ParsedField): string {
         ]
       : []),
     control,
-    ...remove,
+    ...stored,
     tag('        ', 'p', [`{...form.error(${key})}`], true),
     '      </div>',
   ].join('\n')
+}
+
+function storedFile(field: FileField, label: string): string[] {
+  const property = `record.${field.name}`
+  const info = `<p>Stored file: {${property}.name}</p>`
+
+  if (field.required) return [`        {record && ${info}}`]
+
+  return [
+    `        {record?.${field.name} && (`,
+    '          <>',
+    `            ${info}`,
+    '            <label>',
+    `              <input type="checkbox" name="remove_${field.inputName}" value="true" />`,
+    `              Remove ${label.toLowerCase()}`,
+    '            </label>',
+    '          </>',
+    '        )}',
+  ]
 }
 
 function link(path: string, text: string, indent: string): string {

@@ -142,6 +142,7 @@ test('scaffold generates public files, download actions, collision renames and r
     'title:string:required',
     'pdf:file:required:max=10mb:mime=application/pdf',
     'image:file:public:mime=image/png,image/jpeg',
+    'cover_photo:file:public:mime=image/png',
     'brochure:file:public:mime=application/pdf',
     'form:file',
     'edit:file',
@@ -195,9 +196,7 @@ test('scaffold generates public files, download actions, collision renames and r
   expect(show).toContain("pathTo(InvoicesController, 'pdf', record.id)")
   expect(show).toContain('{record.pdf.name}')
 
-  expect(show).toContain(
-    '<img src={record.image.url()} alt={record.image.name} />',
-  )
+  expect(show.match(/alt=\{heading\}/g)).toHaveLength(2)
 
   expect(show).toContain(
     '<a href={record.brochure.url()}>{record.brochure.name}</a>',
@@ -210,13 +209,15 @@ test('scaffold generates public files, download actions, collision renames and r
   const form = read('app/views/invoices/form.tsx')
   expect(form).toContain('encType="multipart/form-data"')
 
-  expect(form).toContain(
-    'action={method ? `${action}?_method=${method}` : action}',
-  )
+  expect(form).toContain('action={record ? `${action}?_method=PATCH` : action}')
 
   expect(form).not.toContain('name="_method"')
   expect(form).toContain('name="remove_image"')
   expect(form).not.toContain('name="remove_pdf"')
+
+  const tests = read('test/controllers/invoices_controller_test.ts')
+  expect(tests).toContain('`${collection}/${record.id}/form_file`')
+  expect(tests).toContain('`${collection}/${record.id}/edit_file`')
 
   const routes = read('config/routes.ts')
 
@@ -488,9 +489,9 @@ test('generated file scaffold, resource, form and cleanup job run in workerd', a
       'scaffold',
       'Invoice',
       'title:string:required',
-      'pdf:file:required:max=10mb:mime=application/pdf',
+      'pdf:file:required',
       'note:file',
-      'image:file:public:mime=image/png,image/jpeg',
+      'image:file:public:mime=image/png',
     ),
   ).toMatchObject({ status: 0, stderr: '' })
 
@@ -520,6 +521,47 @@ test('generated file scaffold, resource, form and cleanup job run in workerd', a
 
   expect(await run('db', 'migrate')).toMatchObject({ status: 0, stderr: '' })
 
+  const invoiceTests = 'test/controllers/invoices_controller_test.ts'
+
+  write(
+    invoiceTests,
+    `${read(invoiceTests)}
+test('the edit form shows stored file names and only offers removal for existing files', async () => {
+  const pdf = sampleFile()
+  const withoutNote = await InvoiceFactory.create({ pdf, note: null })
+
+  const withNote = await InvoiceFactory.create({
+    pdf,
+    note: new File(['note'], 'invoice-note.txt', { type: 'text/plain' }),
+  })
+
+  const empty = await (
+    await request.get(\`\${collection}/\${withoutNote.id}/edit\`)
+  ).text()
+
+  expect(empty).toContain(\`Stored file: \${pdf.name}\`)
+  expect(empty).not.toContain('name="remove_pdf"')
+  expect(empty).not.toContain('name="remove_note"')
+
+  const filled = await (
+    await request.get(\`\${collection}/\${withNote.id}/edit\`)
+  ).text()
+
+  expect(filled).toContain('Stored file: invoice-note.txt')
+  expect(filled).toContain('name="remove_note"')
+})
+
+test('a public image describes the record', async () => {
+  const record = await InvoiceFactory.create({ title: 'April invoice' })
+
+  const response = await request.get(\`\${collection}/\${record.id}\`)
+  const page = await response.text()
+
+  expect(page).toContain('alt="April invoice"')
+})
+`,
+  )
+
   write(
     'vitest.config.ts',
     `import { pistonTest } from '${path.join(cli, 'dist/vitest/index.js')}'
@@ -546,6 +588,7 @@ export default {
 
   const tested = await check(path.join(cli, 'node_modules/vitest/vitest.mjs'), [
     'run',
+    '--maxWorkers=1',
   ])
 
   expect(tested).toMatch(/Test Files\s+6 passed \(6\)/)

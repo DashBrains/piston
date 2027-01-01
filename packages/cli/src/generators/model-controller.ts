@@ -6,7 +6,7 @@ import {
 } from '../autoload/app-classes.js'
 import { controllerBase } from './controller.js'
 import { type ParsedField, parseFields } from './fields.js'
-import { downloadActions } from './model-action.js'
+import { type DownloadAction, downloadActions } from './model-action.js'
 import {
   type ModelOptions,
   modelFiles,
@@ -58,12 +58,14 @@ async function generate(
   options: ModelOptions,
   controllerFiles: (
     subject: ModelController,
+    downloads: readonly DownloadAction[],
   ) => readonly [GeneratedFile, ...GeneratedFile[]],
   withDownloads: boolean,
 ): Promise<void> {
   const model = modelName(input, options['force-plural'])
   const controller = generatorName(pluralName(model.stem), 'controller')
   const fields = parseFields(args, 'model')
+  const downloads = withDownloads ? downloadActions(fields) : []
   requireStorageForFiles(root, fields)
   const classes = findAppClasses(root)
   const factories = findFactories(root, classes)
@@ -71,14 +73,17 @@ async function generate(
 
   const source = modelFiles(model, fields, classes, factories)
 
-  const [controllerFile, ...relatedFiles] = controllerFiles({
-    model,
-    controller,
-    fields,
-    factories,
-    resource,
-    base: controllerBase(classes),
-  })
+  const [controllerFile, ...relatedFiles] = controllerFiles(
+    {
+      model,
+      controller,
+      fields,
+      factories,
+      resource,
+      base: controllerBase(classes),
+    },
+    downloads,
+  )
 
   const files = [...source, controllerFile, ...relatedFiles]
 
@@ -95,14 +100,12 @@ async function generate(
       ? [{ method: 'use' as const, middleware: 'publicFiles' as const }]
       : []),
     { method: 'resources', controller: controller.className },
-    ...(withDownloads
-      ? downloadActions(fields).map(({ action, segment }) => ({
-          method: 'get' as const,
-          path: `/${resource}/:id/${segment}`,
-          controller: controller.className,
-          action,
-        }))
-      : []),
+    ...downloads.map(({ action, segment }) => ({
+      method: 'get' as const,
+      path: `/${resource}/:id/${segment}`,
+      controller: controller.className,
+      action,
+    })),
   ]
 
   const route = plan.keeps(controllerFile)

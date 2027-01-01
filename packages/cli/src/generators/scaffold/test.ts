@@ -6,11 +6,14 @@ import {
 } from '../controller-fixtures.js'
 import { literal } from '../field-values.js'
 import { type FileField, type ParsedField } from '../fields.js'
-import { downloadActions, isPublicImage, visible } from '../model-action.js'
+import { type DownloadAction, isPublicImage, visible } from '../model-action.js'
 import { type ModelController } from '../model-controller.js'
 import { sample } from '../templates.js'
 
-export function scaffoldTest(subject: ModelController): string {
+export function scaffoldTest(
+  subject: ModelController,
+  downloads: readonly DownloadAction[],
+): string {
   const {
     resource,
     model: { className: model },
@@ -25,7 +28,6 @@ export function scaffoldTest(subject: ModelController): string {
 
   const hasFiles = fileFields.length > 0
   const optionalFile = fileFields.find((field) => !field.required)
-  const downloads = downloadActions(fields)
 
   const publicFiles = fileFields.filter(
     (field) => field.public && visible(field),

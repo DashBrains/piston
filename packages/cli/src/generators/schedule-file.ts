@@ -40,7 +40,7 @@ function addDailyJob(
   }
 
   const warning = `Add ${lineFor('every')} to ${scheduleFile}.`
-  const { program, errors } = parseSync(scheduleFile, source)
+  const { program, errors, comments } = parseSync(scheduleFile, source)
 
   if (errors.length > 0) return { warning }
 
@@ -75,7 +75,20 @@ function addDailyJob(
 
   if (body === null) return { warning }
 
-  if (hasScheduledJob(body, jobName)) {
+  const expressions =
+    body.type === 'BlockStatement'
+      ? body.body.flatMap((statement) =>
+          statement.type === 'ExpressionStatement'
+            ? [statement.expression]
+            : [],
+        )
+      : [body]
+
+  if (
+    expressions.some((expression) =>
+      isScheduledJob(expression, every.name, jobName),
+    )
+  ) {
     return {
       file: {
         path: scheduleFile,
@@ -86,6 +99,13 @@ function addDailyJob(
   }
 
   const line = lineFor(every.name)
+
+  if (
+    mentionsJob(program, jobName) ||
+    comments.some((comment) => comment.value.split(/\W+/).includes(jobName))
+  )
+    return { warning: `Add ${line} to ${scheduleFile}.` }
+
   const result = new MagicString(source)
   const newline = source.includes('\r\n') ? '\r\n' : '\n'
   const outer = indentAt(source, draw.start)
@@ -157,33 +177,55 @@ function addDailyJob(
   }
 }
 
-function hasScheduledJob(body: ESTree.Node, name: string): boolean {
+function isScheduledJob(
+  expression: ESTree.Expression,
+  every: string,
+  name: string,
+): boolean {
+  if (expression.type !== 'CallExpression' || expression.optional) return false
+
+  const { callee } = expression
+  const job = expression.arguments[0]
+
+  if (
+    callee.type !== 'MemberExpression' ||
+    callee.computed ||
+    callee.optional ||
+    callee.property.type !== 'Identifier' ||
+    callee.property.name !== 'run' ||
+    job?.type !== 'Identifier' ||
+    job.name !== name ||
+    callee.object.type !== 'CallExpression'
+  ) {
+    return false
+  }
+
+  let receiver: ESTree.Expression = callee.object
+
+  while (receiver.type === 'CallExpression') {
+    const member: ESTree.CallExpression['callee'] = receiver.callee
+
+    if (
+      receiver.optional ||
+      member.type !== 'MemberExpression' ||
+      member.optional
+    )
+      return false
+
+    receiver = member.object
+  }
+
+  return receiver.type === 'Identifier' && receiver.name === every
+}
+
+function mentionsJob(program: ESTree.Program, name: string): boolean {
   let found = false
 
-  walk(body, {
+  walk(program, {
     enter(node) {
-      if (
-        found ||
-        node.type === 'ArrowFunctionExpression' ||
-        node.type === 'FunctionExpression' ||
-        node.type === 'FunctionDeclaration'
-      ) {
-        this.skip()
-
-        return
-      }
-
-      if (
-        node.type === 'CallExpression' &&
-        node.callee.type === 'MemberExpression' &&
-        !node.callee.computed &&
-        node.callee.property.type === 'Identifier' &&
-        node.callee.property.name === 'run' &&
-        node.arguments[0]?.type === 'Identifier' &&
-        node.arguments[0].name === name
-      ) {
-        found = true
-      }
+      if (found) this.skip()
+      if (node.type === 'Identifier' && node.name === name) found = true
+      if (node.type === 'Literal' && node.value === name) found = true
     },
   })
 

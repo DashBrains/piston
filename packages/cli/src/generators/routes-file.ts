@@ -3,6 +3,10 @@ import { walk } from 'oxc-walker'
 import { type ESTree, parseSync } from 'vite'
 import { readTarget } from '../file-writes.js'
 import { literal } from './field-values.js'
+import {
+  hasPublicMiddleware,
+  mentionsPublicMiddleware,
+} from './route-middleware.js'
 import { type GeneratedFile } from './writer.js'
 
 const file = 'config/routes.ts'
@@ -17,9 +21,10 @@ export type RouteAddition =
       readonly action: string
     }
 
-type RouteEdit =
-  | { readonly file: GeneratedFile; readonly warning?: never }
-  | { readonly file?: never; readonly warning: string }
+interface RouteEdit {
+  readonly file?: GeneratedFile
+  readonly warning?: string
+}
 
 /** Plans route registrations in a conventional Piston route callback. */
 export async function planRoutes(
@@ -52,7 +57,7 @@ function addRoutes(
 
   if (source === undefined) return { warning }
 
-  const { program, errors } = parseSync(file, source)
+  const { program, errors, comments } = parseSync(file, source)
 
   if (errors.length > 0) return { warning }
 
@@ -87,11 +92,36 @@ function addRoutes(
 
   if (body === null) return { warning }
 
-  const pending = additions.filter(
-    (addition) => !hasRoute(body, router.name, addition),
+  const middleware = additions.find((addition) => addition.method === 'use')
+
+  const restPending = additions.filter(
+    (addition) =>
+      addition.method !== 'use' && !hasRoute(body, router.name, addition),
   )
 
-  if (pending.length === 0) {
+  const firstStatement = body.type === 'BlockStatement' ? body.body[0] : body
+
+  const joinsPreviousLine =
+    firstStatement !== undefined && joinsPrevious(source, firstStatement)
+
+  const needsMiddleware =
+    middleware !== undefined &&
+    !hasPublicMiddleware(body, router.name, middleware.middleware)
+
+  const manualMiddleware =
+    needsMiddleware &&
+    (joinsPreviousLine ||
+      mentionsPublicMiddleware(program, middleware.middleware))
+
+  const firstPending = needsMiddleware && !manualMiddleware ? [middleware] : []
+
+  const middlewareWarning = manualMiddleware
+    ? `Add ${inlineRoute(router.name, middleware)} to ${file}.`
+    : undefined
+
+  if (firstPending.length === 0 && restPending.length === 0) {
+    if (middlewareWarning !== undefined) return { warning: middlewareWarning }
+
     return {
       file: {
         path: file,
@@ -106,12 +136,9 @@ function addRoutes(
   const outer = indentAt(source, draw.start)
 
   const registeredResource = additions.find(
-    (addition) =>
-      addition.method === 'resources' && !pending.includes(addition),
+    (addition): addition is Extract<RouteAddition, { method: 'resources' }> =>
+      addition.method === 'resources' && !restPending.includes(addition),
   )
-
-  const firstPending = pending.filter((addition) => addition.method === 'use')
-  const restPending = pending.filter((addition) => addition.method !== 'use')
 
   const lines = (indent: string, items: readonly RouteAddition[]): string[] =>
     items.map((addition) => indent + inlineRoute(router.name, addition))
@@ -127,14 +154,17 @@ function addRoutes(
         .map((statement) => indentAt(source, statement.start))
         .find((spaces) => spaces.length > outer.length) ?? `${outer}  `
 
-    const firstStatement = body.body[0]
+    const afterBrace = body.start + 1
+    const leading = /^[\t ]*(?:\r?\n)?/.exec(source.slice(afterBrace))
+    const firstOffset = afterBrace + (leading?.[0].length ?? 0)
+    const close = body.end - 1
 
-    if (firstStatement === undefined) {
+    if (firstOffset === close) {
       insertLines(
         source,
         result,
         body,
-        body.end - 1,
+        close,
         lines(indent, [...firstPending, ...restPending]),
         indent,
         outer,
@@ -147,7 +177,7 @@ function addRoutes(
           source,
           result,
           body,
-          firstStatement.start,
+          firstOffset,
           lines(indent, firstPending),
           indent,
           outer,
@@ -157,19 +187,38 @@ function addRoutes(
       }
 
       if (restPending.length > 0) {
-        const existing =
+        const resourceIndex =
           registeredResource === undefined
-            ? undefined
-            : body.body.find((statement) =>
+            ? -1
+            : body.body.findIndex((statement) =>
                 hasRoute(statement, router.name, registeredResource),
               )
+
+        const existing = body.body[resourceIndex]
+        const previousEnd = body.body[resourceIndex - 1]?.end ?? afterBrace
+
+        const firstComment =
+          existing &&
+          comments.find(
+            (comment) =>
+              comment.start >= previousEnd &&
+              comment.end <= existing.start &&
+              (resourceIndex === 0 ||
+                source.slice(previousEnd, comment.start).includes('\n')),
+          )
+
+        const restLines = lines(indent, restPending)
+
+        if (existing !== undefined && joinsPrevious(source, existing)) {
+          restLines.push(';')
+        }
 
         insertLines(
           source,
           result,
           body,
-          existing?.start ?? body.end - 1,
-          lines(indent, restPending),
+          firstComment?.start ?? existing?.start ?? close,
+          restLines,
           indent,
           outer,
           newline,
@@ -206,6 +255,14 @@ function addRoutes(
     const firstLines = lines(indent, firstPending)
     const restLines = lines(indent, restPending)
 
+    if (
+      registeredResource !== undefined &&
+      joinsPreviousLine &&
+      restLines.length > 0
+    ) {
+      restLines.push(';')
+    }
+
     const statements =
       registeredResource === undefined
         ? [...firstLines, ...expression, ...restLines]
@@ -223,6 +280,7 @@ function addRoutes(
   }
 
   return {
+    ...(middlewareWarning !== undefined && { warning: middlewareWarning }),
     file: {
       path: file,
       content: result.toString(),
@@ -232,6 +290,10 @@ function addRoutes(
         .join(', '),
     },
   }
+}
+
+function joinsPrevious(source: string, node: ESTree.Node): boolean {
+  return /^[([`]/.test(source.slice(node.start, node.start + 1))
 }
 
 function insertLines(
@@ -271,7 +333,7 @@ export function indentAt(source: string, offset: number): string {
 function hasRoute(
   body: ESTree.Node,
   router: string,
-  addition: RouteAddition,
+  addition: Exclude<RouteAddition, { method: 'use' }>,
 ): boolean {
   let found = false
 
@@ -299,14 +361,8 @@ function hasRoute(
 function equivalent(
   node: ESTree.CallExpression,
   router: string,
-  route: RouteAddition,
+  route: Exclude<RouteAddition, { method: 'use' }>,
 ): boolean {
-  if (route.method === 'use') {
-    return (
-      node.callee.type === 'Identifier' && node.callee.name === route.middleware
-    )
-  }
-
   if (node.callee.type !== 'MemberExpression') return false
 
   const { object, property, computed } = node.callee
