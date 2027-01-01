@@ -4,11 +4,12 @@ export const deploy: Command = {
   name: 'deploy',
   usage: [
     [
-      '[--create-resources] [--secrets-file <file>] [--allow-destructive]',
-      'Migrate and publish the production Worker',
+      '[environment] [--create-resources] [--secrets-file <file>] [--allow-destructive]',
+      'Migrate and publish the Worker, for production by default',
     ],
   ],
   read(args) {
+    let environment: string | undefined
     let allowDestructive = false
     let createResources = false
     let secretsFile: string | undefined
@@ -26,17 +27,28 @@ export const deploy: Command = {
         continue
       }
 
-      if (flag !== '--secrets-file' || secretsFile !== undefined)
-        return undefined
+      if (flag === '--secrets-file' && secretsFile === undefined) {
+        secretsFile = args[++index]
 
-      secretsFile = args[++index]
+        if (!secretsFile || secretsFile.startsWith('-')) return undefined
 
-      if (!secretsFile || secretsFile.startsWith('-')) return undefined
+        continue
+      }
+
+      if (flag?.startsWith('-') || environment !== undefined) return undefined
+
+      environment = flag
     }
 
     return async (root) => {
       const { deploy } = await import('../deploy/index.js')
-      await deploy(root, { allowDestructive, createResources, secretsFile })
+
+      await deploy(root, {
+        environment,
+        allowDestructive,
+        createResources,
+        secretsFile,
+      })
     }
   },
 }

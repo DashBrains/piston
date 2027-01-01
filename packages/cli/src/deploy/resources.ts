@@ -1,6 +1,7 @@
 import { cloudflareConfigFile } from '../worker-settings.js'
 import { type BuildOutput } from './build-output.js'
 import { type Cf } from './cf.js'
+import { deployCommand } from './environment.js'
 import { type Resource, createResource } from './resource-api.js'
 import { type Connection } from './resource-plan.js'
 import { terminal } from './terminal.js'
@@ -17,6 +18,7 @@ interface ResourceOptions {
   readonly output: BuildOutput
   readonly connections: readonly Connection[]
   readonly createResources: boolean
+  readonly environment: string
 }
 
 export async function connectResources({
@@ -24,8 +26,9 @@ export async function connectResources({
   output,
   connections,
   createResources,
+  environment,
 }: ResourceOptions): Promise<void> {
-  await confirmExisting(connections)
+  await confirmExisting(connections, environment)
 
   const missing = new Map(
     connections
@@ -97,6 +100,7 @@ async function createMissing(
 /** A resource with the name Piston chose can belong to another project. */
 async function confirmExisting(
   connections: readonly Connection[],
+  environment: string,
 ): Promise<void> {
   const existing = connections.filter(({ needsConsent }) => needsConsent)
 
@@ -122,7 +126,7 @@ async function confirmExisting(
       .join(', ')
 
     throw new Error(
-      `${heading}\nIf they belong to this application, run piston deploy once in a terminal and confirm, or set these bindings in ${cloudflareConfigFile}: ${settings}.`,
+      `${heading}\nIf they belong to this application, run ${deployCommand(environment)} once in a terminal and confirm, or set these bindings in ${cloudflareConfigFile}: ${settings}.`,
     )
   }
 

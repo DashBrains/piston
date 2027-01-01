@@ -30,7 +30,7 @@ test('shows deploy help for an unknown or incomplete option before building', as
     expect(result.status).toBe(2)
 
     expect(result.stderr).toContain(
-      'piston deploy [--create-resources] [--secrets-file <file>] [--allow-destructive]',
+      'piston deploy [environment] [--create-resources] [--secrets-file <file>] [--allow-destructive]',
     )
   }
 

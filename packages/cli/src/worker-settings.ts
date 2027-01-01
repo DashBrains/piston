@@ -5,3 +5,12 @@ export const workerSettings = {
   compatibilityDate: '2026-12-16',
   compatibilityFlags: ['nodejs_compat'],
 }
+
+const unnamedModes = ['production', 'development', 'test']
+
+/** Gives each environment a Worker, and resource names, of its own. */
+export function workerNameForMode(name: string, mode: string): string {
+  return unnamedModes.includes(mode) || name.endsWith(`-${mode}`)
+    ? name
+    : `${name}-${mode}`
+}

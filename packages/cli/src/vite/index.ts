@@ -23,7 +23,11 @@ import {
   scheduleFile,
 } from '../schedules/read.js'
 import { withStorage } from '../storage/binding.js'
-import { cloudflareConfigFile, workerSettings } from '../worker-settings.js'
+import {
+  cloudflareConfigFile,
+  workerNameForMode,
+  workerSettings,
+} from '../worker-settings.js'
 import {
   type SettingsPluginApi,
   queuesWithoutName,
@@ -42,11 +46,13 @@ export function piston(): PluginOption[] {
   let storage = false
   let objects: AppClasses = new Map()
   let schedule: ScheduleConfig | undefined
+  let workerMode = 'production'
 
   const packages: Plugin<SettingsPluginApi> = {
     name: settingsPlugin,
     api: { defaultQueues: () => defaultQueues },
     async config(config, { command, isPreview, mode }) {
+      workerMode = mode
       const root = normalizePath(realpathSync(config.root ?? process.cwd()))
       const dependencies = applicationPackages(root)
       const classes = findAppClasses(root)
@@ -115,6 +121,7 @@ export function piston(): PluginOption[] {
         const worker = {
           ...workerSettings,
           ...config.worker,
+          name: workerNameForMode(config.worker.name, workerMode),
           entrypoint: workerEntry,
         }
 

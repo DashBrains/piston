@@ -30,7 +30,9 @@ try {
   } else if (matches('workers', 'deployments', 'list', '--worker')) {
     if (state.invalidDeployment) answer({ result: [] })
 
-    if (state.live === undefined) {
+    const live = workerState(flag('--worker'))
+
+    if (live === undefined) {
       fail('This Worker does not exist on your account.', 404, 10007)
     }
 
@@ -41,12 +43,12 @@ try {
             id: 'deployment',
             versions: state.split
               ? [
-                  { version_id: state.live.id, percentage: 90 },
+                  { version_id: live.id, percentage: 90 },
                   { version_id: 'other-version', percentage: 10 },
                 ]
               : [
                   { version_id: 'rolled-back', percentage: 0 },
-                  { version_id: state.live.id, percentage: 100 },
+                  { version_id: live.id, percentage: 100 },
                 ],
           },
           {
@@ -58,11 +60,23 @@ try {
       { page: 1, per_page: 10, total_count: 2, total_pages: 1 },
     )
   } else if (matches('workers', 'versions', 'get') && flag('--worker')) {
-    if (args[3] !== state.live?.id) fail('Wrong version.')
+    const live = workerState(flag('--worker'))
 
-    answer(state.live)
+    if (args[3] === 'other-version' && state.split) answer({ bindings: [] })
+    if (args[3] !== live?.id) fail('Wrong version.')
+
+    answer(live)
   } else if (matches('workers', 'secrets', 'list', '--worker')) {
-    answer(state.secrets.map((name) => ({ name, type: 'secret_text' })))
+    const worker = flag('--worker')
+
+    const secrets =
+      state.workerSecrets && Object.hasOwn(state.workerSecrets, worker)
+        ? state.workerSecrets[worker]
+        : worker === 'blog'
+          ? state.secrets
+          : []
+
+    answer(secrets.map((name) => ({ name, type: 'secret_text' })))
   } else if (matches('d1', 'list', '--name')) {
     const matches = state.d1.filter(({ name }) => name.includes(flag('--name')))
     numberPage(matches)
@@ -116,8 +130,10 @@ try {
       queue_id: `queue-${state.queues.length + 1}`,
     })
   } else if (matches('d1', 'query') && flag('--sql')) {
-    requireDatabase(args[2])
+    const dbId = args[2]
+    requireDatabase(dbId)
     const sql = flag('--sql')
+    const applied = appliedFor(dbId)
 
     if (
       sql ===
@@ -126,15 +142,13 @@ try {
       answer([
         {
           success: true,
-          results: state.applied ? [{ name: 'd1_migrations' }] : [],
+          results: applied ? [{ name: 'd1_migrations' }] : [],
         },
       ])
     }
 
-    if (sql === 'SELECT name FROM d1_migrations ORDER BY id' && state.applied) {
-      answer([
-        { success: true, results: state.applied.map((name) => ({ name })) },
-      ])
+    if (sql === 'SELECT name FROM d1_migrations ORDER BY id' && applied) {
+      answer([{ success: true, results: applied.map((name) => ({ name })) }])
     }
 
     fail('Unexpected SQL.')
@@ -142,15 +156,16 @@ try {
     matches('d1', 'migrations', 'apply') &&
     flag('--dir') === 'db/migrate'
   ) {
-    requireDatabase(args[3])
+    const dbId = args[3]
+    requireDatabase(dbId)
 
     if (process.stdin.isTTY) fail('Migrations need non-interactive input.')
 
-    state.applied ??= []
+    const appliedList = ensureApplied(dbId)
     const applied = []
 
     for (const name of readdirSync('db/migrate').sort()) {
-      if (state.applied.includes(name)) continue
+      if (appliedList.includes(name)) continue
 
       if (name === state.migrationFailure) {
         save()
@@ -171,7 +186,7 @@ try {
         fail(`Status code: 400\nBody: ${JSON.stringify(body, null, 2)}`)
       }
 
-      state.applied.push(name)
+      appliedList.push(name)
       applied.push({ name, status: '✅' })
     }
 
@@ -204,7 +219,7 @@ try {
 
     state.published = config
 
-    state.live = {
+    const deployed = {
       id: `version-${state.calls.length}`,
       exports: config.exports ?? {},
       bindings: Object.entries(config.env ?? {}).map(([name, binding]) => {
@@ -212,7 +227,14 @@ try {
           case 'd1':
             return { name, type: 'd1', database_id: binding.id, id: binding.id }
           case 'r2':
-            return { name, type: 'r2_bucket', bucket_name: binding.name }
+            return {
+              name,
+              type: 'r2_bucket',
+              bucket_name: binding.name,
+              ...(binding.jurisdiction
+                ? { jurisdiction: binding.jurisdiction }
+                : {}),
+            }
           case 'kv':
             return { name, type: 'kv_namespace', namespace_id: binding.id }
           case 'queue':
@@ -227,16 +249,50 @@ try {
       }),
     }
 
+    if (config.name === 'blog') {
+      state.live = deployed
+
+      if (state.workers && Object.hasOwn(state.workers, 'blog')) {
+        state.workers.blog = deployed
+      }
+    } else {
+      state.workers = { ...state.workers, [config.name]: deployed }
+    }
+
     save()
 
     if (state.publishFailure === 'after') publishFailure()
 
-    process.stdout.write('https://blog.example.workers.dev\n')
+    process.stdout.write(`https://${config.name}.example.workers.dev\n`)
   } else {
     fail(`Unexpected cf command ${args.join(' ')}.`)
   }
 } catch (cause) {
   if (!(cause instanceof AnswerSent)) throw cause
+}
+
+function workerState(name) {
+  if (name === 'blog') return state.workers?.blog ?? state.live
+
+  return state.workers?.[name]
+}
+
+function appliedFor(id) {
+  if (state.appliedByDatabase) return state.appliedByDatabase[id]
+
+  return state.applied
+}
+
+function ensureApplied(id) {
+  if (state.appliedByDatabase) {
+    state.appliedByDatabase[id] ??= []
+
+    return state.appliedByDatabase[id]
+  }
+
+  state.applied ??= []
+
+  return state.applied
 }
 
 function matches(...words) {

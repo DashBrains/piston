@@ -5,6 +5,11 @@ import { isSignedOut, selectAccount, signIn } from './account.js'
 import { buildOutput, unconfiguredBindings } from './build-output.js'
 import { type Cf, findCf } from './cf.js'
 import { checkDestructiveChanges } from './destructive.js'
+import {
+  deployCommand,
+  productionEnvironment,
+  resolveEnvironment,
+} from './environment.js'
 import { type LiveWorker, liveVersion, liveWorker } from './live-worker.js'
 import { migrateDatabase } from './migrations.js'
 import { missingClassTransitions } from './object-classes.js'
@@ -12,12 +17,13 @@ import { objectMigrationsBinding } from './object-migrations.js'
 import { planConnections } from './resource-plan.js'
 import { connectResources } from './resources.js'
 import { checkSecrets } from './secrets.js'
+import { readProduction, requireSeparateResources } from './shared-resources.js'
 import { terminal } from './terminal.js'
 
-const mode = 'production'
 const newCodeIsLive = 'The new code is live.'
 
 interface DeployOptions {
+  readonly environment: string | undefined
   readonly allowDestructive: boolean
   readonly createResources: boolean
   readonly secretsFile: string | undefined
@@ -25,12 +31,14 @@ interface DeployOptions {
 
 export async function deploy(
   root: string,
-  { allowDestructive, createResources, secretsFile }: DeployOptions,
+  options: DeployOptions,
 ): Promise<void> {
+  const { allowDestructive, createResources, secretsFile } = options
+  const environment = resolveEnvironment(options.environment)
   const cli = findCf(root)
 
-  terminal.write('Building the production Worker.')
-  const output = await buildOutput(root, mode)
+  terminal.write(`Building the ${environment} Worker.`)
+  const output = await buildOutput(root, environment)
 
   terminal.write('Checking the deployment.')
 
@@ -48,6 +56,11 @@ export async function deploy(
       `CLOUDFLARE_CI_OVERRIDE_WORKER_NAME selects ${workerOverride}, but the build targets ${output.worker.name}. Set both to the same Worker before deploying.`,
     )
   }
+
+  const production =
+    environment === productionEnvironment
+      ? undefined
+      : await readProduction(root, environment, output)
 
   const account = await selectAccount(cli, output.account)
   const cf = cli.forAccount(account)
@@ -70,6 +83,16 @@ export async function deploy(
   terminal.write('Looking up the Cloudflare resources.')
   const connections = await planConnections(cf, output, live)
 
+  if (production !== undefined) {
+    await requireSeparateResources({
+      cf,
+      environment,
+      production,
+      worker: output.worker,
+      connections,
+    })
+  }
+
   const database = connections.find(
     ({ binding }) => binding === databaseBinding,
   )
@@ -84,7 +107,14 @@ export async function deploy(
   })
 
   await output.targetAccount(account)
-  await connectResources({ cf, output, connections, createResources })
+
+  await connectResources({
+    cf,
+    output,
+    connections,
+    createResources,
+    environment,
+  })
 
   if (objectBinding !== undefined) {
     output.worker.env[objectMigrationsBinding] = objectBinding
@@ -99,6 +129,7 @@ export async function deploy(
   await publish({
     cf,
     name: output.worker.name,
+    environment,
     before: live?.versionId,
     migrated,
     secretsFile,
@@ -123,6 +154,7 @@ async function readLiveWorker(
 interface PublishOptions {
   readonly cf: Cf
   readonly name: string
+  readonly environment: string
   readonly before: string | undefined
   readonly migrated: boolean
   readonly secretsFile: string | undefined
@@ -131,6 +163,7 @@ interface PublishOptions {
 async function publish({
   cf,
   name,
+  environment,
   before,
   migrated,
   secretsFile,
@@ -148,7 +181,7 @@ async function publish({
 
     if (!terminal.interactive && state !== newCodeIsLive) {
       notes.push(
-        'If Cloudflare wanted a confirmation, run piston deploy once in a terminal.',
+        `If Cloudflare wanted a confirmation, run ${deployCommand(environment)} once in a terminal.`,
       )
     }
 

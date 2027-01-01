@@ -289,13 +289,13 @@ test('piston dev uses a cloudflare.config.ts that is added while it runs', async
 
   writeFileSync(
     path.join(root, 'cloudflare.config.ts'),
-    `import { bindings, defineWorker } from '../../../dist/config/index.js'
-    export default {
+    `import { bindings, defineConfig, defineWorker } from '../../../dist/config/index.js'
+    export default defineConfig(({ mode }) => ({
       worker: defineWorker({
         name: 'fixture',
-        env: { LABEL: bindings.text('added') },
+        env: { LABEL: bindings.text(mode === 'development' ? 'added' : 'other') },
       }),
-    }`,
+    }))`,
   )
 
   await vi.waitFor(

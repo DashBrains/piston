@@ -5,7 +5,7 @@ import {
 } from '@cloudflare/config/public'
 import { workerSettings } from '../worker-settings.js'
 
-export { bindings } from '@cloudflare/config/public'
+export { bindings, defineConfig } from '@cloudflare/config/public'
 
 type WorkerOptions = Omit<WorkerConfig, keyof typeof workerSettings> &
   Partial<Pick<WorkerConfig, keyof typeof workerSettings>>

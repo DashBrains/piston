@@ -11,6 +11,9 @@ const bindingSchema = z.looseObject({
   id: z.string().optional(),
   name: z.string().optional(),
   jurisdiction: z.string().optional(),
+  namespace: z.string().optional(),
+  streamId: z.string().optional(),
+  worker: z.string().optional(),
 })
 
 const exportSchema = z.looseObject({
@@ -19,7 +22,7 @@ const exportSchema = z.looseObject({
   renamedTo: z.string().optional(),
 })
 
-const workerSchema = z.looseObject({
+export const workerSchema = z.looseObject({
   name: z.string().min(1),
   env: z.record(z.string(), bindingSchema).default({}),
   exports: z.record(z.string(), exportSchema).optional(),

@@ -34,12 +34,15 @@ interface AccountState {
   calls: Call[]
   accounts: { name: string; id: string }[]
   live?: LiveVersion | undefined
+  workers?: Record<string, LiveVersion>
   d1: { name: string; uuid: string; jurisdiction?: string }[]
   r2: { name: string }[]
   kv: { title: string; id: string }[]
   queues: { queue_name: string; queue_id: string }[]
   secrets: string[]
+  workerSecrets?: Record<string, string[]>
   applied?: string[]
+  appliedByDatabase?: Record<string, string[]>
   signedOut?: boolean
   split?: boolean
   invalidDeployment?: boolean
@@ -145,15 +148,23 @@ export class Application {
     this.write(
       'vite.config.mjs',
       `
-      import { mkdirSync, copyFileSync } from 'node:fs'
+      import { mkdirSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs'
       const output = '.cloudflare/output/v1'
       export default {
         logLevel: 'silent',
         builder: {
           async buildApp(builder) {
-            if (builder.config.mode !== 'production') throw new Error('Expected production mode.')
             mkdirSync(output + '/workers/default', { recursive: true })
-            copyFileSync('root.json', output + '/config.json')
+            const raw = readFileSync('root.json', 'utf8')
+            try {
+              const root = JSON.parse(raw)
+              writeFileSync(
+                output + '/config.json',
+                JSON.stringify({ ...root, buildContext: { mode: builder.config.mode } }),
+              )
+            } catch {
+              writeFileSync(output + '/config.json', raw)
+            }
             copyFileSync('worker.json', output + '/workers/default/worker.config.json')
             builder.environments.client.isBuilt = true
           },

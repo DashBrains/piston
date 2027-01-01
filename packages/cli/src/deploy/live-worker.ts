@@ -43,6 +43,8 @@ const versionSchema = z.object({
     .optional(),
 })
 
+export type LiveBinding = z.infer<typeof versionSchema>['bindings'][number]
+
 export type LiveWorker = z.infer<typeof versionSchema> & {
   readonly versionId: string
 }
@@ -55,19 +57,51 @@ export async function liveWorker(
 
   if (version === undefined) return undefined
 
-  const config = await cf.read(
-    'workers versions get',
-    [version, '--worker', name],
-    versionSchema,
-  )
+  return { ...(await readVersion(cf, name, version)), versionId: version }
+}
 
-  return { ...config, versionId: version }
+/** A rollout can serve more than one version, each with its own bindings. */
+export async function liveBindings(
+  cf: Cf,
+  name: string,
+): Promise<LiveBinding[]> {
+  const bindings: LiveBinding[] = []
+
+  for (const version of await servingVersions(cf, name)) {
+    bindings.push(...(await readVersion(cf, name, version)).bindings)
+  }
+
+  return bindings
 }
 
 export async function liveVersion(
   cf: Cf,
   name: string,
 ): Promise<string | undefined> {
+  const [version, ...others] = await servingVersions(cf, name)
+
+  if (others.length > 0) {
+    throw new Error(
+      `${name} splits traffic across Worker versions. Finish the traffic split before deploying.`,
+    )
+  }
+
+  return version
+}
+
+function readVersion(
+  cf: Cf,
+  name: string,
+  version: string,
+): Promise<z.infer<typeof versionSchema>> {
+  return cf.read(
+    'workers versions get',
+    [version, '--worker', name],
+    versionSchema,
+  )
+}
+
+async function servingVersions(cf: Cf, name: string): Promise<string[]> {
   try {
     const {
       deployments: [latest],
@@ -77,21 +111,11 @@ export async function liveVersion(
       deploymentsSchema,
     )
 
-    if (latest === undefined) return undefined
-
-    const serving = latest.versions.filter(({ percentage }) => percentage > 0)
-    const [version] = serving
-
-    if (version === undefined || serving.length > 1) {
-      throw new Error(
-        `${name} splits traffic across Worker versions. Finish the traffic split before deploying.`,
-      )
-    }
-
-    return version.version_id
+    return (latest?.versions ?? [])
+      .filter(({ percentage }) => percentage > 0)
+      .map(({ version_id }) => version_id)
   } catch (cause) {
-    if (cause instanceof CfError && cause.codes.includes(10007))
-      return undefined
+    if (cause instanceof CfError && cause.codes.includes(10007)) return []
 
     throw cause
   }
