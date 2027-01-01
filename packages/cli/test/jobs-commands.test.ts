@@ -404,4 +404,4 @@ test('jobs retry runs selected and --all failed jobs with follow-ups and keeps f
       ),
     },
   ])
-}, 120_000)
+})
