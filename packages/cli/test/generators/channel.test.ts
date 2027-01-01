@@ -145,7 +145,8 @@ test('generates a channel with fields, supports dry-run and prints the route wit
     "r.inside(Room, (c) => Room.named(c.req.param('id')), (r) => {",
   )
 
-  expect(created.stdout).toContain("r.channel('/rooms/:id/live', RoomChannel)")
+  expect(created.stdout).toContain("r.scope('/rooms/:id', (r) => {")
+  expect(created.stdout).toContain("r.channel('/live', RoomChannel)")
   expect(read('config/routes.ts')).toBe(routesBefore)
 
   expect(read('app/channels/application_channel.ts')).toBe(
@@ -176,11 +177,9 @@ test('generates a channel with fields, supports dry-run and prints the route wit
       "import { expect, test } from 'vitest'",
       '',
       "test('RoomChannel refuses connections until authorize() allows them', async () => {",
-      "  const response = await request.get('/rooms/sample/live', undefined, {",
-      "    headers: { upgrade: 'websocket' },",
-      '  })',
-      '',
-      '  expect(response.status).toBe(403)',
+      "  await expect(request.connect('/rooms/sample/live')).rejects.toThrow(",
+      "    'status 403',",
+      '  )',
       '})',
       '',
     ].join('\n'),
@@ -236,7 +235,7 @@ test('normalizes RoomChannel, omits message and received without fields, and res
   expect(customObject).toMatchObject({ status: 0, stderr: '' })
 
   expect(customObject.stdout).toContain(
-    "r.channel('/live_rooms/:id/presence', PresenceChannel)",
+    "r.channel('/presence', PresenceChannel)",
   )
 
   expect(read('app/channels/presence_channel.ts')).toContain(

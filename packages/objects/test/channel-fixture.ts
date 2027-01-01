@@ -1,0 +1,138 @@
+import { type RouteBuilder } from '@pistonjs/core'
+import * as z from 'zod'
+import { TenantStore } from './inside-fixture.js'
+import { Channel, DurableObject } from '@pistonjs/objects'
+import { jobObjects } from '@pistonjs/objects/worker'
+
+export class ChannelRoom extends DurableObject {
+  readonly generation = crypto.randomUUID()
+
+  lastClose(): string | undefined {
+    return this.ctx.storage.kv.get('close')
+  }
+
+  recordClose(value: string): void {
+    this.ctx.storage.kv.put('close', value)
+  }
+
+  online(): (string | number)[] {
+    return this.connections<EchoChannel | StatusChannel>().map(({ member }) =>
+      typeof member === 'number' ? member : member.user,
+    )
+  }
+
+  speak(data: string): void {
+    this.broadcast(data)
+  }
+
+  override fetch(request: Request): Response {
+    if (request.headers.get('upgrade') !== 'websocket') {
+      return new Response('native fetch')
+    }
+
+    const { 0: client, 1: server } = new WebSocketPair()
+    this.ctx.acceptWebSocket(server, ['native'])
+
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  override webSocketMessage(
+    socket: WebSocket,
+    message: string | ArrayBuffer,
+  ): void {
+    socket.send(`native: ${message}`)
+  }
+
+  override webSocketClose(socket: WebSocket): void {
+    this.recordClose('native closed')
+    socket.close()
+  }
+}
+
+const currentJobObject = jobObjects().current
+
+export class EchoChannel extends Channel.message(
+  z.object({
+    body: z.string().transform((body) => body.trim()),
+  }),
+).in({ room: ChannelRoom }) {
+  override authorize() {
+    const user = this.c.req.header('x-user')
+
+    if (user === undefined) return false as const
+
+    return { user, joinedAt: new Date(0) }
+  }
+
+  override connected(): void {
+    this.connection.send({ connected: this.room.generation })
+  }
+
+  override received(): void {
+    if (this.message.body === 'context') {
+      // A message handler must not be able to read the upgrade request.
+      void this.c
+    }
+
+    this.connection.send({
+      body: this.message.body,
+      user: this.member.user,
+      year: this.member.joinedAt.getUTCFullYear(),
+      object: currentJobObject(),
+      generation: this.room.generation,
+    })
+  }
+
+  override disconnected(): void {
+    this.room.recordClose(`${this.member.user}:${currentJobObject()?.name}`)
+  }
+}
+
+export class StatusChannel extends Channel.in({ room: ChannelRoom }) {
+  override authorize(): number {
+    return 0
+  }
+}
+
+export class TenantChannel extends Channel.in({ tenant: TenantStore }) {
+  override authorize(): string {
+    return this.c.req.param('id') ?? ''
+  }
+}
+
+export class OversizedChannel extends Channel.in({ room: ChannelRoom }) {
+  override authorize(): string {
+    return 'a'.repeat(16_384)
+  }
+}
+
+export const channelClasses: Record<string, unknown> = {
+  EchoChannel,
+  StatusChannel,
+  TenantChannel,
+  OversizedChannel,
+}
+
+export function drawChannelRoutes(r: RouteBuilder): void {
+  r.scope('/echo/:name', (r) => {
+    r.inside(
+      ChannelRoom,
+      (c) => ChannelRoom.named(c.req.param('name')),
+      (r) => {
+        r.channel('/', EchoChannel)
+        r.channel('/status', StatusChannel)
+        r.channel('/oversized', OversizedChannel)
+      },
+    )
+  })
+
+  r.scope('/tenant-channel/:id', (r) => {
+    r.inside(
+      TenantStore,
+      (c) => TenantStore.get(c.req.param('id')),
+      (r) => {
+        r.channel('/', TenantChannel)
+      },
+    )
+  })
+}

@@ -71,6 +71,7 @@ export default {
       },
       './test/fixtures/jobs/vitest.config.ts',
       './test/fixtures/objects/vitest.config.ts',
+      './test/fixtures/channels/vitest.config.ts',
       './test/fixtures/testing/vitest.config.ts',
     ],
   },

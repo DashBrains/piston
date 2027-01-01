@@ -10,6 +10,7 @@ declare global {
     interface GlobalProps {
       mainModule: typeof Worker
       durableNamespaces:
+        | 'ChannelRoom'
         | 'Counter'
         | 'Empty'
         | 'Library'

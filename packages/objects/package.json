@@ -33,7 +33,9 @@
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@pistonjs/database": "workspace:*"
+    "@pistonjs/database": "workspace:*",
+    "hono": "^5.0.5",
+    "zod": "^4.6.7"
   },
   "peerDependenciesMeta": {
     "@pistonjs/database": {
@@ -45,6 +47,8 @@
     "@cloudflare/workers-types": "5.20261217.1",
     "vitest": "5.1.2",
     "@pistonjs/core": "workspace:*",
-    "@pistonjs/database": "workspace:*"
+    "@pistonjs/database": "workspace:*",
+    "hono": "5.0.5",
+    "zod": "4.6.7"
   }
 }

@@ -7,3 +7,8 @@ export type {
   AddressedObject,
   RegisteredObjectHandle,
 } from './registry/types.js'
+export {
+  Channel,
+  type ChannelConnection,
+  type ChannelInput,
+} from './channels/index.js'

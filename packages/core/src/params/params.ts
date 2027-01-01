@@ -1,6 +1,6 @@
 import { type Context } from 'hono'
 import { routePath } from 'hono/route'
-import { type ZodError, type ZodObject, type output } from 'zod'
+import { type ZodObject, type output } from 'zod'
 import {
   type ApplicationForm,
   type FormConstructor,
@@ -9,7 +9,7 @@ import {
 } from '../forms/index.js'
 import { convertField } from './convert.js'
 import { InvalidInput } from './invalid-input.js'
-import { validationMessage } from './messages.js'
+import { messagesByField, validationMessage } from './messages.js'
 import {
   type HasInputRules,
   type ModelConstructor,
@@ -131,23 +131,10 @@ async function check(schema: ZodObject, input: Input): Promise<object> {
     error: validationMessage,
   })
 
-  if (!result.success) throw new InvalidInput(messagesByField(result.error))
+  if (!result.success)
+    throw new InvalidInput(messagesByField(result.error.issues))
 
   return result.data
-}
-
-function messagesByField(error: ZodError): Record<string, string[]> {
-  const issues = Map.groupBy(
-    error.issues,
-    ({ path }) => path.map(String).join('.') || 'base',
-  )
-
-  return Object.fromEntries(
-    [...issues].map(([field, list]) => [
-      field,
-      list.map(({ message }) => message),
-    ]),
-  )
 }
 
 function pathParameter(c: Context, name: string): string {

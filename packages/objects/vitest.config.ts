@@ -9,6 +9,7 @@ export default defineConfig({
         compatibilityDate: '2026-12-16',
         compatibilityFlags: ['nodejs_compat'],
         additionalUnboundDurableObjects: [
+          { className: 'ChannelRoom', useSQLite: true },
           { className: 'Counter', useSQLite: true },
           { className: 'Library', useSQLite: true },
           { className: 'Empty', useSQLite: true },

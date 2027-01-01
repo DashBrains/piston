@@ -183,7 +183,7 @@ function renderObjects(
     `import * as classes from './loaded-classes.js'`,
     `import { exportDurableObject, ${jobs ? 'jobObjects, ' : ''}registerObjectErrors } from '@pistonjs/objects/worker'`,
     `import * as core from '@pistonjs/core'`,
-    `import { answerInside } from '@pistonjs/core/routing'`,
+    `import { answerInside, channelErrors } from '@pistonjs/core/routing'`,
     ...(jobs
       ? [
           `import { connectJobObjects, runObjectJob } from '@pistonjs/jobs/worker'`,
@@ -204,7 +204,7 @@ function renderObjects(
     `registerObjectErrors(core, ${database ? 'database, ' : ''}classes)`,
     ...(database ? [`registerObjects(${locals})`] : []),
     ...(jobs ? [`connectJobObjects(jobObjects(${locals}))`] : []),
-    `const inside = { answer: answerInside${jobs ? ', runJob: runObjectJob.bind(null, classes)' : ''} }`,
+    `const inside = { answer: answerInside, channels: { ...channelErrors, byName: (name: string): unknown => Reflect.get(classes, name) }${jobs ? ', runJob: runObjectJob.bind(null, classes)' : ''} }`,
     ...entries.map(([name], index) =>
       database
         ? `export const ${name} = exportDurableObject(object${index}, { ...inside, tables: objectTables(object${index}, ${JSON.stringify(migrations.get(name) ?? [])}) })`

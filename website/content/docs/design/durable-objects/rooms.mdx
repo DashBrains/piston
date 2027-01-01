@@ -86,16 +86,19 @@ Register the channel with `r.channel` inside an `r.inside` block in `config/rout
 
 ```ts title="config/routes.ts"
 export default routes((r) => {
-  r.inside(
-    Room,
-    (c) => Room.named(c.req.param('id')),
-    (r) => {
-      r.channel('/rooms/:id/live', RoomChannel)
-    },
-  )
+  r.scope('/rooms/:id', (r) => {
+    r.inside(
+      Room,
+      (c) => Room.named(c.req.param('id')),
+      (r) => {
+        r.channel('/live', RoomChannel)
+      },
+    )
+  })
 })
 ```
 
+- `r.scope` tells TypeScript that the path has an `id`, so the function that picks the room can read it.
 - `r.channel(path, ChannelClass)` exists only inside `r.inside`, and works with `r.scope` inside that block. Outside `r.inside`, TypeScript leaves it out and calling it throws at run time.
 - TypeScript and a runtime check refuse a channel whose `in` class does not match the `r.inside` block's class.
 - `piston routes` lists channel routes.

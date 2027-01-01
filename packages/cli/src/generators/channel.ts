@@ -65,7 +65,6 @@ export async function generateChannelFiles(
   const objectStem = snakeCase(objectClass)
   const segment = pluralName(singularName(objectStem))
   const suffix = channelStem === objectStem ? 'live' : channelStem
-  const routePath = `/${segment}/:id/${suffix}`
 
   const channel: GeneratedFile = {
     path: name.path,
@@ -105,8 +104,10 @@ export async function generateChannelFiles(
         '',
         'Add this route to config/routes.ts:',
         '',
-        `  r.inside(${objectClass}, ${selector}, (r) => {`,
-        `    r.channel(${literal(routePath)}, ${name.className})`,
+        `  r.scope(${literal(`/${segment}/:id`)}, (r) => {`,
+        `    r.inside(${objectClass}, ${selector}, (r) => {`,
+        `      r.channel(${literal(`/${suffix}`)}, ${name.className})`,
+        '    })',
         '  })',
         '',
       ].join('\n'),
@@ -155,31 +156,25 @@ function renderChannelTest(
   suffix: string,
   lookup: readonly string[] | undefined,
 ): string {
-  const instance = property === 'response' ? 'object' : property
-
   const setup =
     lookup === undefined
       ? []
       : [
-          `  const ${instance} = await ${objectClass}.create(${renderLookupInput(lookup)})`,
+          `  const ${property} = await ${objectClass}.create(${renderLookupInput(lookup)})`,
           '',
         ]
 
   const target =
     lookup === undefined
       ? literal(`/${segment}/sample/${suffix}`)
-      : `\`/${segment}/\${${instance}.id}/${suffix}\``
+      : `\`/${segment}/\${${property}.id}/${suffix}\``
 
   return [
     "import { expect, test } from 'vitest'",
     '',
     `test('${className} refuses connections until authorize() allows them', async () => {`,
     ...setup,
-    `  const response = await request.get(${target}, undefined, {`,
-    "    headers: { upgrade: 'websocket' },",
-    '  })',
-    '',
-    '  expect(response.status).toBe(403)',
+    `  await expect(request.connect(${target})).rejects.toThrow('status 403')`,
     '})',
     '',
   ].join('\n')

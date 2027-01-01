@@ -455,3 +455,14 @@ test('piston routes carries over resolve settings from vite.config.ts without st
   expect(result.stdout).toBe('GET  /ping  pingHandler')
   expect(existsSync(path.join(root, '.cloudflare'))).toBe(false)
 })
+
+test('piston routes shows a scoped channel by class name', async () => {
+  const root = copyFixture('channels')
+  const result = await runPiston(root, ['routes', 'RoomChannel'])
+
+  expect(result).toEqual({
+    status: 0,
+    stderr: '',
+    stdout: 'GET  /rooms/:id/live  RoomChannel',
+  })
+})

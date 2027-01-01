@@ -2,6 +2,8 @@ import { type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { type ContentfulStatusCode } from 'hono/utils/http-status'
 import { snakeCase } from '../names/index.js'
+import { InvalidInput } from '../params/invalid-input.js'
+import { type FieldIssue, messagesByField } from '../params/messages.js'
 import { wantsHtml } from '../responses/index.js'
 import { ApplicationError } from './application-error.js'
 import { type ErrorAppearance, renderErrorPage } from './error-page.js'
@@ -73,12 +75,7 @@ function describeError(error: unknown): ErrorAnswer {
   if (error instanceof ApplicationError) {
     const { status } = error.constructor as typeof ApplicationError
 
-    if (
-      !Number.isInteger(status) ||
-      status < 200 ||
-      status > 599 ||
-      [204, 205, 304].includes(status)
-    ) {
+    if (!isErrorStatus(status)) {
       throw new RangeError(
         `${error.name}.status must be an HTTP status that permits a response body.`,
       )
@@ -87,7 +84,7 @@ function describeError(error: unknown): ErrorAnswer {
     if (status >= 500) logError(error)
 
     return {
-      status: status as ContentfulStatusCode,
+      status,
       code: snakeCase(error.name),
       message: error.message,
     }
@@ -125,8 +122,41 @@ function describeError(error: unknown): ErrorAnswer {
   return internalError
 }
 
-function errorJson(c: Context, { status, ...error }: ErrorAnswer): Response {
-  return c.json({ error }, status)
+function isErrorStatus(status: number): status is ContentfulStatusCode {
+  return (
+    Number.isInteger(status) &&
+    status >= 200 &&
+    status <= 599 &&
+    ![204, 205, 304].includes(status)
+  )
+}
+
+function errorJson(c: Context, answer: ErrorAnswer): Response {
+  return c.json(errorBody(answer), answer.status)
+}
+
+function errorBody({ status: _status, ...error }: ErrorAnswer): {
+  error: Omit<ErrorAnswer, 'status'>
+} {
+  return { error }
+}
+
+export const channelErrors = {
+  invalid(issues: readonly FieldIssue[]): ReturnType<typeof errorBody> {
+    return errorBody(describeError(new InvalidInput(messagesByField(issues))))
+  },
+  failure(error: unknown): ReturnType<typeof errorBody> {
+    logError(error)
+
+    if (error instanceof ApplicationError) {
+      const { status } = error.constructor as typeof ApplicationError
+
+      if (status < 500 && isErrorStatus(status))
+        return errorBody(describeError(error))
+    }
+
+    return errorBody(internalError)
+  },
 }
 
 function hasResponse(

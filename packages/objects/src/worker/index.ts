@@ -10,16 +10,25 @@ import { runInCurrentObject } from '../rpc/current-object.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { isHandler, objectMethods } from '../rpc/names.js'
 import { objectResult } from '../rpc/result.js'
-import { addTimerAlarm, hasDueTimer, runAllTimers } from '../timers/index.js'
-import { type InsideHandlers, addInsideMethods } from './inside.js'
+import { addTimerAlarm, hasDueTimer } from '../timers/index.js'
+import { type ChannelHandlers, addChannelMethods } from './channels.js'
+import { applicationObject, objectScope, objectState } from './instance.js'
+import {
+  type InsideExport,
+  type InsideHandlers,
+  addInsideMethods,
+} from './inside.js'
 
 export { durableObjectStub } from '../rpc/client.js'
 export { registerObjectErrors } from '../rpc/errors.js'
 export { type InsideHandlers, jobObjects } from './inside.js'
 
-const applicationObject = Symbol('applicationObject')
-const objectScope = Symbol('objectScope')
-const objectState = Symbol('objectState')
+export {
+  objectInstance,
+  runObjectTimers,
+  runWithObjectInstance,
+} from './instance.js'
+
 const postponeAlarm = Symbol('postponeAlarm')
 
 interface ObjectTables {
@@ -29,6 +38,7 @@ interface ObjectTables {
 
 export interface ExportOptions extends InsideHandlers {
   readonly tables?: ObjectTables | undefined
+  readonly channels?: ChannelHandlers | undefined
 }
 
 type Application<T> = { readonly instance: T } | { readonly error: unknown }
@@ -36,7 +46,7 @@ type Application<T> = { readonly instance: T } | { readonly error: unknown }
 /** Gives Cloudflare an entrypoint for the RPC methods on one application class. */
 export function exportDurableObject<Env, T extends DurableObject<Env>>(
   ObjectClass: ObjectClass<T> & (new (ctx: DurableObjectState, env: Env) => T),
-  { tables, ...handlers }: ExportOptions = {},
+  { tables, channels, ...handlers }: ExportOptions = {},
 ): new (
   ctx: DurableObjectState,
   env: Env,
@@ -177,21 +187,24 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
     }
 
     static installInsideMethods(): void {
-      addInsideMethods(this.prototype, {
+      const inside: InsideExport<ObjectExport> = {
         object: ObjectClass,
         handlers,
         state: (wrapper: ObjectExport) => wrapper.ctx,
         env: (wrapper: ObjectExport) => wrapper.env,
         async run(wrapper, callback) {
-          wrapper[applicationObject]()
+          const instance = wrapper[applicationObject]()
 
-          return wrapper[objectScope](callback)
+          return wrapper[objectScope](() => callback(instance))
         },
-      })
+      }
+
+      addInsideMethods(this.prototype, inside)
+
+      if (channels !== undefined)
+        addChannelMethods(this.prototype, inside, channels)
     }
   }
-
-  ObjectExport.installInsideMethods()
 
   if (registered) ObjectExport.installRegistryMethods()
 
@@ -209,6 +222,7 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
     const handler = isHandler(name)
 
     Object.defineProperty(ObjectExport.prototype, name, {
+      configurable: true,
       async value(this: ObjectExport, ...args: unknown[]): Promise<unknown> {
         try {
           if (name === 'alarm' && (await this[postponeAlarm]())) return
@@ -235,73 +249,11 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
     })
   }
 
+  ObjectExport.installInsideMethods()
+
   // The prototype methods above forward to the application's own instance.
   return ObjectExport as new (
     ctx: DurableObjectState,
     env: Env,
   ) => CloudflareObject<Env> & ObjectMethods<T>
-}
-
-/** Gives runInDurableObject callbacks the application's underlying instance. */
-export function objectInstance<T extends DurableObject<unknown>>(
-  object: ObjectClass<T>,
-  entrypoint: object,
-): T {
-  const read: unknown = Reflect.get(entrypoint, applicationObject)
-
-  const inner: unknown =
-    typeof read === 'function' ? Reflect.apply(read, entrypoint, []) : undefined
-
-  if (
-    inner === null ||
-    typeof inner !== 'object' ||
-    !Object.prototype.isPrototypeOf.call(object.prototype, inner)
-  ) {
-    throw new TypeError(
-      `This Durable Object was not exported from ${object.name}.`,
-    )
-  }
-
-  return inner as T
-}
-
-/** Runs a test callback with the same storage context as an object method. */
-export async function runWithObjectInstance<
-  T extends DurableObject<unknown>,
-  Result,
->(
-  object: ObjectClass<T>,
-  entrypoint: object,
-  callback: (instance: T) => Result | PromiseLike<Result>,
-): Promise<Result> {
-  const instance = objectInstance(object, entrypoint)
-
-  // Only Piston's wrapper has an application instance under that symbol.
-  const wrapper = entrypoint as {
-    [objectScope]<Value>(run: () => Value): Value
-  }
-
-  // A returned query runs when it is awaited, which must happen in the scope.
-  return wrapper[objectScope](async () => await callback(instance))
-}
-
-/** Runs waiting Piston timers on an object without waiting for their delay. */
-export async function runObjectTimers<T extends DurableObject<unknown>>(
-  object: ObjectClass<T>,
-  entrypoint: object,
-): Promise<void> {
-  const instance = objectInstance(object, entrypoint)
-
-  // Only Piston's wrapper has these internal symbols.
-  const wrapper = entrypoint as {
-    [objectScope]<Value>(run: () => Value): Value
-    [objectState](): DurableObjectState
-  }
-
-  await runAllTimers({
-    className: object.name,
-    instance,
-    state: wrapper[objectState](),
-    runInScope: (callback) => wrapper[objectScope](callback),
-  })
 }

@@ -1,5 +1,14 @@
 import { DurableObject as CloudflareObject } from 'cloudflare:workers'
 import { type CacheDuration, ObjectCache } from './cache.js'
+import {
+  type Channel,
+  type ChannelConnection,
+  type ChannelMember,
+  channelSockets,
+  connectionFor,
+  encodeMessage,
+  readAttachment,
+} from './channels/index.js'
 import { registryFor, requireUnregistered } from './registry/connection.js'
 import {
   addressedObject,
@@ -163,6 +172,36 @@ export class DurableObject<Env = Cloudflare.Env> extends CloudflareObject<Env> {
     load: () => T | PromiseLike<T>,
   ): Promise<ObjectResult<T>> {
     return this.#cache.read(key, duration, load)
+  }
+
+  /** Sends JSON to the object's open Piston channel connections. */
+  protected broadcast(data: unknown): void {
+    const sockets = channelSockets(this.ctx)
+
+    if (sockets.length === 0) return
+
+    const message = encodeMessage(data)
+
+    for (const socket of sockets) {
+      try {
+        socket.send(message)
+      } catch {
+        // One disconnected peer must not stop delivery to the others.
+      }
+    }
+  }
+
+  /** Lists the open Piston channel connections on this object. */
+  protected connections<C extends Channel>(): ChannelConnection<
+    ChannelMember<C>
+  >[] {
+    return channelSockets(this.ctx).flatMap((socket) => {
+      const attachment = readAttachment(socket)
+
+      return attachment === null
+        ? []
+        : [connectionFor(socket, attachment.member as ChannelMember<C>)]
+    })
   }
 
   /** Schedules a public method of this object to run after `delay`. */

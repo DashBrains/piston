@@ -1,4 +1,5 @@
 import { exports } from 'cloudflare:workers'
+import { type BrowserConnection, acceptConnection } from './socket.js'
 
 export const siteOrigin = 'https://app.test'
 
@@ -135,8 +136,22 @@ function send(url: URL, options: SendOptions): Promise<Response> {
   })
 }
 
+async function connect(
+  path: string,
+  options?: RequestOptions,
+): Promise<BrowserConnection> {
+  const url = new URL(path, siteOrigin)
+  const headers = new Headers(options?.headers)
+  headers.set('upgrade', 'websocket')
+
+  const response = await send(url, { method: 'GET', accept: jsonType, headers })
+
+  return acceptConnection(path, response)
+}
+
 /** Calls the test application's Worker and returns its response. */
 export const request = {
+  connect,
   get: get(browserAccept),
   post: form('POST'),
   put: form('PUT'),

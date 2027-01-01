@@ -1,6 +1,7 @@
 import { type Context, type Handler, type Hono } from 'hono'
 import { cloneRawRequest } from 'hono/request'
 import { ApplicationError, mergeResponse } from '../errors/index.js'
+import { isWebSocketUpgrade, requireChannelRequest } from './channel.js'
 
 const objectClassSymbol = Symbol.for('piston.object.class')
 const insideRequestSymbol = Symbol.for('piston.object.request')
@@ -41,6 +42,7 @@ const insideApps = new WeakMap<object, Map<string, Hono>>()
 interface InsideTransport {
   readonly owner: InsideObjectClass
   request(route: string, request: Request, cf: unknown): Promise<Response>
+  upgrade(route: string, request: Request): Promise<Response>
 }
 
 interface LookupObjectClass extends InsideObjectClass {
@@ -52,9 +54,7 @@ class WebSocketInsideUnsupported extends ApplicationError {
   static override readonly status = 501
 
   constructor() {
-    super(
-      'WebSocket upgrades through r.inside() are not supported yet. Channels will add support for them.',
-    )
+    super('WebSocket upgrades through r.inside() require an r.channel() route.')
   }
 }
 
@@ -158,9 +158,12 @@ export function createInsideForwarder(
   objectClass: InsideObjectClass,
   selectClient: (c: Context) => unknown,
   route: string,
+  channel: boolean,
 ): Handler {
   return async (c) => {
-    if (c.req.header('upgrade')?.toLowerCase() === 'websocket') {
+    if (channel) {
+      requireChannelRequest(c)
+    } else if (isWebSocketUpgrade(c)) {
       throw new WebSocketInsideUnsupported()
     }
 
@@ -170,7 +173,10 @@ export function createInsideForwarder(
 
     // Middleware or the selector may have read the body. Hono keeps a copy.
     const request = raw.bodyUsed ? await cloneRawRequest(c.req) : raw
-    const response = await transport.request(route, request, raw.cf)
+
+    const response = channel
+      ? await transport.upgrade(route, request)
+      : await transport.request(route, request, raw.cf)
 
     return mergeResponse(c, response)
   }
