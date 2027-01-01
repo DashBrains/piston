@@ -25,13 +25,21 @@ jobs:
             run: pnpm format:check
           - name: Lint
             run: pnpm build:packages && pnpm lint
-          # Together these three jobs run what `pnpm test` runs.
+          # Together these five jobs run what `pnpm test` runs.
           - name: Test
             run: >-
               pnpm build:packages &&
               pnpm --filter './packages/*' --filter './examples/*' --filter '!@pistonjs/cli' test &&
-              pnpm --filter @pistonjs/cli exec vitest run --project '!dev-server' &&
+              pnpm --filter @pistonjs/cli exec vitest run --project '!dev-server' --project '!tools' &&
               pnpm --filter @pistonjs/cli test:types
+          - name: Test commands 1
+            run: >-
+              pnpm build:packages &&
+              pnpm --filter @pistonjs/cli exec vitest run --project tools --shard 1/2
+          - name: Test commands 2
+            run: >-
+              pnpm build:packages &&
+              pnpm --filter @pistonjs/cli exec vitest run --project tools --shard 2/2
           - name: Test dev servers 1
             run: >-
               pnpm build:packages &&
