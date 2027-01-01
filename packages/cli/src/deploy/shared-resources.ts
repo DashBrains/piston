@@ -11,12 +11,7 @@ import { type Cf } from './cf.js'
 import { productionEnvironment } from './environment.js'
 import { liveBindings } from './live-worker.js'
 import { resourceKinds } from './resource-api.js'
-import {
-  type Connection,
-  defaultResourceName,
-  liveIdentifier,
-  liveTypes,
-} from './resource-plan.js'
+import { type Connection, liveIdentifier, liveTypes } from './resource-plan.js'
 
 /** Environments may share settings, flags and networks, but not data. */
 const dataBindings = new Set([
@@ -109,7 +104,6 @@ export async function requireSeparateResources({
 
   const theirs = [
     ...declaredResources(production),
-    ...defaultResources(production, connections),
     ...(await liveResources(cf, production.name)),
   ]
 
@@ -156,8 +150,14 @@ function declaredResources({
     ...Object.entries(exports)
       .filter(([, { type }]) => type === 'workflow')
       .map(([binding, { type, name }]) => dataResource(binding, type, [name])),
-    ...triggers.map(({ type, name, deadLetterQueue, pattern }) =>
-      dataResource('triggers', type, [name, deadLetterQueue, pattern]),
+    ...triggers.map(
+      ({ type, name, deadLetterQueue, pattern, addresses = [] }) =>
+        dataResource('triggers', type, [
+          name,
+          deadLetterQueue,
+          pattern,
+          ...addresses,
+        ]),
     ),
     // cf moves a domain to the Worker that deploys it, without asking in CI.
     ...domains.map((domain) =>
@@ -177,18 +177,6 @@ function bindingIdentifiers(
   if (worker !== undefined) return [`${worker}/${exportName}`]
 
   return [id, name, namespace, streamId]
-}
-
-/** The names that production's first deploy would choose. */
-function defaultResources(
-  { name, env }: WorkerOutput,
-  connections: readonly Connection[],
-): DataResource[] {
-  return connections.flatMap(({ binding, resource: { kind } }) =>
-    binding === undefined || env[binding]?.id || env[binding]?.name
-      ? []
-      : [dataResource(binding, kind, [defaultResourceName(name, binding)])],
-  )
 }
 
 async function liveResources(cf: Cf, worker: string): Promise<DataResource[]> {

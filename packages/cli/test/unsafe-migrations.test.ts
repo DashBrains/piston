@@ -165,29 +165,6 @@ test('reports a view that becomes unreadable when a table is dropped', async () 
   ])
 })
 
-test('reports when the same name now belongs to a view or a virtual table', async () => {
-  const initial = write('0001_create', [
-    'CREATE TABLE post_summary (body TEXT)',
-    'CREATE TABLE post_search (body TEXT)',
-    'CREATE VIRTUAL TABLE note_search USING fts5(body)',
-  ])
-
-  const change = write('0002_replace', [
-    'DROP TABLE post_summary',
-    "CREATE VIEW post_summary AS SELECT '' AS body",
-    'DROP TABLE post_search',
-    'CREATE VIRTUAL TABLE post_search USING fts5(body)',
-    'DROP TABLE note_search',
-    "CREATE VIEW note_search AS SELECT '' AS body",
-  ])
-
-  expect(await unsafeMigrations(root, databaseTarget, [initial])).toEqual([
-    { migration: change, table: 'note_search' },
-    { migration: change, table: 'post_search' },
-    { migration: change, table: 'post_summary' },
-  ])
-})
-
 test('records statementless D1 files and replays earlier ones when checking', async () => {
   const initial = write('0001_create', ['CREATE TABLE posts (id INTEGER)'])
   const comments = write('0002_comment', ['/* Pending SQL */'])

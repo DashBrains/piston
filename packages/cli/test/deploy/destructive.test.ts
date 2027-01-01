@@ -388,3 +388,20 @@ test('reserves the migration binding name even when allowing destructive changes
 
   expect(app.calls()).toEqual([])
 })
+
+test('names the limit of the record before it changes anything', async () => {
+  useObjects()
+  objectClass('Store', 'store')
+  app.build({ BUCKET: { type: 'r2' } }, { exports: { Store: liveObject } })
+
+  for (let index = 0; index < 310; index += 1) {
+    const time = 20270101000000 + index
+    objectSql('store', `${time}_add.sql`, `CREATE TABLE t${index} (id);`)
+  }
+
+  const result = await app.deploy({ args: override })
+
+  expect(result.status).toBe(1)
+  expect(result.stderr).toContain('Cloudflare allows 5120 in a Worker variable')
+  expect(app.state().r2).toEqual([])
+})

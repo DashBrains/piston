@@ -173,7 +173,7 @@ jobs:
 
 Before creating resources, migrating D1 or publishing, `piston deploy` checks for three kinds of destructive changes:
 
-- A pending D1 migration drops or renames a table, view, virtual table or column that the database already has (or replaces a table with a view or virtual table).
+- A pending D1 migration drops or renames a table, view, virtual table or column that the database already has.
 - A Durable Object migration that the live Worker does not have drops or renames a table, view, virtual table or column for a live class (including across a `renamed` class transition).
 - `cloudflare.config.ts` marks a live Durable Object class as `deleted`.
 
@@ -214,7 +214,7 @@ The first deploy that writes `PISTON_OBJECT_MIGRATIONS` for a live class has no 
 
 Piston replays the applied and pending migrations on a blank local SQLite database and compares the resulting schemas. When a migration fails there, for example because it needs existing rows or a table that someone made by hand, Piston says that it could not check the folder and asks for `--allow-destructive`.
 
-The check does not see `DELETE` or `UPDATE` statements that lose rows, and it does not catch a new constraint (such as `NOT NULL` or `UNIQUE`) that the old live code breaks.
+The check does not see `DELETE` or `UPDATE` statements that lose rows, and it does not catch a new constraint (such as `NOT NULL` or `UNIQUE`) that the old live code breaks. A file that drops a table and creates it again with the same columns passes too, although the rows are lost. Tables that no migration in `db/migrate/` created are unknown to the check.
 
 ## Going back
 

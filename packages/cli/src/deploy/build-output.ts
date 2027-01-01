@@ -39,6 +39,7 @@ export const workerSchema = z.looseObject({
         name: z.string().optional(),
         deadLetterQueue: z.string().optional(),
         pattern: z.string().optional(),
+        addresses: z.array(z.string()).optional(),
       }),
     )
     .optional(),

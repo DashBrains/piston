@@ -9,6 +9,7 @@ import { currentClass, liveObjectClasses } from './object-classes.js'
 
 export const objectMigrationsBinding = 'PISTON_OBJECT_MIGRATIONS'
 
+const maxRecord = 5 * 1024
 const recordSchema = z.record(z.string(), z.array(z.string()))
 
 interface ObjectMigrations {
@@ -53,15 +54,21 @@ export async function planObjectMigrations(
     changes.push(...(await destructiveMigrations(root, target, applied)))
   }
 
-  const binding: ObjectMigrations['binding'] =
-    shipped.length === 0
-      ? undefined
-      : { type: 'text', value: JSON.stringify(Object.fromEntries(shipped)) }
+  const value = JSON.stringify(Object.fromEntries(shipped))
 
-  return { binding, changes }
+  if (value.length > maxRecord) {
+    throw new Error(
+      `The record of the Durable Object migrations has ${value.length} characters. Cloudflare allows ${maxRecord} in a Worker variable, which is about 300 migrations.`,
+    )
+  }
+
+  return {
+    binding: shipped.length === 0 ? undefined : { type: 'text', value },
+    changes,
+  }
 }
 
-/** Cloudflare limits a text binding to 5 KB, which holds about 300 of these. */
+/** The timestamp alone keeps the record short. */
 function version(migration: string): string {
   return migration.match(/^\d{14}(?=_)/)?.[0] ?? migration
 }

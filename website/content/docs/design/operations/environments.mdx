@@ -69,9 +69,9 @@ Piston checks these:
 
 - Bindings that hold data: D1, R2, KV, queues, Hyperdrive, Vectorize, Pipelines, Analytics Engine, AI Search, Agent Memory, Artifacts and K2
 - Durable Objects and workflows of another Worker that both environments bind, and every binding to the production Worker
-- Custom domains, routes, queue triggers and workflow names, because Cloudflare gives each of them to one Worker
+- Custom domains, routes, email addresses, queue triggers and workflow names, because Cloudflare gives each of them to one Worker
 
-It compares them with what production declares in `cloudflare.config.ts` and with production's default resource names. It also compares D1, R2, KV and queue bindings with those of the live production Worker. When the two environments declare a different `accountId`, they can use the same names, and Piston skips the check.
+It compares them with what production declares in `cloudflare.config.ts`. It also compares D1, R2, KV and queue bindings with those of the live production Worker. When the two environments declare a different `accountId`, they can use the same names, and Piston skips the check.
 
 This check does not compare flags, rate limits, secrets, VPC or other settings, and it does not inspect API keys or addresses stored inside secrets.
 

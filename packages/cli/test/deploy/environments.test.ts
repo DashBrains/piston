@@ -347,6 +347,7 @@ test('stops when the configuration gives staging the data of production', async 
       triggers: [
         { type: 'queue', name: 'orders', deadLetterQueue: 'orders-failed' },
         { type: 'fetch', pattern: 'example.com/blog/*' },
+        { type: 'email', addresses: ['blog@example.com'] },
       ],
     },
   )
@@ -354,9 +355,8 @@ test('stops when the configuration gives staging the data of production', async 
   app.build(
     {
       ...shared,
-      // Another binding name, and a name that Piston gives production.
+      // Another binding name.
       SECONDARY: { type: 'd1', name: 'posts' },
-      REPORTS: { type: 'r2', name: 'blog-reports' },
       ROOM: { type: 'durable-object', worker: 'blog', exportName: 'Room' },
       OTHER: { type: 'worker', worker: 'accounts' },
     },
@@ -367,6 +367,7 @@ test('stops when the configuration gives staging the data of production', async 
       triggers: [
         { type: 'queue', name: 'orders' },
         { type: 'fetch', pattern: 'example.com/blog/*' },
+        { type: 'email', addresses: ['blog@example.com'] },
         { type: 'scheduled', schedule: '0 0 * * *' },
       ],
     },
@@ -380,10 +381,10 @@ test('stops when the configuration gives staging the data of production', async 
     '  VISITS (analytics-engine-dataset VISITS)',
     '  Checkout (workflow checkout)',
     '  triggers (fetch example.com/blog/*)',
+    '  triggers (email blog@example.com)',
     '  domains (domain www.example.com)',
     '  SECONDARY (d1 posts)',
     '  FILES (r2 blog-files)',
-    '  REPORTS (r2 blog-reports)',
     '  CACHE (kv kv-prod)',
     '  EMAILS (queue emails)',
     '  triggers (queue orders)',

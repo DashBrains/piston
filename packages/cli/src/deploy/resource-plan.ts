@@ -116,7 +116,7 @@ export async function planConnections(
   return connections
 }
 
-export function defaultResourceName(worker: string, binding: string): string {
+function defaultResourceName(worker: string, binding: string): string {
   return `${worker}-${binding}`
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
