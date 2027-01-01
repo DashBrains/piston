@@ -1,7 +1,7 @@
 export { MigrationFailed } from './migration-failed.js'
 export { db } from './db.js'
 export { objectConnection, registerObjectModels } from './object-connection.js'
-export { trackObjectTransactions } from './object-transaction.js'
+export { deferRemoval, trackObjectTransactions } from './object-transaction.js'
 export { runBatch, runQuery } from './run-query.js'
 export type { Database } from './db.js'
 export type { ObjectConnection, ObjectWithModels } from './object-connection.js'

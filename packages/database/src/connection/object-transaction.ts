@@ -1,52 +1,67 @@
-import { type AsyncLocalStorage } from 'node:async_hooks'
-import { type ObjectConnection } from './object-connection.js'
+type Removal = () => Promise<void>
 
-const tracked = new WeakSet<DurableObjectStorage>()
+interface Transaction {
+  readonly removals: Removal[]
+  isRolledBack: boolean
+}
 
-/** Defers external data removal until the enclosing SQLite transaction commits. */
-export function trackObjectTransactions(
-  storage: DurableObjectStorage,
-  current: AsyncLocalStorage<ObjectConnection>,
-): void {
-  if (tracked.has(storage)) return
+const openTransactions = new WeakMap<DurableObjectStorage, Transaction[]>()
 
+/**
+ * Makes `deferRemoval` know the storage's transactions. They are kept for the
+ * storage and not for a call, because every write to it joins the open one.
+ */
+export function trackObjectTransactions(storage: DurableObjectStorage): void {
+  if (openTransactions.has(storage)) return
+
+  const open: Transaction[] = []
   const transaction = storage.transaction.bind(storage)
+  openTransactions.set(storage, open)
 
   storage.transaction = async (callback) => {
-    const connection = current.getStore()
+    const current: Transaction = { removals: [], isRolledBack: false }
 
-    if (connection?.storage !== storage) return transaction(callback)
-
-    let afterCommit: ObjectConnection['afterCommit']
-
-    const result = await transaction(async (txn) => {
-      // Each attempt owns its removals. New files from a rollback stay in
-      // the object's prefix until the object is destroyed.
-      const removals: NonNullable<typeof afterCommit> = []
-      afterCommit = removals
-
+    const result = await transaction((txn) => {
       const rollback = txn.rollback.bind(txn)
 
       txn.rollback = () => {
+        current.isRolledBack = true
         rollback()
-        afterCommit = undefined
       }
 
-      return current.run({ ...connection, afterCommit: removals }, () =>
-        callback(txn),
-      )
+      open.push(current)
+
+      return callback(txn)
+    }).finally(() => {
+      const index = open.indexOf(current)
+
+      if (index !== -1) open.splice(index, 1)
     })
 
-    if (afterCommit !== undefined) {
-      if (connection.afterCommit !== undefined) {
-        connection.afterCommit.push(...afterCommit)
-      } else {
-        for (const remove of afterCommit) await remove()
-      }
+    if (current.isRolledBack) return result
+
+    const outer = open.at(-1)
+
+    if (outer !== undefined) {
+      outer.removals.push(...current.removals)
+    } else {
+      for (const remove of current.removals) await remove()
     }
 
     return result
   }
+}
 
-  tracked.add(storage)
+/**
+ * Keeps a removal until the outermost open transaction commits, and drops it
+ * when that one rolls back. Returns false when none is open.
+ */
+export function deferRemoval(
+  storage: DurableObjectStorage,
+  remove: Removal,
+): boolean {
+  const transaction = openTransactions.get(storage)?.at(-1)
+  transaction?.removals.push(remove)
+
+  return transaction !== undefined
 }

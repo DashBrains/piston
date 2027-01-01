@@ -73,7 +73,7 @@ export async function removeObjectFiles(id: DurableObjectId): Promise<void> {
     if (page.objects.length > 0)
       await removeFiles(page.objects.map(({ key }) => key))
     if (!page.truncated) return
-    if (page.cursor === cursor)
+    if (!page.cursor || page.cursor === cursor)
       throw new Error('BUCKET did not advance its cursor while listing files.')
 
     cursor = page.cursor

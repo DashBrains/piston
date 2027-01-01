@@ -105,6 +105,27 @@ it.each([
 )
 
 it.each(['replace', 'destroy'] as const)(
+  'keeps the old file when %s started outside the transaction that rolls back',
+  async (action) => {
+    const stub = namespace.get(namespace.newUniqueId())
+    const { id, key } = await stub.create()
+    await stub.changeBesideTransaction(id, action)
+
+    expect(await bucket().head(key ?? '')).not.toBeNull()
+    expect(await stub.read(id)).toBe('%PDF-1.7\nobject')
+  },
+)
+
+it('keeps the old file when the transaction began outside Piston', async () => {
+  const stub = namespace.get(namespace.newUniqueId())
+  const { id, key } = await stub.create()
+  await stub.replaceAndRollBack(id)
+
+  expect(await bucket().head(key ?? '')).not.toBeNull()
+  expect(await stub.read(id)).toBe('%PDF-1.7\nobject')
+})
+
+it.each(['replace', 'destroy'] as const)(
   'retires the old file after the outer transaction commits %s',
   async (action) => {
     const stub = namespace.get(namespace.newUniqueId())

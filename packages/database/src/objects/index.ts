@@ -42,7 +42,7 @@ export function objectTables(
 
   return {
     open(storage) {
-      if (hasEffects) trackObjectTransactions(storage, current)
+      if (hasEffects) trackObjectTransactions(storage)
       if (migrations.length === 0) return
 
       const applied = new Set(storage.kv.get<string[]>(migrationsKey))
@@ -69,8 +69,6 @@ export function objectTables(
       }
     },
     run(storage, id, callback) {
-      if (current.getStore()?.storage === storage) return callback()
-
       const database = drizzle(storage)
 
       return current.run({ owner, id, database, storage }, callback)

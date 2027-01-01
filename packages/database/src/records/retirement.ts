@@ -1,4 +1,4 @@
-import { type ObjectConnection } from '../connection/index.js'
+import { type ObjectConnection, deferRemoval } from '../connection/index.js'
 import { type EffectFields, type FieldEffects } from '../fields/index.js'
 
 /** Collects keys from row values, grouped by the function that removes them. */
@@ -24,13 +24,12 @@ export class Retirement {
   async remove(connection?: ObjectConnection): Promise<void> {
     if (this.#keys.size === 0) return
 
-    if (connection?.afterCommit !== undefined) {
-      connection.afterCommit.push(() => this.#remove(connection.storage))
+    const storage = connection?.storage
+    const remove = (): Promise<void> => this.#remove(storage)
 
-      return
-    }
+    if (storage !== undefined && deferRemoval(storage, remove)) return
 
-    await this.#remove(connection?.storage)
+    await remove()
   }
 
   async #remove(storage?: DurableObjectStorage): Promise<void> {
