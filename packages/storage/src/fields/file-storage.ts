@@ -7,7 +7,7 @@ import { StoredFile, fromMetadata, pendingFile } from './stored-file.js'
 
 export async function storeFile(
   value: StoredFile,
-  location: FieldLocation,
+  { isInTransaction, ...location }: FieldLocation,
   isPublic: boolean,
 ): Promise<StoredFile> {
   const prefix = filePrefix({
@@ -27,7 +27,7 @@ export async function storeFile(
   try {
     const stored =
       file === undefined
-        ? await copyFile(value, key, httpMetadata)
+        ? await copyFile(value, key, httpMetadata, isInTransaction)
         : await bucket().put(key, file, { httpMetadata })
 
     return StoredFile[fromMetadata](
@@ -62,7 +62,13 @@ async function copyFile(
   file: StoredFile,
   key: string,
   httpMetadata: R2HTTPMetadata,
+  isInTransaction: boolean,
 ): Promise<R2Object> {
+  // R2 never finishes reading a stream while an object's transaction is open.
+  if (isInTransaction) {
+    return bucket().put(key, await file.arrayBuffer(), { httpMetadata })
+  }
+
   const source = await file.stream()
   const { readable, writable } = new FixedLengthStream(file.size)
   const controller = new AbortController()

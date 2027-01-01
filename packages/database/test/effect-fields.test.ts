@@ -72,6 +72,7 @@ it('keeps row values immutable and runs field effects only for edits to the fiel
     objectId: undefined,
     table: 'items',
     column: 'file_reference',
+    isInTransaction: false,
   })
 
   const query = vi.spyOn(d1, 'prepare')

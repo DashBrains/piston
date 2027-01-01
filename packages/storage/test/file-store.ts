@@ -52,7 +52,7 @@ export class FileStore extends DurableObject<unknown> {
 
   changeInTransaction(
     id: number,
-    action: 'replace' | 'destroy',
+    action: 'replace' | 'copy' | 'destroy',
     outcome: 'throw' | 'rollback' | 'commit',
     nested = false,
   ): Promise<{ result: string; originalExists: boolean }> {
@@ -63,10 +63,14 @@ export class FileStore extends DurableObject<unknown> {
         const document = await Document.find(id)
         const key = document.file.key ?? ''
 
-        const change = () =>
-          action === 'replace'
-            ? document.update({ file: pdf('replaced') })
-            : document.destroy()
+        const change = async () => {
+          if (action === 'destroy') return document.destroy()
+          if (action === 'replace')
+            return document.update({ file: pdf('replaced') })
+
+          const copied = await Document.create({ file: document.file })
+          await document.update({ file: copied.file })
+        }
 
         if (nested) {
           await storage.transaction(async (inner) => {

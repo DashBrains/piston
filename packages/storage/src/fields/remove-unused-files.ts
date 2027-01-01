@@ -20,6 +20,8 @@ interface CleanupOptions {
   readonly olderThan?: Duration
 }
 
+type ModelReads = ReturnType<typeof primaryModelReads>
+
 interface FileModel {
   readonly name: string
   readonly definedFields?: typeof Model.definedFields
@@ -71,16 +73,10 @@ export async function removeUnusedFiles(
         if (unused.length === 0) continue
 
         // Renames can leave a live key under an older table or column name.
-        lookupColumns ??= [
-          ...columns,
-          ...[...new Set(reads.models(appModels))]
-            .filter(isModel)
-            .filter((candidate) => candidate !== model)
-            .flatMap(fileColumns),
-        ]
+        lookupColumns ??= await allFileColumns(reads, columns)
 
         for (const other of lookupColumns) {
-          if (other === column) continue
+          if (columnId(other) === columnId(column)) continue
 
           unused = await unreferenced(reads, other, unused)
 
@@ -122,8 +118,36 @@ function fileColumns(model: FileModel): SQLiteColumn[] {
   })
 }
 
+/** Includes each column once and skips models whose migration has not run. */
+async function allFileColumns(
+  reads: ModelReads,
+  own: readonly SQLiteColumn[],
+): Promise<readonly SQLiteColumn[]> {
+  const rows = await reads.all<{ name: string }>(
+    sql`select name from sqlite_master where type = 'table'`,
+  )
+
+  const tables = new Set(rows.map(({ name }) => name))
+
+  const others = reads
+    .models(appModels)
+    .filter(isModel)
+    .flatMap(fileColumns)
+    .filter((column) => tables.has(getTableName(column.table)))
+
+  return [
+    ...new Map(
+      [...own, ...others].map((column) => [columnId(column), column]),
+    ).values(),
+  ]
+}
+
+function columnId({ name, table }: SQLiteColumn): string {
+  return JSON.stringify([getTableName(table), name])
+}
+
 async function unreferenced(
-  reads: ReturnType<typeof primaryModelReads>,
+  reads: ModelReads,
   column: SQLiteColumn,
   candidates: readonly string[],
 ): Promise<string[]> {

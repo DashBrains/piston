@@ -1,7 +1,11 @@
 import { Model, string } from '@pistonjs/database'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { removeUnusedFiles, file } from '../src/fields/index.js'
+import {
+  connectFileModels,
+  file,
+  removeUnusedFiles,
+} from '../src/fields/index.js'
 import { bucket } from '../src/index.js'
 import { Invoice, invoiceTable, pdf } from './file-fixture.js'
 
@@ -28,7 +32,10 @@ beforeEach(async () => {
   if (objects.length > 0) await storage.delete(objects.map(({ key }) => key))
 })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  connectFileModels({})
+})
 
 async function orphan(prefix: string): Promise<string> {
   const key = `${prefix}${crypto.randomUUID()}`
@@ -253,6 +260,22 @@ it('keeps both files after their columns swap values', async () => {
   expect(await removeUnusedFiles(Invoice)).toBe(0)
   expect(await storage.head(pdfKey)).not.toBeNull()
   expect(await storage.head(receiptKey)).not.toBeNull()
+})
+
+it('skips a model whose table does not exist yet and asks a shared column once', async () => {
+  class Contract extends Model.fields({ pdf: file() }) {}
+
+  connectFileModels({ Invoice, SharedInvoice, Contract })
+  const unused = await orphan('files/invoices/pdf/')
+  listWithAges(new Map([[unused, 2 * day]]), 100)
+  const prepare = vi.spyOn(d1, 'prepare')
+
+  expect(await removeUnusedFiles(Invoice)).toBe(1)
+  expect(await storage.head(unused)).toBeNull()
+
+  expect(
+    prepare.mock.calls.filter(([query]) => query.includes('json_each')),
+  ).toHaveLength(2)
 })
 
 it('reads 2000 model rows per candidate page without a file-key index', async () => {

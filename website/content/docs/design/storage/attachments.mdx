@@ -125,7 +125,7 @@ await removeUnusedFiles(Invoice, { olderThan: '2 days' })
 
 `olderThan` defaults to `'1 day'` and must be at least `'1 day'`, using the same whole-number duration format as the rest of Piston (`seconds`, `minutes`, `hours` or `days`). That wait protects uploads from saves that have written to R2 and are still writing their database row. Passing a shorter duration throws a `RangeError` before listing any objects.
 
-For each file field on the model, `removeUnusedFiles()` lists both the private and public prefixes page by page and skips objects younger than `olderThan`. For each page with old objects, it queries the primary database with one `json_each` parameter to stay within D1's 100-parameter limit. When a file looks unused in that column, Piston checks it against every other file field of the application's models in the same database, so renaming a table or column loses no files. Piston deletes the remaining unused files on that page before moving to the next page. If a database query fails, Piston deletes nothing on that page and stops so the next run can try again.
+For each file field on the model, `removeUnusedFiles()` lists both the private and public prefixes page by page and skips objects younger than `olderThan`. For each page with old objects, it queries the primary database with one `json_each` parameter to stay within D1's 100-parameter limit. When a file looks unused in that column, Piston checks it against every other file field of the application's models in the same database, so renaming a table or column loses no files. It skips a model whose table does not exist yet. Piston deletes the remaining unused files on that page before moving to the next page. If a database query fails, Piston deletes nothing on that page and stops so the next run can try again.
 
 Because `file()` stores metadata as JSON with no index on the key, checking a page of old objects reads every row of the model's table, and reads other file-bearing tables in the same database for files that look unused in their own column. On Cloudflare D1, every row read counts toward billing and limits. Keep that cost in mind when you choose how often to run clean-up on large tables.
 
@@ -172,7 +172,7 @@ R2 and the database cannot commit together, so Piston runs each save in order:
 
 `destroy()` deletes the record and any `{ onDelete: 'delete' }` children in one database transaction, then retires their files. Bulk deletes through raw SQL or Drizzle skip file cleanup and leave their files in R2.
 
-Inside a Durable Object's `ctx.storage.transaction()`, replaced and removed files stay in R2 until the outermost transaction commits. A callback that throws or calls `txn.rollback()` leaves the files for the rolled-back changes in place. New files from a rolled-back transaction may stay in R2 until you run `removeUnusedFiles()` inside the object or destroy the registered Durable Object.
+Inside a Durable Object's `ctx.storage.transaction()`, replaced and removed files stay in R2 until the outermost transaction commits. A callback that throws or calls `txn.rollback()` leaves the files for the rolled-back changes in place. Inside such a transaction, Piston loads a copied file into memory instead of streaming it, so copy large files outside the transaction. New files from a rolled-back transaction may stay in R2 until you run `removeUnusedFiles()` inside the object or destroy the registered Durable Object.
 
 ## First bytes
 

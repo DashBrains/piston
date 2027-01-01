@@ -1,5 +1,8 @@
 import { getTableName } from 'drizzle-orm'
-import { objectConnection } from '../connection/index.js'
+import {
+  hasOpenObjectTransaction,
+  objectConnection,
+} from '../connection/index.js'
 import { type EffectFields } from '../fields/index.js'
 import {
   RecordNotFound,
@@ -52,6 +55,9 @@ export async function saveRecord(
         objectId,
         table,
         column: columnOf(model, field).name,
+        isInTransaction:
+          connection !== undefined &&
+          hasOpenObjectTransaction(connection.storage),
       })
 
       prepared[field] = stored
