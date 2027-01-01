@@ -8,6 +8,9 @@ export default defineConfig({
       miniflare: {
         compatibilityDate: '2026-12-16',
         compatibilityFlags: ['nodejs_compat'],
+        durableObjects: {
+          FILE_STORE: { className: 'FileStore', useSQLite: true },
+        },
         d1Databases: ['DB'],
         r2Buckets: ['BUCKET'],
       },

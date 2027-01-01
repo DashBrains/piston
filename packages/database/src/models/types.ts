@@ -26,8 +26,16 @@ export type Row<F extends FieldSet> = InferSelectModel<ModelTable<F>>
 
 /** The fields that an application can set. */
 export type Values<F extends FieldSet> = Show<
-  Omit<InferInsertModel<ModelTable<F>>, OwnField>
+  InputValues<F, Omit<InferInsertModel<ModelTable<F>>, OwnField>>
 >
+
+type InputValues<F extends FieldSet, Insert> = {
+  [K in keyof Insert]: K extends keyof F
+    ? F[K] extends { readonly '~values': infer Input }
+      ? Input | Extract<Insert[K], null | undefined>
+      : Insert[K]
+    : Insert[K]
+}
 
 /** What `toJSON()` returns. `Model` itself does not know its fields. */
 export type RecordJSON<M extends { readonly [jsonFields]: unknown }> =

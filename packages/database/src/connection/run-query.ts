@@ -23,11 +23,8 @@ export async function runQuery<T>(
   }
 }
 
-interface RowQuery<T, Kind extends ResultKind> extends RunnableQuery<
-  T[],
-  'sqlite'
-> {
-  all(): Result<Kind, T[]>
+interface RowQuery<T> extends RunnableQuery<T[], 'sqlite'> {
+  all(): Result<ResultKind, T[]>
 }
 
 /** Runs related writes together in the database that owns their tables. */
@@ -35,7 +32,7 @@ export async function runBatch<T>(
   model: { readonly name: string },
   build: <Kind extends ResultKind>(
     database: QueryDatabase<Kind>,
-  ) => readonly RowQuery<T, Kind>[],
+  ) => readonly RowQuery<T>[],
 ): Promise<T[][]> {
   try {
     const connection = objectConnection(model)
@@ -43,9 +40,10 @@ export async function runBatch<T>(
     if (connection !== undefined) {
       const queries = build(connection.database)
 
+      // Drizzle drops the result kind from SELECT's all(), but this driver is sync.
       return connection.storage.transactionSync(() =>
         queries.map((query) => query.all()),
-      )
+      ) as T[][]
     }
 
     const database = db()

@@ -16,7 +16,11 @@ export interface ObjectTables {
   /** Applies the pending migrations. */
   open(storage: DurableObjectStorage): void
   /** Runs code of the application with this storage. */
-  run<T>(storage: DurableObjectStorage, callback: () => T): T
+  run<T>(
+    storage: DurableObjectStorage,
+    id: DurableObjectId,
+    callback: () => T,
+  ): T
 }
 
 const migrationsKey = '~piston:migrations'
@@ -57,10 +61,10 @@ export function objectTables(
         applied.add(name)
       }
     },
-    run(storage, callback) {
+    run(storage, id, callback) {
       const database = drizzle(storage)
 
-      return current.run({ owner, database, storage }, callback)
+      return current.run({ owner, id, database, storage }, callback)
     },
   }
 }

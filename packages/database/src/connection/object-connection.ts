@@ -11,6 +11,7 @@ export interface ObjectWithModels {
 
 export interface ObjectConnection {
   readonly owner: ObjectWithModels
+  readonly id: DurableObjectId
   readonly database: DrizzleSqliteDODatabase
   readonly storage: DurableObjectStorage
 }
