@@ -71,6 +71,7 @@ test('the CLI generates models, factories and migrations that run in workerd', a
     'published_at:datetime:unique',
     'published:boolean:default=false',
     'featured:boolean:unique',
+    'password:password:required',
     'post:references=Post',
   )
 
@@ -82,6 +83,12 @@ test('the CLI generates models, factories and migrations that run in workerd', a
     'CREATE TABLE `blog_posts`',
   )
 
+  expect(read(`db/migrate/${migrations[0]}`)).toContain(
+    '`password` text NOT NULL',
+  )
+
+  expect(read(model)).toContain('password: password().required()')
+
   expect(read('db/schema.json')).toContain('"blog_posts"')
 
   expect(read(factory)).toContain(
@@ -90,6 +97,7 @@ test('the CLI generates models, factories and migrations that run in workerd', a
 
   expect(read(factory)).not.toContain('postId')
   expect(read(factory)).not.toContain('featured')
+  expect(read(factory)).toContain("password: 'sample password'")
 
   const review = await run(
     'generate',
@@ -139,11 +147,15 @@ test('the CLI generates models, factories and migrations that run in workerd', a
     'test/models/generated_factories_test.ts',
     [
       "import { expect, test } from 'vitest'",
+      "import { sql } from 'drizzle-orm'",
       '',
       "test('BlogPostFactory creates three unique records', async () => {",
       '  const posts = await BlogPostFactory.createMany(3)',
       '  expect(posts).toHaveLength(3)',
       '  expect(new Set(posts.map(({ slug }) => slug)).size).toBe(3)',
+      '  const [saved] = await db().all<{ password: string }>(sql`select password from blog_posts order by id limit 1`)',
+      '  expect(saved?.password).toMatch(/^\\$scrypt\\$ln=8,r=8,p=1\\$/)',
+      "  expect(await posts[0]?.password.matches('sample password')).toBe(true)",
       '  expect(new Set(posts.map(({ code }) => code)).size).toBe(3)',
       '  expect(new Set(posts.map(({ rank }) => rank)).size).toBe(3)',
       '  expect(new Set(posts.map(({ ratio }) => ratio)).size).toBe(3)',
@@ -210,11 +222,9 @@ test('the CLI generates models, factories and migrations that run in workerd', a
 
   const vitest = path.join(cli, 'node_modules/vitest/vitest.mjs')
 
-  const tested = await exec(process.execPath, [vitest, 'run'], {
-    cwd: root,
-    timeout: 30_000,
-  })
+  const tested = await run('test', '--maxWorkers=3')
 
+  expect(tested).toMatchObject({ status: 0, stderr: '' })
   expect(tested.stdout).toMatch(/7 passed/)
 
   const tsc = path.join(cli, 'node_modules/typescript/bin/tsc')
@@ -231,10 +241,14 @@ test('the CLI generates models, factories and migrations that run in workerd', a
   )
 
   await expect(
-    exec(process.execPath, [vitest, 'run', 'test/models/review_test.ts'], {
-      cwd: root,
-      timeout: 20_000,
-    }),
+    exec(
+      process.execPath,
+      [vitest, 'run', 'test/models/review_test.ts', '--maxWorkers=3'],
+      {
+        cwd: root,
+        timeout: 20_000,
+      },
+    ),
   ).rejects.toThrow()
 
   write(

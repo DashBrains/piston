@@ -153,7 +153,28 @@ test('parses file fields on models and forms', () => {
   ])
 })
 
+test('accepts hidden password fields and their limits in the model command', () => {
+  expect(
+    parseFields(['secret:password:required:min=6:max=12'], 'model-command'),
+  ).toMatchObject([
+    { type: 'password', hidden: true, required: true, min: 6, max: 12 },
+  ])
+
+  expect(() => parseFields(['secret:password'], 'model')).toThrow(
+    'Unknown field type',
+  )
+
+  expect(() =>
+    parseFields(['secret:password:unique'], 'model-command'),
+  ).toThrow('Password fields accept required, min and max.')
+
+  expect(() => parseFields(['secret:password:max=5'], 'model-command')).toThrow(
+    'The password minimum must be at most the maximum.',
+  )
+})
+
 test.each([
+  'secret:password',
   'author:references',
   'name:string:unique',
   'status:string:hidden',

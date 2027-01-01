@@ -14,6 +14,7 @@ const scalarTypes = [
 ] as const
 
 type ScalarType = (typeof scalarTypes)[number]
+type FieldContext = 'model-command' | 'model' | 'form' | 'job' | 'channel'
 export type FileMax = number | `${number}kb` | `${number}mb`
 
 interface Field {
@@ -41,12 +42,19 @@ export interface FileField extends Field {
   readonly hidden: boolean
 }
 
+export interface PasswordField extends Field {
+  readonly type: 'password'
+  readonly hidden: true
+  readonly min: number | undefined
+  readonly max: number | undefined
+}
+
 export interface ReferenceField extends Field {
   readonly type: 'references'
   readonly parent: string
 }
 
-export type ValueField = ScalarField | FileField
+export type ValueField = ScalarField | FileField | PasswordField
 export type ParsedField = ValueField | ReferenceField
 
 const objectProperties = new Set(
@@ -63,6 +71,7 @@ const reserved = new Set(
     'reload',
     'destroy',
     'toJSON',
+    'signedToken',
     ...Object.getOwnPropertyNames(Object.prototype),
   ].map(snakeCase),
 )
@@ -85,7 +94,7 @@ const mimeTypePattern =
 
 export function parseFields(
   args: readonly string[],
-  kind: 'model' | 'form' | 'job' | 'channel',
+  kind: FieldContext,
 ): ParsedField[] {
   const names = new Set<string>()
 
@@ -121,10 +130,7 @@ export function parseFields(
   })
 }
 
-function parseField(
-  argument: string,
-  kind: 'model' | 'form' | 'job' | 'channel',
-): ParsedField {
+function parseField(argument: string, kind: FieldContext): ParsedField {
   const [rawName = '', rawType = 'string', ...parts] = splitArgument(argument)
 
   if (!/^[a-z][a-zA-Z0-9]*(?:_[a-zA-Z0-9]+)*$/.test(rawName)) {
@@ -140,16 +146,23 @@ function parseField(
   const [type, parentName] = assignment(rawType)
   const isReference = referenceTypes.some((name) => name === type)
   const isFile = type === 'file' && parentName === undefined
+
+  const modelCommand = kind === 'model-command'
+
+  const isPassword =
+    modelCommand && type === 'password' && parentName === undefined
+
   const scalar = scalarTypes.find((value) => value === type)
 
   if (
     !isReference &&
     !isFile &&
+    !isPassword &&
     (scalar === undefined || parentName !== undefined)
   ) {
     const choices =
-      kind === 'model'
-        ? `${scalarTypes.join(', ')}, file, ${referenceTypes.join(' or ')}`
+      kind === 'model' || modelCommand
+        ? `${scalarTypes.join(', ')}${modelCommand ? ', password' : ''}, file, ${referenceTypes.join(' or ')}`
         : kind === 'form'
           ? `${scalarTypes.join(', ')} or file`
           : `${scalarTypes.slice(0, -1).join(', ')} or ${scalarTypes.at(-1)}`
@@ -237,6 +250,12 @@ function parseField(
       throw new Error(`File fields do not accept the ${key} modifier.`)
     }
 
+    if (isPassword && key !== 'required' && key !== 'min' && key !== 'max') {
+      throw new Error(
+        `Password fields accept required, min and max. Remove the ${key} modifier.`,
+      )
+    }
+
     if (!isFile && (key === 'public' || key === 'mime')) {
       throw new Error(`Only file fields accept the ${key} modifier.`)
     }
@@ -249,6 +268,26 @@ function parseField(
     name,
     required: options.has('required'),
     unique: options.has('unique'),
+  }
+
+  if (isPassword) {
+    const min = textLimit(options.get('min'))
+    const max = textLimit(options.get('max'))
+
+    if ((min ?? 8) > (max ?? 128)) {
+      throw new Error(
+        'The password minimum must be at most the maximum. Set min and max together if you need to change both defaults.',
+      )
+    }
+
+    return {
+      ...common,
+      inputName: name,
+      type: 'password',
+      hidden: true,
+      min,
+      max,
+    }
   }
 
   if (isFile) {
@@ -291,7 +330,12 @@ function parseField(
 
   const rawDefault = options.get('default')
 
-  if (kind !== 'model' && rawDefault !== undefined && common.required) {
+  if (
+    kind !== 'model' &&
+    !modelCommand &&
+    rawDefault !== undefined &&
+    common.required
+  ) {
     throw new Error('Omit required when a field has a default.')
   }
 
@@ -364,15 +408,19 @@ function limit(
   if (type === 'float') return decimal(input)
   if (type === 'integer') return integer(input)
 
-  if (type === 'string' || type === 'text') {
-    const value = integer(input)
-
-    if (value >= 0) return value
-
-    throw new Error('A text length must be zero or greater.')
-  }
+  if (type === 'string' || type === 'text') return textLimit(input)
 
   throw new Error(`${type} fields do not accept min or max.`)
+}
+
+function textLimit(input: string | undefined): number | undefined {
+  if (input === undefined) return undefined
+
+  const value = integer(input)
+
+  if (value >= 0) return value
+
+  throw new Error('A text length must be zero or greater.')
 }
 
 function parseDefault(type: ScalarType, raw: string): FieldValue {

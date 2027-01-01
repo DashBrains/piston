@@ -30,7 +30,7 @@ export async function generateModelFiles(
   options: ModelOptions,
 ): Promise<void> {
   const name = modelName(input, options['force-plural'])
-  const fields = parseFields(arguments_, 'model')
+  const fields = parseFields(arguments_, 'model-command')
   requireStorageForFiles(root, fields)
   const classes = findAppClasses(root)
   const factories = findFactories(root, classes)

@@ -5,7 +5,9 @@ export function inputType(name: string, schema: core.$ZodType): string {
   const def = defOf(unwrap(schema))
 
   if (def.type === 'file') return 'file'
-  if (isPassword(name)) return 'password'
+  // A model's password() field can have any name.
+  if (isPassword(name) || 'password' in unwrap(schema)._zod.bag)
+    return 'password'
 
   switch (def.type) {
     case 'number':

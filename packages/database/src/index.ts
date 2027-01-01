@@ -5,6 +5,7 @@ export {
   datetime,
   float,
   integer,
+  password,
   string,
   text,
 } from './fields/index.js'
@@ -17,6 +18,7 @@ export type {
   Field,
   FieldEffects,
   FieldLocation,
+  Password,
 } from './fields/index.js'
 export type { Updates } from './models/index.js'
 export type { Query } from './queries/index.js'

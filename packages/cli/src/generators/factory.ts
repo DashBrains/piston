@@ -58,7 +58,7 @@ function factoryEntry(
     }
   }
 
-  if (field.type === 'file') {
+  if (field.type === 'file' || field.type === 'password') {
     return { field, expression: sample(field), usesIndex: false }
   }
 
