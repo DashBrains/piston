@@ -1,13 +1,18 @@
 import { type core } from 'zod'
-import { defOf, innerType, toBoolean, unwrap } from '../params/index.js'
+import {
+  defOf,
+  innerType,
+  isPasswordType,
+  toBoolean,
+  unwrap,
+} from '../params/index.js'
 
 export function inputType(name: string, schema: core.$ZodType): string {
   const def = defOf(unwrap(schema))
 
   if (def.type === 'file') return 'file'
   // A model's password() field can have any name.
-  if (isPassword(name) || 'password' in unwrap(schema)._zod.bag)
-    return 'password'
+  if (isPassword(name) || isPasswordType(schema)) return 'password'
 
   switch (def.type) {
     case 'number':

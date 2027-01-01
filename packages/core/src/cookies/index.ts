@@ -94,32 +94,56 @@ class SignedCookies {
 
     if (signed === undefined) return undefined
 
-    const value = await readSigned(this.#c.env, { purpose: 'cookie', signed })
-    const prefix = signedPrefix(name)
+    const text = await readSigned(this.#c.env, { purpose: 'cookie', signed })
 
-    return value?.startsWith(prefix) ? value.slice(prefix.length) : undefined
+    if (text === undefined) return undefined
+
+    // Only set() can have written it.
+    const [signedName, host, value] = JSON.parse(text) as [
+      string,
+      string,
+      string,
+    ]
+
+    return signedName === name && covers(host, this.#hostname())
+      ? value
+      : undefined
   }
 
+  /**
+   * The signature covers the name and the host, so a cookie works only under
+   * its own name and where a browser would send it. One Worker can serve many
+   * hosts.
+   */
   async set(
     name: string,
     value: string,
     options: CookieOptions = {},
   ): Promise<void> {
-    const { expiresIn } = options
+    const { domain, expiresIn } = options
+
+    const host =
+      domain === undefined
+        ? this.#hostname()
+        : `.${domain.replace(/^\./, '').toLowerCase()}`
 
     const signed = await signValue(this.#c.env, {
       purpose: 'cookie',
-      value: signedPrefix(name) + value,
-      ...(expiresIn !== undefined && {
-        expiresAt: Date.now() + parseDuration(expiresIn, 'expiresIn'),
-      }),
+      value: JSON.stringify([name, host, value]),
+      expiresIn,
     })
 
     this.#cookies.set(name, signed, options)
   }
+
+  #hostname(): string {
+    return new URL(this.#c.req.url).hostname
+  }
 }
 
-/** Keeps the value of one cookie from working under another name. */
-function signedPrefix(name: string): string {
-  return `${name}=`
+/** A host that starts with a dot is a domain with everything under it. */
+function covers(host: string, hostname: string): boolean {
+  return host.startsWith('.')
+    ? `.${hostname}`.endsWith(host)
+    : hostname === host
 }

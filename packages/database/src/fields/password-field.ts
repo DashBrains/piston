@@ -13,7 +13,7 @@ import {
   savedPassword,
   storedText,
 } from './password.js'
-import { required, requiredMessage } from './required.js'
+import { requiredMessage } from './required.js'
 
 const column = customType<{ data: Password; driverData: string }>({
   dataType: () => 'text',
@@ -93,15 +93,10 @@ export class PasswordField<B extends SQLiteColumnBuilderBase> {
     const { min, max } = this.#rules
 
     const schema = string(requiredMessage)
-      .min(min, {
-        error: ({ input }) =>
-          input === '' && min === 1
-            ? required
-            : `Must have at least ${characters(min)}`,
-      })
+      .min(min, `Must have at least ${characters(min)}`)
       .max(max, `Must have at most ${characters(max)}`)
 
-    // Tells the form builder to hide what the visitor types.
+    // Forms hide what the visitor types, and a blank one changes nothing.
     Object.assign(schema._zod.bag, { password: true })
 
     return schema

@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { type Duration, parseDuration } from '@pistonjs/core/duration'
+import { type Duration } from '@pistonjs/core/duration'
 import { readSigned, signValue } from '@pistonjs/core/signing'
 import { keyForPublicPath, pathForPublicKey } from './file-keys.js'
 import { StoredFileNotFound, fileResponse } from './files/index.js'
@@ -92,12 +92,10 @@ export async function temporaryFileURL(
     throw new Error('Save the file before calling temporaryUrl().')
   }
 
-  const milliseconds = parseDuration(expiresIn, 'temporaryUrl() expiresIn')
-
   const signed = await signValue(env, {
     purpose: 'file-link',
     value: key,
-    expiresAt: Date.now() + milliseconds,
+    expiresIn,
   })
 
   return `${path}/${temporaryPrefix}${signed}`

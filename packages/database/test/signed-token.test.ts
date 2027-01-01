@@ -94,25 +94,16 @@ test('binds a token to saved database values and ignores in-memory edits', async
   member.birthday = new Date('2020-01-01')
 
   const token = await member.signedToken(purpose, options)
-  const payload = await readSigned(env, { purpose: 'token', signed: token })
+  const text = await readSigned(env, { purpose: 'token', signed: token })
 
   const row = await d1
     .prepare('select birthday, password from members where id = ?')
     .bind(member.id)
     .first()
 
-  const raw = JSON.stringify([row?.birthday, row?.password])
-
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(raw),
-  )
-
-  expect(payload).toContain(
-    btoa(String.fromCharCode(...new Uint8Array(digest))),
-  )
-
-  expect(payload).not.toContain(String(row?.password))
+  // Everything in a token can be read, so it holds neither value.
+  expect(text).not.toContain(String(row?.birthday))
+  expect(text).not.toContain(String(row?.password))
 
   const fresh = await Member.find(member.id)
   await fresh.update({ label: 'a different field' })

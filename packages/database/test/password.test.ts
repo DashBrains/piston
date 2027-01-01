@@ -198,6 +198,45 @@ test('authenticates with exactly one hash for correct, wrong, absent and null pa
   expect(Model).not.toHaveProperty('authenticateBy')
 })
 
+test('keeps the saved password when an edit form sends a blank one', async () => {
+  class PasswordController extends Controller {}
+
+  const account = await Account.create({ email, password: plain })
+  const guest = await Guest.create({ email, secret: plain })
+  const app = new Hono<{ Bindings: Cloudflare.Env }>()
+
+  app.post('/', async (context) => {
+    const { params } = new PasswordController(context)
+    await account.update(await params.permit(account, 'email', 'password'))
+    await guest.update(await params.permit(guest, 'email', 'secret'))
+
+    return context.body(null, 204)
+  })
+
+  const response = await app.request('/', {
+    method: 'POST',
+    body: new URLSearchParams({
+      email: 'new@example.test',
+      password: '',
+      secret: '',
+    }),
+  })
+
+  expect(response.status).toBe(204)
+
+  const [savedAccount, savedGuest] = [
+    await Account.find(account.id),
+    await Guest.find(guest.id),
+  ]
+
+  expect(savedAccount.email).toBe('new@example.test')
+  expect(await savedAccount.password.matches(plain)).toBe(true)
+  expect(await savedGuest.secret?.matches(plain)).toBe(true)
+
+  await savedGuest.update({ secret: null })
+  expect((await Guest.find(guest.id)).secret).toBeNull()
+})
+
 test('permits the original text and never shows a password field of another name', async () => {
   class PasswordController extends Controller {}
 
@@ -231,6 +270,10 @@ test('permits the original text and never shows a password field of another name
     app.request('/', { method: 'POST', body: new URLSearchParams({ secret }) })
 
   expect((await send(plain)).status).toBe(204)
+
+  const blank = await send('')
+  expect(await blank.json()).toEqual({ secret: ['Required'] })
+
   const tooLong = await send('x'.repeat(15))
   expect(tooLong.status).toBe(422)
 

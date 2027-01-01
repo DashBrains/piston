@@ -141,6 +141,32 @@ test('reads a signed cookie only under its own name and until it expires', async
   expect(await read('forever', pair(forever))).toBe('kept')
 })
 
+test('reads a signed cookie only on its own host or under its domain', async () => {
+  const [host, domain] = await sentCookies(async ({ cookies }) => {
+    await cookies.signed.set('host', '12')
+    await cookies.signed.set('domain', '12', { domain: 'App.test' })
+  })
+
+  const cookie = `${pair(host)}; ${pair(domain)}`
+
+  const read = async (url: string) => {
+    const response = await run(
+      async ({ cookies }) => [
+        (await cookies.signed.get('host')) ?? null,
+        (await cookies.signed.get('domain')) ?? null,
+      ],
+      { url, cookie },
+    )
+
+    return response.json()
+  }
+
+  expect(await read('https://app.test/')).toEqual(['12', '12'])
+  expect(await read('https://shop.app.test/')).toEqual([null, '12'])
+  expect(await read('https://other.test/')).toEqual([null, null])
+  expect(await read('https://notapp.test/')).toEqual([null, null])
+})
+
 test('names the missing SECRET_KEY, and needs none to find no cookie', async () => {
   const answer = async (
     action: (controller: Controller) => Promise<unknown>,
@@ -164,7 +190,7 @@ test('names the missing SECRET_KEY, and needs none to find no cookie', async () 
   const missing = 'This Worker has no SECRET_KEY'
 
   expect(await answer(read)).toBeNull()
-  expect(await answer(read, 'session=12')).toContain(missing)
+  expect(await answer(read, `session=a.${'a'.repeat(43)}`)).toContain(missing)
 
   expect(
     await answer(({ cookies }) => cookies.signed.set('session', '12')),

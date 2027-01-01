@@ -1,14 +1,45 @@
 import { decodeBase64Url, encodeBase64Url } from 'hono/utils/encode'
+import { type Duration, parseDuration } from '../duration/index.js'
 
 /**
  * What a signature is for. Each purpose has its own key, so a signed cookie is
  * never a valid token.
  */
-export type SigningPurpose = 'cookie' | 'file-link' | 'token'
+export type SigningPurpose = 'cookie' | 'file-link' | 'token' | 'token-state'
 
 const algorithm = { name: 'HMAC', hash: 'SHA-256' } as const
 const shortestSecret = 32
 const utf8 = new TextEncoder()
+
+/** Returns only the signature, for a text that `verify()` is given again. */
+export async function sign(
+  env: object,
+  purpose: SigningPurpose,
+  text: string,
+): Promise<string> {
+  const key = await signingKey(currentSecret(env), purpose)
+
+  return encode(await crypto.subtle.sign(algorithm, key, utf8.encode(text)))
+}
+
+export async function verify(
+  env: object,
+  purpose: SigningPurpose,
+  text: string,
+  signature: string,
+): Promise<boolean> {
+  const bytes = decodeBase64Url(signature)
+
+  for (const secret of [currentSecret(env), ...previousSecrets(env)]) {
+    const key = await signingKey(secret, purpose)
+
+    if (await crypto.subtle.verify(algorithm, key, bytes, utf8.encode(text))) {
+      return true
+    }
+  }
+
+  return false
+}
 
 /**
  * Signs a value that anyone can read and nobody can change. The value must say
@@ -20,26 +51,21 @@ export async function signValue(
   {
     purpose,
     value,
-    expiresAt,
+    expiresIn,
   }: {
     readonly purpose: SigningPurpose
     readonly value: string
-    readonly expiresAt?: number
+    readonly expiresIn?: Duration | undefined
   },
 ): Promise<string> {
-  const payload = encode(
-    utf8.encode(JSON.stringify([value, expiresAt ?? null])).buffer,
-  )
+  const expiresAt =
+    expiresIn === undefined
+      ? null
+      : Date.now() + parseDuration(expiresIn, 'expiresIn')
 
-  const key = await signingKey(currentSecret(env), purpose)
+  const payload = encode(utf8.encode(JSON.stringify([value, expiresAt])).buffer)
 
-  const signature = await crypto.subtle.sign(
-    algorithm,
-    key,
-    utf8.encode(payload),
-  )
-
-  return `${payload}.${encode(signature)}`
+  return `${payload}.${await sign(env, purpose, payload)}`
 }
 
 /** Returns the signed value, or nothing when it is false or too old. */
@@ -50,29 +76,17 @@ export async function readSigned(
     signed,
   }: { readonly purpose: SigningPurpose; readonly signed: string },
 ): Promise<string | undefined> {
-  const secrets = [currentSecret(env), ...previousSecrets(env)]
-  const [, payload, encoded] = /^([\w-]+)\.([\w-]{43})$/.exec(signed) ?? []
+  const [, payload, signature] = /^([\w-]+)\.([\w-]{43})$/.exec(signed) ?? []
 
-  if (payload === undefined || encoded === undefined) return undefined
+  if (payload === undefined || signature === undefined) return undefined
+  if (!(await verify(env, purpose, payload, signature))) return undefined
 
-  const signature = decodeBase64Url(encoded)
-  const signedBytes = utf8.encode(payload)
+  // Only signValue() can have written it.
+  const [value, expiresAt] = JSON.parse(
+    new TextDecoder().decode(decodeBase64Url(payload)),
+  ) as [string, number | null]
 
-  for (const secret of secrets) {
-    const key = await signingKey(secret, purpose)
-
-    if (!(await crypto.subtle.verify(algorithm, key, signature, signedBytes)))
-      continue
-
-    // Only signValue() can have written it.
-    const [value, expiresAt] = JSON.parse(
-      new TextDecoder().decode(decodeBase64Url(payload)),
-    ) as [string, number | null]
-
-    return expiresAt === null || Date.now() < expiresAt ? value : undefined
-  }
-
-  return undefined
+  return expiresAt === null || Date.now() < expiresAt ? value : undefined
 }
 
 /** Cookies and links read better without the padding, which decoding ignores. */

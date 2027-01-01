@@ -138,12 +138,14 @@ function replaceResponse(
   // there is no old response.
   c.res = undefined
 
-  c.res = new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    webSocket: response.webSocket,
-    headers,
-  })
+  // Copying the response keeps what no property shows, such as whether its body
+  // is already compressed.
+  const copy = new Response(response.body, response)
+
+  for (const name of [...copy.headers.keys()]) copy.headers.delete(name)
+  for (const [name, value] of headers) copy.headers.append(name, value)
+
+  c.res = copy
 
   return c.res
 }

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { readSigned, signValue } from '../src/signing/index.js'
+import { readSigned, sign, signValue, verify } from '../src/signing/index.js'
 
 const secret = 'a test secret with more than 32 characters'
 const env = { SECRET_KEY: secret }
@@ -51,7 +51,7 @@ it('refuses a value from the moment it expires', async () => {
   const signed = await signValue(env, {
     purpose: 'token',
     value: 'user 1',
-    expiresAt: 2000,
+    expiresIn: '1 second',
   })
 
   vi.setSystemTime(1999)
@@ -87,6 +87,16 @@ it('still reads what the previous secret signed after a replacement', async () =
   ).resolves.toBeUndefined()
 })
 
+it('signs a text that is not sent along, under the current or previous secret', async () => {
+  const signature = await sign(env, 'token-state', '4821')
+  const replaced = { SECRET_KEY: nextSecret, SECRET_KEY_PREVIOUS: secret }
+
+  expect(await verify(env, 'token-state', '4821', signature)).toBe(true)
+  expect(await verify(replaced, 'token-state', '4821', signature)).toBe(true)
+  expect(await verify(env, 'token-state', '4822', signature)).toBe(false)
+  expect(await verify(env, 'token', '4821', signature)).toBe(false)
+})
+
 it('names a secret that is missing or short', async () => {
   const value = { purpose: 'cookie', value: 'a' } as const
 
@@ -95,7 +105,7 @@ it('names a secret that is missing or short', async () => {
   )
 
   await expect(
-    readSigned({}, { purpose: 'cookie', signed: 'a' }),
+    readSigned({}, { purpose: 'cookie', signed: `a.${'a'.repeat(43)}` }),
   ).rejects.toThrow('This Worker has no SECRET_KEY')
 
   await expect(signValue({ SECRET_KEY: 'short' }, value)).rejects.toThrow(

@@ -164,14 +164,12 @@ test('temporary links require a saved file and a valid duration', async () => {
       expiresIn: '15min',
     }),
   ).rejects.toThrow(
-    'temporaryUrl() expiresIn must be a whole number of seconds, minutes, hours or days.',
+    'expiresIn must be a whole number of seconds, minutes, hours or days.',
   )
 
   await expect(
     invoice.pdf.temporaryUrl({ expiresIn: '1000000000000 days' }),
-  ).rejects.toThrow(
-    'temporaryUrl() expiresIn is too long. Use a shorter duration.',
-  )
+  ).rejects.toThrow('expiresIn is too long. Use a shorter duration.')
 })
 
 test('the outer Worker serves a private file linked by a Durable Object', async () => {

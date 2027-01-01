@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
-import { type Duration, parseDuration } from '@pistonjs/core/duration'
-import { readSigned, signValue } from '@pistonjs/core/signing'
-import { eq, getTableColumns, getTableName, sql } from 'drizzle-orm'
+import { type Duration } from '@pistonjs/core/duration'
+import { readSigned, sign, signValue, verify } from '@pistonjs/core/signing'
+import { eq, getTableColumns, sql } from 'drizzle-orm'
 import { objectConnection, runQuery } from '../connection/index.js'
 import {
   RecordNotFound,
@@ -17,16 +17,12 @@ export interface SignedTokenOptions<Field extends string> {
 
 interface Token {
   readonly model: string
-  readonly table: string
   /** The Durable Object that holds the record, or null for D1. */
   readonly object: string | null
   readonly id: number
   readonly purpose: string
   readonly fields: readonly string[]
-  readonly fingerprint: string
 }
-
-const utf8 = new TextEncoder()
 
 export async function signRecord(
   model: Source,
@@ -34,7 +30,6 @@ export async function signRecord(
   purpose: string,
   { expiresIn, untilChanged = [] }: SignedTokenOptions<string>,
 ): Promise<string> {
-  const expiresAt = Date.now() + parseDuration(expiresIn, 'expiresIn')
   const fields = [...untilChanged]
   const { definedFields = {} } = model
 
@@ -56,13 +51,14 @@ export async function signRecord(
     id,
     purpose,
     fields,
-    fingerprint: await fingerprint(saved.values, fields),
   }
+
+  const state = await sign(env, 'token-state', stateOf(token, saved.values))
 
   return signValue(env, {
     purpose: 'token',
-    value: JSON.stringify(token),
-    expiresAt,
+    value: JSON.stringify([token, state]),
+    expiresIn,
   })
 }
 
@@ -78,14 +74,13 @@ export async function findSignedRecord(
   if (value === undefined) return null
 
   // Only signRecord() can have written it.
-  const token = JSON.parse(value) as Token
+  const [token, state] = JSON.parse(value) as [Token, string]
   const { id, fields } = token
   const scope = tokenScope(model)
 
   if (
     token.purpose !== purpose ||
     token.model !== scope.model ||
-    token.table !== scope.table ||
     token.object !== scope.object
   ) {
     return null
@@ -100,20 +95,21 @@ export async function findSignedRecord(
 
   const saved = await tokenRow(model, id, fields)
 
-  if (
-    saved === undefined ||
-    (await fingerprint(saved.values, fields)) !== token.fingerprint
-  ) {
-    return null
-  }
+  if (saved === undefined) return null
 
-  return model[loadRow](saved.row)
+  const isCurrent = await verify(
+    env,
+    'token-state',
+    stateOf(token, saved.values),
+    state,
+  )
+
+  return isCurrent ? model[loadRow](saved.row) : null
 }
 
 function tokenScope(model: Source) {
   return {
     model: model.name,
-    table: getTableName(model.table),
     object: objectConnection(model)?.id.toString() ?? null,
   }
 }
@@ -139,16 +135,13 @@ async function tokenRow(model: Source, id: number, fields: readonly string[]) {
   return saved
 }
 
-async function fingerprint(
+/**
+ * The saved values that end the token when they change. Only their signature
+ * goes into the token, where anyone could guess a short value from a plain hash.
+ */
+function stateOf(
+  token: Token,
   values: Readonly<Record<string, unknown>>,
-  fields: readonly string[],
-): Promise<string> {
-  const saved = fields.map((field) => values[field])
-
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    utf8.encode(JSON.stringify(saved)),
-  )
-
-  return btoa(String.fromCharCode(...new Uint8Array(digest)))
+): string {
+  return JSON.stringify([token, token.fields.map((field) => values[field])])
 }
