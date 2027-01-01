@@ -1,5 +1,10 @@
 import { type Params } from '@pistonjs/core'
-import { type FileField, file } from '@pistonjs/storage/fields'
+import {
+  type FileDetails,
+  type FileField,
+  type PublicFileDetails,
+  file,
+} from '@pistonjs/storage/fields'
 import { expectTypeOf } from 'vitest'
 
 export const requiredFile = file().required()
@@ -20,10 +25,12 @@ void permittedFiles
 async function publicAndPrivateFiles(invoice: Invoice): Promise<void> {
   expectTypeOf(removeUnusedFiles(Invoice)).toEqualTypeOf<Promise<number>>()
   expectTypeOf(invoice.note).toEqualTypeOf<PublicStoredFile | null>()
-  expectTypeOf(invoice.toJSON().note?.url).toEqualTypeOf<string | undefined>()
+  expectTypeOf(invoice.toJSON().pdf).toEqualTypeOf<FileDetails>()
+  expectTypeOf(invoice.toJSON().note).toEqualTypeOf<PublicFileDetails | null>()
   const gallery = await Gallery.create({ name: 'types' })
   const photo = await gallery.photo(1)
-  expectTypeOf(photo.previewImage?.url).toEqualTypeOf<string | undefined>()
+  expectTypeOf(photo.image).toEqualTypeOf<FileDetails>()
+  expectTypeOf(photo.previewImage).toEqualTypeOf<PublicFileDetails | null>()
   // @ts-expect-error Private RPC file details have no URL.
   void photo.image.url
   // @ts-expect-error Private fields expose no URL.

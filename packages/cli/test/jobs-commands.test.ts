@@ -264,6 +264,42 @@ test('jobs failed reports missing FailedJob, empty state, one-line rows without 
 })
 
 test('jobs retry runs selected and --all failed jobs with follow-ups and keeps failing records', async () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(root, 'package.json'), 'utf8'),
+  ) as { dependencies: Record<string, string> }
+
+  manifest.dependencies['@pistonjs/storage'] = 'workspace:*'
+  write('package.json', JSON.stringify(manifest))
+
+  write(
+    'config/routes.ts',
+    "export default routes((r) => r.use(publicFiles('/retry-media')))\n",
+  )
+
+  write(
+    'app/models/post.ts',
+    `export class Post extends ApplicationModel.fields({
+  title: string().required(),
+  attachment: file().public(),
+}) {}
+`,
+  )
+
+  write(
+    'app/jobs/record_post_url_job.ts',
+    `export class RecordPostUrlJob extends ApplicationJob.args({}) {
+  async perform(): Promise<void> {
+    const post = await Post.create({
+      title: 'From retry all',
+      attachment: new File(['from retry'], 'attachment.txt', { type: 'text/plain' }),
+    })
+    if (post.attachment === null) throw new Error('The post has no attachment.')
+    await post.update({ title: post.attachment.url() })
+  }
+}
+`,
+  )
+
   await setupJobsApp()
 
   expect((await run('jobs', 'retry')).status).toBe(2)
@@ -331,8 +367,8 @@ test('jobs retry runs selected and --all failed jobs with follow-ups and keeps f
 
   const secondGoodId = await insertFailedJob({
     messageId: 'msg-good-2',
-    job: 'CreatePostJob',
-    args: { title: 'From retry all' },
+    job: 'RecordPostUrlJob',
+    args: {},
     errorName: 'Error',
     errorMessage: 'temporary',
     errorStack: null,
@@ -344,7 +380,7 @@ test('jobs retry runs selected and --all failed jobs with follow-ups and keeps f
   expect(allWithFailure.status).toBe(1)
 
   expect(allWithFailure.stdout).toContain(
-    `Retried #${secondGoodId} (CreatePostJob).`,
+    `Retried #${secondGoodId} (RecordPostUrlJob).`,
   )
 
   expect(allWithFailure.stderr).toContain(`Failed #${badId} (CreatePostJob):`)
@@ -362,6 +398,10 @@ test('jobs retry runs selected and --all failed jobs with follow-ups and keeps f
   ).toEqual([
     { title: 'Retried post' },
     { title: 'Child post' },
-    { title: 'From retry all' },
+    {
+      title: expect.stringMatching(
+        /^\/retry-media\/posts\/attachment\/[0-9a-f-]{36}$/,
+      ),
+    },
   ])
 }, 60_000)

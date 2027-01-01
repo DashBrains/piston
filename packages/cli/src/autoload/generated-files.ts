@@ -68,7 +68,10 @@ export async function writeGeneratedFiles(
         objectMigrations,
       ),
     }),
-    [classesFile]: renderClasses(classes),
+    [classesFile]: renderClasses(
+      classes,
+      database && packages.has(storagePackage),
+    ),
     [loadedClassesFile]: renderLoadedClasses(classes),
     // Not a .d.ts file, because skipLibCheck hides errors in those.
     [`${folder}/names.ts`]: renderNames(
@@ -224,15 +227,29 @@ function renderObjects(
   ].join('\n')
 }
 
-export function renderClasses(classes: AppClasses): string {
+export function renderClasses(
+  classes: AppClasses,
+  fileModels: boolean,
+): string {
+  const values = `{ ${[...classes.keys()].join(', ')} }`
+
   return [
     generatedNotice,
     `import { setClasses } from './loaded-classes.js'`,
+    ...(fileModels
+      ? [`import { connectFileModels } from '@pistonjs/storage/fields'`]
+      : []),
     ...[...classes].map(
       ([name, file]) => `import { ${name} } from '${importPath(file)}'`,
     ),
     '',
-    `setClasses({ ${[...classes.keys()].join(', ')} })`,
+    ...(fileModels
+      ? [
+          `const classes = ${values}`,
+          'setClasses(classes)',
+          'connectFileModels(classes)',
+        ]
+      : [`setClasses(${values})`]),
     '',
   ].join('\n')
 }

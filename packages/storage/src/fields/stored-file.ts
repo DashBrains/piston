@@ -1,4 +1,5 @@
 import { bucket } from '../bucket.js'
+import { pathForPublicKey } from '../file-keys.js'
 import {
   StoredFileNotFound,
   claimedType,
@@ -30,14 +31,17 @@ export const fromFile = Symbol('fromFile')
 export const fromMetadata = Symbol('fromMetadata')
 export const pendingFile = Symbol('pendingFile')
 export const fileVisibility = Symbol('fileVisibility')
+export const savedKey = Symbol('savedKey')
 export const storedMetadata = Symbol('storedMetadata')
 
 /** A model file. Its key and checksum become available after the first save. */
 export class StoredFile {
   readonly #state: FileState
+  readonly #copyOnSave: boolean
 
-  protected constructor(state: FileState) {
+  protected constructor(state: FileState, copyOnSave = false) {
     this.#state = state
+    this.#copyOnSave = copyOnSave
   }
 
   static [fromFile](
@@ -72,11 +76,25 @@ export class StoredFile {
   }
 
   [fileVisibility](isPublic: boolean): StoredFile {
-    if (isPublic === this instanceof PublicStoredFile) return this
+    const key = this.key
+
+    const copyOnSave =
+      key !== undefined && (pathForPublicKey(key) !== undefined) !== isPublic
+
+    if (
+      isPublic === this instanceof PublicStoredFile &&
+      copyOnSave === this.#copyOnSave
+    )
+      return this
 
     const kind = isPublic ? PublicStoredFile : StoredFile
 
-    return new kind(this.#state)
+    return new kind(this.#state, copyOnSave)
+  }
+
+  [savedKey](): string | undefined {
+    // An explicit assignment across visibilities stages a copy of the source.
+    return this.#copyOnSave ? undefined : this.key
   }
 
   get key(): string | undefined {

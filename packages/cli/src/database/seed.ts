@@ -60,7 +60,8 @@ export function startSeedServer(root: string): Promise<LocalWorker> {
   return startLocalWorker(root, {
     entry: seedEntry,
     cacheName: 'piston-seeds',
-    render: () => renderSeedWorker(`/${seedFile}`, withJobs),
+    render: (loadRoutes) =>
+      renderSeedWorker(`/${seedFile}`, withJobs, loadRoutes),
     warmup: [`/${seedFile}`],
   })
 }
@@ -92,7 +93,11 @@ export async function runSeeds(root: string): Promise<void> {
 }
 
 /** Runs `db/seeds.ts` once on `POST /__piston_seed__` and runs enqueued jobs. */
-function renderSeedWorker(seedPath: string, withJobs: boolean): string {
+function renderSeedWorker(
+  seedPath: string,
+  withJobs: boolean,
+  loadRoutes: string,
+): string {
   const imports = [
     `import ${JSON.stringify(`/${classesFile}`)}`,
     ...(withJobs
@@ -115,7 +120,7 @@ function renderSeedWorker(seedPath: string, withJobs: boolean): string {
 
   return [
     ...imports,
-    renderCaptureError(),
+    renderCaptureError(loadRoutes),
     'let ran = false',
     'export default {',
     '  async fetch(request) {',

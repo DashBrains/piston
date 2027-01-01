@@ -6,15 +6,20 @@ import { bucket } from '../src/index.js'
 import { pdf } from './file-fixture.js'
 
 class Document extends Model.fields({ file: file().required() }) {}
+class ArchivedDocument extends Model.fields({ file: file().required() }) {}
 
-const tables = objectTables({ name: 'FileStore', models: [Document] }, [
-  {
-    name: 'create_documents',
-    queries: [
-      'CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
-    ],
-  },
-])
+const tables = objectTables(
+  { name: 'FileStore', models: [Document, ArchivedDocument] },
+  [
+    {
+      name: 'create_documents',
+      queries: [
+        'CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
+        'CREATE TABLE archived_documents (id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
+      ],
+    },
+  ],
+)
 
 export class FileStore extends DurableObject<unknown> {
   constructor(ctx: DurableObjectState, environment: unknown) {

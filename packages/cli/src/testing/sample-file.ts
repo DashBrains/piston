@@ -75,6 +75,11 @@ const aliases = new Map([
   ['audio/x-aac', 'audio/aac'],
 ])
 
+export const sampleSignatureTypes: readonly string[] = [
+  ...samples.keys(),
+  ...aliases.keys(),
+]
+
 const textExtensions = new Map([
   ['application/json', 'json'],
   ['application/xml', 'xml'],
@@ -88,8 +93,22 @@ const textExtensions = new Map([
 ])
 
 /** Makes a small upload fixture with the requested content type. */
-export function sampleFile(type = 'text/plain', name?: string): File {
+export function sampleFile(
+  type: `${string}/${string}` = 'text/plain',
+  name?: string,
+): File {
   const mediaType = type.split(';', 1)[0]?.trim().toLowerCase() ?? ''
+
+  if (!/^[!#$%&'*+.^_`|~0-9a-z-]+\/[!#$%&'*+.^_`|~0-9a-z-]+$/.test(mediaType)) {
+    throw new TypeError(
+      "Give sampleFile() a MIME type such as sampleFile('image/png').",
+    )
+  }
+
+  if (name?.trim() === '') {
+    throw new TypeError('Give sampleFile() a non-empty name or omit it.')
+  }
+
   const sample = samples.get(aliases.get(mediaType) ?? mediaType)
 
   const [extension, contents] = sample ?? [

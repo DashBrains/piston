@@ -125,14 +125,14 @@ export async function retryFailedJobs(
   }
 }
 
-function renderRetryWorker(): string {
+function renderRetryWorker(loadRoutes: string): string {
   return [
     `import ${JSON.stringify(`/${classesFile}`)}`,
     `import { enqueueJob } from '@pistonjs/jobs'`,
     `import { runQueuedJob } from '@pistonjs/jobs/worker'`,
     `import * as classes from ${JSON.stringify(`/${loadedClassesFile}`)}`,
     `import { runJobs, withRecordedJobs } from ${JSON.stringify(recordedJobsModule)}`,
-    renderCaptureError(),
+    renderCaptureError(loadRoutes),
     'export default {',
     '  async fetch(request) {',
     '    const { pathname } = new URL(request.url)',
