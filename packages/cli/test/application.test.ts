@@ -111,14 +111,16 @@ test('the production build runs and keeps every class name', async () => {
     '.cloudflare/output/v1/workers/default/worker.config.json',
   )
 
-  expect(workerConfig).not.toMatch(/JOBS|FAILED_JOBS|"type":"queue"|"exports"/)
+  expect(workerConfig).not.toMatch(
+    /BUCKET|JOBS|FAILED_JOBS|"type":"r2"|"type":"queue"|"exports"/,
+  )
 
   expect(generated('.piston/worker.ts')).not.toMatch(
     /createJobConsumer|queue:|@pistonjs\/objects|registerObjectErrors/,
   )
 
   expect(generated('.piston/names.ts')).not.toMatch(
-    /@pistonjs\/jobs|FAILED_JOBS|@pistonjs\/objects|durableNamespaces/,
+    /@pistonjs\/jobs|FAILED_JOBS|@pistonjs\/objects|durableNamespaces|@pistonjs\/storage|BUCKET|StoredFile/,
   )
 })
 

@@ -77,6 +77,7 @@ function renderPackageJson(options: TemplateOptions): string {
     '@pistonjs/database': piston.database,
     '@pistonjs/jobs': piston.jobs,
     '@pistonjs/objects': piston.objects,
+    '@pistonjs/storage': piston.storage,
     'drizzle-orm': peers['drizzle-orm'],
     hono: peers.hono,
     zod: peers.zod,

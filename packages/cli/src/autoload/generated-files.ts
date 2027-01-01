@@ -12,13 +12,13 @@ import { type Migration, readObjectMigrations } from '../migrations/read.js'
 import { scheduleFile } from '../schedules/read.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
 import { type AppClasses } from './app-classes.js'
+import { generatedNotice, importPath, renderNames } from './names-file.js'
 import { findObjectClasses } from './objects.js'
-import { typeDeclarationsFor } from './piston-names.js'
 import { renderRuntimeTypes } from './runtime-types.js'
 
+export { generatedNotice }
+
 const folder = '.piston'
-export const generatedNotice =
-  '// Written by Piston. Do not edit or commit this file.'
 
 /** The Worker's entry, relative to the application's root. */
 export const workerEntry = `${folder}/worker.ts`
@@ -244,92 +244,6 @@ export function renderLoadedClasses(classes: AppClasses): string {
     '}',
     '',
   ].join('\n')
-}
-
-/**
- * Lists the autoloaded names. An import alias carries a class, its type and its
- * type parameters, so nothing else about the class is generated. `GlobalProps`
- * gives `exports.default` its type in `cloudflare:workers`.
- */
-function renderNames(
-  classes: AppClasses,
-  packages: ReadonlySet<string>,
-  pistonNames: ReadonlyMap<string, string>,
-  hasCloudflareConfig: boolean,
-): string {
-  const sources = new Map(pistonNames)
-  for (const [name, file] of classes) sources.set(name, importPath(file))
-
-  const databaseType = classes.has('D1Database')
-    ? 'CloudflareD1Database'
-    : 'D1Database'
-
-  const queueType = classes.has('Queue') ? 'CloudflareQueue' : 'Queue'
-
-  const bindings = [
-    ...(packages.has(databasePackage) ? [`      DB: ${databaseType}`] : []),
-    ...(packages.has(jobsPackage)
-      ? [
-          `      JOBS: ${queueType}<import('@pistonjs/jobs/worker').JobMessage>`,
-          `      FAILED_JOBS: ${queueType}<import('@pistonjs/jobs/worker').FailedJobMessage>`,
-        ]
-      : []),
-  ]
-
-  const frameworkBindings = [
-    ...(packages.has(databasePackage) ? ["'DB'"] : []),
-    ...(packages.has(jobsPackage) ? ["'JOBS'", "'FAILED_JOBS'"] : []),
-  ]
-
-  const omit = frameworkBindings.join(' | ') || 'never'
-
-  return [
-    ...globalNames(sources),
-    ...typeDeclarationsFor(packages),
-    '  namespace Cloudflare {',
-    ...(hasCloudflareConfig || bindings.length > 0
-      ? [
-          hasCloudflareConfig
-            ? `    interface Env extends Omit<import('@pistonjs/cli/config').ConfigEnv<typeof import('${importPath(cloudflareConfigFile)}').default>, ${omit}> {`
-            : '    interface Env {',
-          ...bindings,
-          '    }',
-        ]
-      : []),
-    '    interface GlobalProps {',
-    `      mainModule: typeof import('./worker.js')`,
-    ...(packages.has(objectsPackage)
-      ? [
-          `      durableNamespaces: Exclude<keyof typeof import('./worker.js'), 'default'>`,
-        ]
-      : []),
-    '    }',
-    '  }',
-    '}',
-    '',
-  ].join('\n')
-}
-
-export function globalNames(sources: ReadonlyMap<string, string>): string[] {
-  const modules = [...new Set(sources.values())]
-
-  return [
-    generatedNotice,
-    ...modules.map(
-      (from, index) => `import * as module${index} from '${from}'`,
-    ),
-    '',
-    'declare global {',
-    ...[...sources].map(
-      ([name, from]) =>
-        `  export import ${name} = module${modules.indexOf(from)}.${name}`,
-    ),
-  ]
-}
-
-/** TypeScript and Vite resolve the output extension to the source file. */
-function importPath(file: string): string {
-  return `../${file.replace(/\.tsx?$/, '.js')}`
 }
 
 export function writeIfChanged(file: string, content: string): void {

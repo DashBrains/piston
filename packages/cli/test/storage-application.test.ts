@@ -1,0 +1,329 @@
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import path from 'node:path'
+import { type PreviewServer, createBuilder, preview } from 'vite'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { writeTypes } from '../src/autoload/index.js'
+import { piston } from '../src/vite/index.js'
+import { bin, fixtures, runPiston } from './support/models-fixture.js'
+
+const pluginPath = path.join(import.meta.dirname, '../dist/vite/index.js')
+
+let root = ''
+let server: PreviewServer | undefined
+const runningProcesses: ChildProcess[] = []
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(fixtures, 'copy-storage-'))
+  const fixture = path.join(fixtures, 'storage')
+
+  for (const entry of ['app', 'config', 'package.json', 'tsconfig.json']) {
+    cpSync(path.join(fixture, entry), path.join(root, entry), {
+      recursive: true,
+    })
+  }
+})
+
+afterEach(async () => {
+  for (const child of runningProcesses.splice(0)) {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGKILL')
+      await once(child, 'close').catch(() => {})
+    }
+  }
+
+  await server?.close()
+  server = undefined
+  rmSync(root, { recursive: true, force: true })
+})
+
+function settings(folder = root) {
+  return {
+    root: folder,
+    configFile: false as const,
+    logLevel: 'silent' as const,
+    plugins: [piston()],
+  }
+}
+
+function read(file: string): string {
+  return readFileSync(path.join(root, file), 'utf8')
+}
+
+async function startDevProcess(dir: string) {
+  writeFileSync(
+    path.join(dir, 'vite.config.ts'),
+    `import { piston } from ${JSON.stringify(pluginPath)}\nexport default { plugins: [piston()] }\n`,
+  )
+
+  const child = spawn(
+    process.execPath,
+    [bin, 'dev', '--port', '0', '--host', '127.0.0.1'],
+    {
+      cwd: dir,
+      env: { ...process.env, NO_COLOR: '1' },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    },
+  )
+
+  runningProcesses.push(child)
+
+  let out = ''
+  let err = ''
+
+  child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
+    out += chunk
+  })
+
+  child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+    err += chunk
+  })
+
+  let url = ''
+
+  await vi.waitFor(
+    () => {
+      if (child.exitCode !== null) {
+        throw new Error(
+          `piston dev exited early with ${child.exitCode}:\n${out}\n${err}`,
+        )
+      }
+
+      const match = /Local:\s+(https?:\/\/[^\s]+)/.exec(out)
+
+      if (!match?.[1]) throw new Error('Waiting for dev server URL.')
+
+      url = match[1]
+    },
+    { timeout: 20_000, interval: 100 },
+  )
+
+  return {
+    url,
+    async stop(signal: NodeJS.Signals = 'SIGINT') {
+      if (child.exitCode !== null) return child.exitCode
+
+      child.kill(signal)
+      const [code] = (await once(child, 'close')) as [number | null]
+
+      return code
+    },
+  }
+}
+
+async function putBlob(baseUrl: string, key: string, body: string) {
+  const response = await fetch(new URL(`/blobs/${key}`, baseUrl), {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ body }),
+  })
+
+  if (!response.ok) throw new Error(`PUT answered ${response.status}.`)
+
+  return response.json()
+}
+
+async function getBlob(baseUrl: string, key: string) {
+  const response = await fetch(new URL(`/blobs/${key}`, baseUrl))
+
+  if (!response.ok) throw new Error(`GET answered ${response.status}.`)
+
+  return response.json()
+}
+
+test('piston dev provides the BUCKET binding without configuration', async () => {
+  const dev = await startDevProcess(root)
+
+  try {
+    expect(await putBlob(dev.url, 'dev.txt', 'from dev')).toEqual({
+      key: 'dev.txt',
+      size: 8,
+    })
+
+    expect(await getBlob(dev.url, 'dev.txt')).toEqual({
+      key: 'dev.txt',
+      body: 'from dev',
+    })
+  } finally {
+    await dev.stop()
+  }
+})
+
+test.each([false, true])(
+  'production build and preview provide BUCKET with custom config %s',
+  async (configured) => {
+    if (configured) {
+      writeFileSync(
+        path.join(root, 'cloudflare.config.ts'),
+        `export default {
+  worker: {
+    name: 'custom-storage-worker',
+    compatibilityDate: '2026-12-16',
+    env: {
+      BUCKET: { type: 'r2', name: 'existing-bucket' },
+    },
+  },
+}
+`,
+      )
+    }
+
+    const builder = await createBuilder(settings())
+    await builder.buildApp()
+
+    const config = JSON.parse(
+      read('.cloudflare/output/v1/workers/default/worker.config.json'),
+    ) as { env: { BUCKET: unknown } }
+
+    expect(config.env.BUCKET).toEqual(
+      configured ? { type: 'r2', name: 'existing-bucket' } : { type: 'r2' },
+    )
+
+    server = await preview({ ...settings(), preview: { port: 0 } })
+    const url = server.resolvedUrls?.local[0]
+
+    if (url === undefined) {
+      throw new Error('The preview server is not listening.')
+    }
+
+    expect(await putBlob(url, 'prod.txt', 'from preview')).toEqual({
+      key: 'prod.txt',
+      size: 12,
+    })
+
+    expect(await getBlob(url, 'prod.txt')).toEqual({
+      key: 'prod.txt',
+      body: 'from preview',
+    })
+  },
+)
+
+test('rejects a declared BUCKET binding that is not an R2 bucket', async () => {
+  writeFileSync(
+    path.join(root, 'cloudflare.config.ts'),
+    `export default {
+  worker: {
+    name: 'bad-storage-worker',
+    compatibilityDate: '2026-12-16',
+    env: {
+      BUCKET: { type: 'kv' },
+    },
+  },
+}
+`,
+  )
+
+  await expect(createBuilder(settings())).rejects.toThrow(
+    'The Worker binding BUCKET must be an R2 bucket.',
+  )
+})
+
+test('db seed runs in the local worker with the BUCKET binding', async () => {
+  mkdirSync(path.join(root, 'db'), { recursive: true })
+
+  writeFileSync(
+    path.join(root, 'db/seeds.ts'),
+    "await bucket().put('seeded.txt', 'from seed')\n",
+  )
+
+  expect(await runPiston(root, ['db', 'seed'])).toEqual({
+    status: 0,
+    stdout: 'Seeded database from db/seeds.ts.',
+    stderr: '',
+  })
+
+  const builder = await createBuilder(settings())
+  await builder.buildApp()
+  server = await preview({ ...settings(), preview: { port: 0 } })
+  const url = server.resolvedUrls?.local[0]
+
+  if (url === undefined) throw new Error('The preview server is not listening.')
+
+  expect(await getBlob(url, 'seeded.txt')).toEqual({
+    key: 'seeded.txt',
+    body: 'from seed',
+  })
+})
+
+test('storage without database autoloads bucket without file or StoredFile', async () => {
+  rmSync(path.join(root, 'app/models/application_model.ts'))
+
+  writeFileSync(
+    path.join(root, 'package.json'),
+    JSON.stringify({
+      name: 'storage-only',
+      private: true,
+      type: 'module',
+      dependencies: {
+        '@pistonjs/core': 'workspace:*',
+        '@pistonjs/storage': 'workspace:*',
+      },
+    }),
+  )
+
+  await writeTypes(root)
+  const names = read('.piston/names.ts')
+  expect(names).toContain("'@pistonjs/storage'")
+  expect(names).toContain('BUCKET: R2Bucket')
+  expect(names).not.toContain('@pistonjs/storage/fields')
+  expect(names).not.toContain('StoredFile')
+  expect(names).not.toContain('DB: D1Database')
+})
+
+test('aliases R2Bucket in Env when the application defines a class named R2Bucket', async () => {
+  writeFileSync(
+    path.join(root, 'app/models/r2_bucket.ts'),
+    'export class R2Bucket { static label = "app" }\n',
+  )
+
+  writeFileSync(
+    path.join(root, 'app/controllers/blobs_controller.ts'),
+    `import { env } from 'cloudflare:workers'
+
+export class BlobsController extends ApplicationController {
+  async show() {
+    const object = await env.BUCKET.get('key')
+
+    return { label: R2Bucket.label, hasObject: object !== null }
+  }
+
+  async update() {
+    await env.BUCKET.put('key', 'value')
+
+    return { ok: true }
+  }
+}
+`,
+  )
+
+  await writeTypes(root)
+  const names = read('.piston/names.ts')
+  expect(names).toContain('BUCKET: CloudflareR2Bucket')
+
+  const packages = path.join(import.meta.dirname, '..')
+
+  const bins = [packages, path.join(packages, '../..')].map((folder) =>
+    path.join(folder, 'node_modules/.bin'),
+  )
+
+  const check = spawnSync('tsc', ['--noEmit'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      NO_COLOR: '1',
+      PATH: [...bins, process.env.PATH].join(path.delimiter),
+    },
+    timeout: 25_000,
+  })
+
+  expect(check.status, check.stdout + check.stderr).toBe(0)
+})

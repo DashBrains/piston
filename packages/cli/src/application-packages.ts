@@ -5,6 +5,7 @@ export const corePackage = '@pistonjs/core'
 export const databasePackage = '@pistonjs/database'
 export const jobsPackage = '@pistonjs/jobs'
 export const objectsPackage = '@pistonjs/objects'
+export const storagePackage = '@pistonjs/storage'
 
 /** Lists the application's dependencies and always counts the core package. */
 export function applicationPackages(root: string): ReadonlySet<string> {

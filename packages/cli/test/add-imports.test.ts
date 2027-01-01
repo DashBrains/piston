@@ -108,6 +108,71 @@ test("Piston's names come from their package", () => {
   )
 })
 
+test('storage names autoload conditionally and allow local imports, variables and parameters', () => {
+  const storageOnly = namesFor(new Set(['@pistonjs/core', '@pistonjs/storage']))
+
+  const storageAndDatabase = namesFor(
+    new Set(['@pistonjs/core', '@pistonjs/database', '@pistonjs/storage']),
+  )
+
+  const withNames = (code: string, names: ReadonlyMap<string, string>) => {
+    const { program } = parseSync('app/models/invoice.ts', code)
+
+    const output = addImports(
+      { path: 'app/models/invoice.ts', code, program },
+      '/blog',
+      classes,
+      names,
+    ).code
+
+    return output.slice(0, output.indexOf(code))
+  }
+
+  expect(withNames('const read = () => bucket().get("a")', storageOnly)).toBe(
+    'import { bucket } from "@pistonjs/storage";',
+  )
+
+  expect(withNames('const field = file()', storageOnly)).toBe('')
+
+  expect(withNames('const field = file()', storageAndDatabase)).toBe(
+    'import { file } from "@pistonjs/storage/fields";',
+  )
+
+  expect(
+    withNames("import { file } from './mine.js'; file()", storageAndDatabase),
+  ).toBe('')
+
+  expect(
+    withNames("import { bucket } from './mine.js'; bucket()", storageOnly),
+  ).toBe('')
+
+  expect(
+    withNames(
+      'const file = "local"; export const x = file',
+      storageAndDatabase,
+    ),
+  ).toBe('')
+
+  expect(
+    withNames('const bucket = "local"; export const x = bucket', storageOnly),
+  ).toBe('')
+
+  // A parameter or local variable inside a function hides the inserted import.
+  expect(
+    withNames(
+      'export function read(file: string) { return file }',
+      storageAndDatabase,
+    ),
+  ).toBe('import { file } from "@pistonjs/storage/fields";')
+
+  expect(
+    withNames(
+      'export function read() { const bucket = "local"; return bucket }',
+      storageOnly,
+    ),
+  ).toBe('import { bucket } from "@pistonjs/storage";')
+})
+
 test('the imports stay on the first line and come with a source map', () => {
   const code = 'const a = 1\nexport const make = () => new User(a)'
   const { program } = parseSync('file.ts', code)

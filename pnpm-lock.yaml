@@ -252,6 +252,9 @@ importers:
       '@pistonjs/objects':
         specifier: workspace:*
         version: link:../objects
+      '@pistonjs/storage':
+        specifier: workspace:*
+        version: link:../storage
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12

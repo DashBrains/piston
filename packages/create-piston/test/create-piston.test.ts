@@ -184,6 +184,10 @@ describe('create-piston CLI', () => {
       existsSync(path.join(appDir, '.piston-local/pistonjs-objects-0.0.0.tgz')),
     ).toBe(true)
 
+    expect(
+      existsSync(path.join(appDir, '.piston-local/pistonjs-storage-0.0.0.tgz')),
+    ).toBe(true)
+
     expect(existsSync(path.join(appDir, 'app/jobs/application_job.ts'))).toBe(
       true,
     )

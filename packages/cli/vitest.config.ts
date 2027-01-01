@@ -10,6 +10,7 @@ const devServerTests = [
   'test/model-application.test.ts',
   'test/objects-application.test.ts',
   'test/object-registry.test.ts',
+  'test/storage-application.test.ts',
   'test/views-application.test.ts',
 ]
 
@@ -72,6 +73,7 @@ export default {
       './test/fixtures/jobs/vitest.config.ts',
       './test/fixtures/objects/vitest.config.ts',
       './test/fixtures/channels/vitest.config.ts',
+      './test/fixtures/storage/vitest.config.ts',
       './test/fixtures/testing/vitest.config.ts',
     ],
   },
