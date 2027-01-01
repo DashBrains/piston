@@ -34,7 +34,7 @@ interface AccountState {
   calls: Call[]
   accounts: { name: string; id: string }[]
   live?: LiveVersion
-  d1: { name: string; uuid: string }[]
+  d1: { name: string; uuid: string; jurisdiction?: string }[]
   r2: { name: string }[]
   kv: { title: string; id: string }[]
   queues: { queue_name: string; queue_id: string }[]
@@ -45,7 +45,7 @@ interface AccountState {
   invalidDeployment?: boolean
   createFailure?: boolean
   migrationFailure?: string
-  publishFailure?: 'before' | 'after'
+  publishFailure?: 'before' | 'after' | 'declined'
   published?: unknown
 }
 

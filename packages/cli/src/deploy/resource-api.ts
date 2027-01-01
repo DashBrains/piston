@@ -47,6 +47,15 @@ export async function findResource(
   }
 }
 
+export async function databaseJurisdiction(
+  cf: Cf,
+  database: string,
+): Promise<string | undefined> {
+  const { jurisdiction } = await cf.read('d1 get', [database], d1)
+
+  return jurisdiction ?? undefined
+}
+
 async function findOnPages<T>(
   cf: Cf,
   command: string,

@@ -14,6 +14,7 @@ import { checkSecrets } from './secrets.js'
 import { terminal } from './terminal.js'
 
 const mode = 'production'
+const newCodeIsLive = 'The new code is live.'
 
 interface DeployOptions {
   readonly createResources: boolean
@@ -39,7 +40,7 @@ export async function deploy(
     )
   }
 
-  const account = await selectAccount(cli, output.account, terminal)
+  const account = await selectAccount(cli, output.account)
   const cf = cli.forAccount(account)
   const unwritten = await modelsWithoutMigration(root)
   const live = await readLiveWorker(cf, output.worker.name)
@@ -60,14 +61,21 @@ export async function deploy(
   await output.targetAccount(account)
 
   terminal.write('Looking up the Cloudflare resources.')
-  await connectResources({ cf, output, live, createResources, terminal })
+  await connectResources({ cf, output, live, createResources })
 
-  if (applicationPackages(root).has(databasePackage)) {
-    await migrateDatabase({ cf, root, output, live, terminal })
-  }
+  const migrated =
+    applicationPackages(root).has(databasePackage) &&
+    (await migrateDatabase({ cf, root, output, live }))
 
   terminal.write('Publishing the Worker.')
-  await publish(cf, output.worker.name, live?.versionId, secretsFile)
+
+  await publish({
+    cf,
+    name: output.worker.name,
+    before: live?.versionId,
+    migrated,
+    secretsFile,
+  })
 }
 
 async function readLiveWorker(
@@ -79,18 +87,29 @@ async function readLiveWorker(
   } catch (cause) {
     if (!isSignedOut(cause)) throw cause
 
-    await signIn(cf, terminal)
+    await signIn(cf)
 
     return liveWorker(cf, name)
   }
 }
 
-async function publish(
-  cf: Cf,
-  name: string,
-  before: string | undefined,
-  secretsFile: string | undefined,
-): Promise<void> {
+interface PublishOptions {
+  readonly cf: Cf
+  readonly name: string
+  readonly before: string | undefined
+  readonly migrated: boolean
+  readonly secretsFile: string | undefined
+}
+
+async function publish({
+  cf,
+  name,
+  before,
+  migrated,
+  secretsFile,
+}: PublishOptions): Promise<void> {
+  const notes = migrated ? ['Applied migrations stay applied.'] : []
+
   try {
     await cf.inherit('deploy', [
       '--prebuilt',
@@ -99,7 +118,28 @@ async function publish(
     ])
   } catch (cause) {
     const state = await publicationState(cf, name, before)
-    throw new Error(`${state} Applied migrations stay applied.`, { cause })
+
+    if (!terminal.interactive && state !== newCodeIsLive) {
+      notes.push(
+        'If Cloudflare wanted a confirmation, run piston deploy once in a terminal.',
+      )
+    }
+
+    throw new Error([state, ...notes].join(' '), { cause })
+  }
+
+  let current: string | undefined
+
+  try {
+    current = await liveVersion(cf, name)
+  } catch {
+    // cf reported success, and only the extra check failed.
+    return
+  }
+
+  // cf also exits with 0 when the developer answers no to one of its questions.
+  if (current === before) {
+    throw new Error(['Nothing was published.', ...notes].join(' '))
   }
 }
 
@@ -119,5 +159,5 @@ async function publicationState(
   if (current === undefined) return 'The Worker has no live version.'
   if (current === before) return 'The old code is still live.'
 
-  return 'The new code is live.'
+  return newCodeIsLive
 }

@@ -44,7 +44,10 @@ try {
                   { version_id: state.live.id, percentage: 90 },
                   { version_id: 'other-version', percentage: 10 },
                 ]
-              : [{ version_id: state.live.id, percentage: 100 }],
+              : [
+                  { version_id: 'rolled-back', percentage: 0 },
+                  { version_id: state.live.id, percentage: 100 },
+                ],
           },
           {
             id: 'earlier-deployment',
@@ -63,6 +66,8 @@ try {
   } else if (matches('d1', 'list', '--name')) {
     const matches = state.d1.filter(({ name }) => name.includes(flag('--name')))
     numberPage(matches)
+  } else if (matches('d1', 'get')) {
+    answer(state.d1.find(({ uuid }) => uuid === args[2]))
   } else if (matches('r2', 'buckets', 'list', '--name-contains')) {
     const matches = state.r2.filter(({ name }) =>
       name.includes(flag('--name-contains')),
@@ -184,6 +189,18 @@ try {
     const config = JSON.parse(readFileSync(workerFile, 'utf8'))
 
     if (state.publishFailure === 'before') publishFailure()
+
+    if (state.publishFailure === 'declined') {
+      process.stdout.write('Deploy complete\n')
+      throw new AnswerSent()
+    }
+
+    for (const { type, name } of config.triggers ?? []) {
+      if (type !== 'queue') continue
+      if (state.queues.some(({ queue_name }) => queue_name === name)) continue
+
+      fail(`Queue "${name}" does not exist.`)
+    }
 
     state.published = config
 

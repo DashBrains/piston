@@ -2,10 +2,11 @@ import * as z from 'zod'
 import { databaseBinding } from '../database/binding.js'
 import { migrationsDirectory } from '../migrations/directory.js'
 import { readMigrations } from '../migrations/read.js'
+import { cloudflareConfigFile } from '../worker-settings.js'
 import { type BuildOutput } from './build-output.js'
 import { type Cf, CfError } from './cf.js'
 import { type LiveWorker } from './live-worker.js'
-import { type DeployTerminal } from './terminal.js'
+import { terminal } from './terminal.js'
 
 const ledger = 'd1_migrations'
 
@@ -32,19 +33,18 @@ interface MigrationOptions {
   readonly root: string
   readonly output: BuildOutput
   readonly live: LiveWorker | undefined
-  readonly terminal: DeployTerminal
 }
 
+/** Returns whether it applied a migration. */
 export async function migrateDatabase({
   cf,
   root,
   output: { worker },
   live,
-  terminal,
-}: MigrationOptions): Promise<void> {
+}: MigrationOptions): Promise<boolean> {
   const migrations = await readMigrations(root)
 
-  if (migrations.length === 0) return
+  if (migrations.length === 0) return false
 
   const id = worker.env[databaseBinding]?.id
 
@@ -53,11 +53,12 @@ export async function migrateDatabase({
 
   const applied = await readLedger(cf, id)
 
-  const pending = migrations
-    .map(({ name }) => name)
-    .filter((name) => !applied.has(name))
+  const names = migrations.map(({ name }) => name)
+  const pending = names.filter((name) => !applied.has(name))
 
-  if (pending.length === 0) return
+  if (pending.length === 0) return false
+
+  requireAppliedFiles(worker.name, applied, names)
 
   terminal.write(
     `Applying the database migrations:\n${pending.map((name) => `  ${name}`).join('\n')}`,
@@ -85,7 +86,7 @@ export async function migrateDatabase({
 
     const liveCode =
       live === undefined
-        ? 'The Worker has not been published.'
+        ? 'The Worker has not been published. Its resources exist now, so run the next deploy in a terminal, where it asks whether to use them.'
         : 'The old code is still live.'
 
     const detail =
@@ -99,6 +100,23 @@ export async function migrateDatabase({
       cause,
     })
   }
+
+  return true
+}
+
+/** Another project's Worker can have the same name and a database of its own. */
+function requireAppliedFiles(
+  worker: string,
+  applied: ReadonlySet<string>,
+  names: readonly string[],
+): void {
+  const unknown = [...applied].filter((name) => !names.includes(name))
+
+  if (unknown.length === 0) return
+
+  throw new Error(
+    `The database of the Worker ${worker} has migrations that are not in ${migrationsDirectory}: ${unknown.join(', ')}. Nothing was migrated.\nRestore these files if they belong to this application. If another project uses the name ${worker}, set another Worker name in ${cloudflareConfigFile}.`,
+  )
 }
 
 /** `cf d1 migrations apply` puts D1's whole response in its message. */

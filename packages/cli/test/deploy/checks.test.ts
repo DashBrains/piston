@@ -272,7 +272,7 @@ test('chooses an account from the environment, build output, or terminal', async
       .status,
   ).toBe(0)
 
-  expect(app.calls()).toEqual([workersList, publish])
+  expect(app.calls()).toEqual([workersList, publish, workersList])
 
   expect(
     app.state().calls.every((call) => call.account === otherAccount.id),
@@ -280,7 +280,8 @@ test('chooses an account from the environment, build output, or terminal', async
 
   app.prepare({ calls: [], live: version })
   expect((await app.deploy()).status).toBe(0)
-  expect(app.calls()).toEqual([workersList, getVersion, publish])
+
+  expect(app.calls()).toEqual([workersList, getVersion, publish, workersList])
 
   expect(app.state().calls.every((call) => call.account === account.id)).toBe(
     true,
@@ -300,7 +301,13 @@ test('chooses an account from the environment, build output, or terminal', async
     `  2. ${otherAccount.name} (${otherAccount.id})`,
   )
 
-  expect(app.calls()).toEqual([whoami, workersList, getVersion, publish])
+  expect(app.calls()).toEqual([
+    whoami,
+    workersList,
+    getVersion,
+    publish,
+    workersList,
+  ])
 
   expect(
     app
@@ -333,10 +340,24 @@ test('asks for sign-in only with a terminal and handles a configured account wit
     whoami,
     workersList,
     publish,
+    workersList,
   ])
 
   app.prepare({ signedOut: true, calls: [] })
   app.build({}, {}, account.id)
   expect((await app.deploy()).stderr).toBe(ci.stderr)
+  expect(app.calls()).toEqual([workersList])
+
+  app.prepare({ calls: [] })
+
+  const rejected = await app.deploy({
+    env: { CLOUDFLARE_API_TOKEN: 'synthetic-token' },
+    answers: {},
+  })
+
+  expect(rejected.stderr).toBe(
+    'Cloudflare rejected CLOUDFLARE_API_TOKEN. The token is invalid, disabled or expired.',
+  )
+
   expect(app.calls()).toEqual([workersList])
 })

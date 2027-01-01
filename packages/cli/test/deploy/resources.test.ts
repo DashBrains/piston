@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import {
   Application,
   account,
+  database,
   firstMigration,
   nextMigration,
   publish,
@@ -102,10 +103,11 @@ test('creates resources in order, migrates and publishes, then reads existing re
     ],
     ['d1', 'migrations', 'apply', uuid, '--dir', 'db/migrate'],
     [...publish, '--secrets-file', 'secrets.json'],
+    workersList,
   ])
 
   expect(created.calls.slice(1).map((call) => call.account)).toEqual(
-    Array(12).fill(account.id),
+    Array(13).fill(account.id),
   )
 
   app.prepare({ calls: [], secrets: ['TOKEN'] })
@@ -138,6 +140,7 @@ test('creates resources in order, migrates and publishes, then reads existing re
     ],
     ['d1', 'query', uuid, '--sql', 'SELECT name FROM d1_migrations'],
     publish,
+    workersList,
   ])
 })
 
@@ -306,12 +309,76 @@ test('names what it created when a later resource fails', async () => {
   expect(result.stderr).toBe(
     [
       'cf r2 buckets create failed. Bucket was deleted.',
-      'Created before this failure: D1 database blog-db. The next deploy asks whether to use them.',
+      'Created before this failure: D1 database blog-db. Run the next deploy in a terminal, where it asks whether to use them.',
     ].join('\n'),
   )
 
   expect(app.calls().at(-1)?.slice(0, 3)).toEqual(['r2', 'buckets', 'create'])
   expect(app.state().r2).toEqual([])
+})
+
+test('creates a queue that only a trigger names', async () => {
+  app.build(
+    {},
+    {
+      triggers: [
+        { type: 'scheduled', schedule: '0 0 * * *' },
+        { type: 'queue', name: 'orders', deadLetterQueue: 'orders-failed' },
+      ],
+    },
+  )
+
+  const unattended = await app.deploy()
+
+  expect(unattended.stderr).toBe(
+    'Cloudflare resources to create:\n  queue orders\n  queue orders-failed\nPass --create-resources to create these resources.',
+  )
+
+  expect((await app.deploy({ args: ['--create-resources'] })).status).toBe(0)
+
+  expect(app.state().queues).toMatchObject([
+    { queue_name: 'orders' },
+    { queue_name: 'orders-failed' },
+  ])
+
+  expect(app.state().published).toMatchObject({ env: {} })
+})
+
+test('stops when the live database is outside the declared jurisdiction', async () => {
+  app.useDatabase()
+  app.build({ DB: { type: 'd1', jurisdiction: 'eu' } })
+
+  app.prepare({
+    live: {
+      ...version,
+      bindings: [{ name: 'DB', type: 'd1', database_id: database.uuid }],
+    },
+  })
+
+  const result = await app.deploy()
+
+  expect(result.status).toBe(1)
+
+  expect(result.stderr).toBe(
+    'The live D1 database of DB is not in the jurisdiction eu. D1 sets a jurisdiction only when it creates a database. Remove the jurisdiction, or declare the name of another database for DB in cloudflare.config.ts.',
+  )
+
+  expect(app.state().applied).toBeUndefined()
+
+  app.prepare({ d1: [{ ...database, jurisdiction: 'eu' }] })
+  expect((await app.deploy()).status).toBe(0)
+})
+
+test('names a bucket that is too long for R2 before it creates anything', async () => {
+  const name = 'a'.repeat(60)
+  app.build({ DB: { type: 'd1' }, BUCKET: { type: 'r2' } }, { name })
+  const result = await app.deploy({ args: ['--create-resources'] })
+
+  expect(result.stderr).toBe(
+    `The bucket name ${name}-bucket has 67 characters. R2 allows 63. Set a shorter name for BUCKET in cloudflare.config.ts.`,
+  )
+
+  expect(app.state().d1).toEqual([])
 })
 
 test('asks about a queue that Piston named, and not about a declared or a live one', async () => {

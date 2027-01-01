@@ -105,8 +105,6 @@ async function readConfig<T>(
 }
 
 const identifiers = new Map([
-  ['agent-memory', 'namespace'],
-  ['ai-search-namespace', 'namespace'],
   ['dispatch-namespace', 'namespace'],
   ['flagship', 'id'],
 ])

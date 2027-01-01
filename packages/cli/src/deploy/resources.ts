@@ -6,10 +6,13 @@ import {
   type Resource,
   type ResourceKind,
   createResource,
+  databaseJurisdiction,
   findResource,
   resourceKinds,
 } from './resource-api.js'
-import { type DeployTerminal } from './terminal.js'
+import { terminal } from './terminal.js'
+
+const maxBucketName = 63
 
 const labels = {
   d1: 'D1 database',
@@ -26,7 +29,8 @@ const liveTypes = {
 }
 
 interface Connection {
-  readonly binding: string
+  /** A queue that only a trigger names has no binding. */
+  readonly binding?: string | undefined
   readonly resource: Resource
   readonly key: string
   readonly id?: string | undefined
@@ -38,7 +42,6 @@ interface ResourceOptions {
   readonly output: BuildOutput
   readonly live: LiveWorker | undefined
   readonly createResources: boolean
-  readonly terminal: DeployTerminal
 }
 
 export async function connectResources({
@@ -46,11 +49,10 @@ export async function connectResources({
   output,
   live,
   createResources,
-  terminal,
 }: ResourceOptions): Promise<void> {
   const connections = await planConnections(cf, output, live)
 
-  await confirmExisting(connections, terminal)
+  await confirmExisting(connections)
 
   const missing = new Map(
     connections
@@ -73,10 +75,7 @@ export async function connectResources({
 
     terminal.write(heading)
 
-    if (
-      !createResources &&
-      !(await yes(terminal, 'Create these resources? [y/N] '))
-    ) {
+    if (!createResources && !(await yes('Create these resources? [y/N] '))) {
       throw new Error('Deployment cancelled. No resources were created.')
     }
   }
@@ -84,6 +83,8 @@ export async function connectResources({
   const created = await createMissing(cf, missing)
 
   for (const { binding, resource, key, id } of connections) {
+    if (binding === undefined) continue
+
     const value = id ?? created.get(key)
     const entry = output.worker.env[binding]
 
@@ -116,6 +117,12 @@ async function planConnections(
         entry.name ||
         `${worker.name}-${binding}`.toLowerCase().replace(/[^a-z0-9-]+/g, '-')
 
+      if (kind === 'r2' && name.length > maxBucketName) {
+        throw new Error(
+          `The bucket name ${name} has ${name.length} characters. R2 allows ${maxBucketName}. Set a shorter name for ${binding} in ${cloudflareConfigFile}.`,
+        )
+      }
+
       const resource = { kind, name, jurisdiction: entry.jurisdiction }
       const key = JSON.stringify([kind, name, entry.jurisdiction])
       const target = { binding, resource, key }
@@ -135,6 +142,15 @@ async function planConnections(
           inherited !== undefined &&
           (!entry.name || entry.name === inherited)
         ) {
+          if (kind === 'd1' && entry.jurisdiction) {
+            await requireJurisdiction(
+              cf,
+              inherited,
+              binding,
+              entry.jurisdiction,
+            )
+          }
+
           connections.push({ ...target, id: inherited })
           continue
         }
@@ -153,7 +169,38 @@ async function planConnections(
     }
   }
 
+  for (const name of triggerQueues(worker)) {
+    const resource = { kind: 'queue', name, jurisdiction: undefined } as const
+    const key = JSON.stringify(['queue', name, undefined])
+
+    if (connections.some((connection) => connection.key === key)) continue
+
+    connections.push({ resource, key, id: await findResource(cf, resource) })
+  }
+
   return connections
+}
+
+/** cf refuses a trigger whose queue does not exist, after the migrations. */
+function triggerQueues({ triggers = [] }: BuildOutput['worker']): Set<string> {
+  const names = triggers
+    .filter(({ type }) => type === 'queue')
+    .flatMap(({ name, deadLetterQueue }) => [name, deadLetterQueue])
+
+  return new Set(names.filter((name) => name !== undefined))
+}
+
+async function requireJurisdiction(
+  cf: Cf,
+  database: string,
+  binding: string,
+  jurisdiction: string,
+): Promise<void> {
+  if ((await databaseJurisdiction(cf, database)) === jurisdiction) return
+
+  throw new Error(
+    `The live D1 database of ${binding} is not in the jurisdiction ${jurisdiction}. D1 sets a jurisdiction only when it creates a database. Remove the jurisdiction, or declare the name of another database for ${binding} in ${cloudflareConfigFile}.`,
+  )
 }
 
 function liveResource(
@@ -192,7 +239,7 @@ async function createMissing(
       if (names.length === 0 || !(cause instanceof Error)) throw cause
 
       throw new Error(
-        `${cause.message}\nCreated before this failure: ${names.join(', ')}. The next deploy asks whether to use them.`,
+        `${cause.message}\nCreated before this failure: ${names.join(', ')}. Run the next deploy in a terminal, where it asks whether to use them.`,
         { cause },
       )
     }
@@ -204,7 +251,6 @@ async function createMissing(
 /** A resource with the name Piston chose can belong to another project. */
 async function confirmExisting(
   connections: readonly Connection[],
-  terminal: DeployTerminal,
 ): Promise<void> {
   const existing = connections.filter(({ needsConsent }) => needsConsent)
 
@@ -231,7 +277,7 @@ async function confirmExisting(
 
   terminal.write(heading)
 
-  if (!(await yes(terminal, 'Use them for this application? [y/N] '))) {
+  if (!(await yes('Use them for this application? [y/N] '))) {
     throw new Error('Deployment cancelled. No resources were created.')
   }
 }
@@ -240,9 +286,6 @@ function describe({ kind, name }: Resource): string {
   return `${labels[kind]} ${name}`
 }
 
-async function yes(
-  terminal: DeployTerminal,
-  message: string,
-): Promise<boolean> {
+async function yes(message: string): Promise<boolean> {
   return /^y(?:es)?$/i.test(await terminal.ask(message))
 }

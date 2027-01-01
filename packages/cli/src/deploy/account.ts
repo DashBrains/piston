@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { type Cf, CfError } from './cf.js'
-import { type DeployTerminal } from './terminal.js'
+import { terminal } from './terminal.js'
 
 const accountSchema = z.object({ id: z.string().min(1), name: z.string() })
 
@@ -16,7 +16,6 @@ const identitySchema = z.discriminatedUnion('authenticated', [
 export async function selectAccount(
   cf: Cf,
   fromBuild: string | undefined,
-  terminal: DeployTerminal,
 ): Promise<string> {
   const configured = process.env.CLOUDFLARE_ACCOUNT_ID || fromBuild
 
@@ -25,7 +24,7 @@ export async function selectAccount(
   let accounts = await readAccounts(cf)
 
   if (accounts === undefined) {
-    await signIn(cf, terminal)
+    await signIn(cf)
     accounts = await readAccounts(cf)
 
     if (accounts === undefined)
@@ -90,7 +89,14 @@ export function isSignedOut(cause: unknown): boolean {
   )
 }
 
-export async function signIn(cf: Cf, terminal: DeployTerminal): Promise<void> {
+export async function signIn(cf: Cf): Promise<void> {
+  // cf prefers this variable, so signing in would not help.
+  if (process.env.CLOUDFLARE_API_TOKEN) {
+    throw new Error(
+      'Cloudflare rejected CLOUDFLARE_API_TOKEN. The token is invalid, disabled or expired.',
+    )
+  }
+
   if (!terminal.interactive) {
     throw new Error(
       'Cloudflare authentication is required. Set CLOUDFLARE_API_TOKEN.',

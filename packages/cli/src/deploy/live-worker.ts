@@ -76,9 +76,10 @@ export async function liveVersion(
 
     if (latest === undefined) return undefined
 
-    const [version] = latest.versions
+    const serving = latest.versions.filter(({ percentage }) => percentage > 0)
+    const [version] = serving
 
-    if (latest.versions.length > 1 || version?.percentage !== 100) {
+    if (version === undefined || serving.length > 1) {
       throw new Error(
         `${name} splits traffic across Worker versions. Finish the traffic split before deploying.`,
       )

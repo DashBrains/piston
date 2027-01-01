@@ -1,23 +1,17 @@
 import { createInterface } from 'node:readline/promises'
 
-export interface DeployTerminal {
-  readonly interactive: boolean
-  write(message: string): void
-  ask(message: string): Promise<string>
-}
-
-export const terminal: DeployTerminal = {
-  get interactive() {
+export const terminal = {
+  get interactive(): boolean {
     return Boolean(
       process.stdin.isTTY &&
       process.stdout.isTTY &&
       (!process.env.CI || ['false', '0'].includes(process.env.CI)),
     )
   },
-  write(message) {
+  write(message: string): void {
     process.stdout.write(`${message}\n`)
   },
-  async ask(message) {
+  async ask(message: string): Promise<string> {
     const prompt = createInterface({
       input: process.stdin,
       output: process.stdout,
