@@ -4,19 +4,22 @@ import { type LiveWorker } from './live-worker.js'
 
 const transitions = ['renamed', 'deleted', 'transferred']
 
+export function liveObjectClasses(live: LiveWorker | undefined): string[] {
+  return Object.entries(live?.exports ?? {})
+    .filter(
+      ([, { type, state }]) =>
+        type === 'durable-object' && !transitions.includes(state ?? ''),
+    )
+    .map(([name]) => name)
+}
+
 export function missingClassTransitions(
   { worker }: BuildOutput,
   live: LiveWorker | undefined,
 ): string[] {
   const missing: string[] = []
 
-  for (const [name, entry] of Object.entries(live?.exports ?? {})) {
-    if (
-      entry.type !== 'durable-object' ||
-      transitions.includes(entry.state ?? '')
-    )
-      continue
-
+  for (const name of liveObjectClasses(live)) {
     const next = worker.exports?.[name]
 
     if (next?.type === 'durable-object') continue

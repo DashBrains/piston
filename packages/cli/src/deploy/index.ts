@@ -1,14 +1,15 @@
-import {
-  applicationPackages,
-  databasePackage,
-} from '../application-packages.js'
+import { databaseBinding } from '../database/binding.js'
 import { modelsWithoutMigration } from '../migrations/unwritten-changes.js'
+import { cloudflareConfigFile } from '../worker-settings.js'
 import { isSignedOut, selectAccount, signIn } from './account.js'
 import { buildOutput, unconfiguredBindings } from './build-output.js'
 import { type Cf, findCf } from './cf.js'
+import { checkDestructiveChanges } from './destructive.js'
 import { type LiveWorker, liveVersion, liveWorker } from './live-worker.js'
 import { migrateDatabase } from './migrations.js'
 import { missingClassTransitions } from './object-classes.js'
+import { objectMigrationsBinding } from './object-migrations.js'
+import { planConnections } from './resource-plan.js'
 import { connectResources } from './resources.js'
 import { checkSecrets } from './secrets.js'
 import { terminal } from './terminal.js'
@@ -17,13 +18,14 @@ const mode = 'production'
 const newCodeIsLive = 'The new code is live.'
 
 interface DeployOptions {
+  readonly allowDestructive: boolean
   readonly createResources: boolean
   readonly secretsFile: string | undefined
 }
 
 export async function deploy(
   root: string,
-  { createResources, secretsFile }: DeployOptions,
+  { allowDestructive, createResources, secretsFile }: DeployOptions,
 ): Promise<void> {
   const cli = findCf(root)
 
@@ -31,6 +33,13 @@ export async function deploy(
   const output = await buildOutput(root, mode)
 
   terminal.write('Checking the deployment.')
+
+  if (Object.hasOwn(output.worker.env, objectMigrationsBinding)) {
+    throw new Error(
+      `${objectMigrationsBinding} is reserved by Piston. Remove it from ${cloudflareConfigFile}.`,
+    )
+  }
+
   const workerOverride = process.env.CLOUDFLARE_CI_OVERRIDE_WORKER_NAME
 
   // cf can override the artifact's Worker name in CI.
@@ -58,14 +67,32 @@ export async function deploy(
 
   if (problems.length > 0) throw new Error(problems.join('\n'))
 
-  await output.targetAccount(account)
-
   terminal.write('Looking up the Cloudflare resources.')
-  await connectResources({ cf, output, live, createResources })
+  const connections = await planConnections(cf, output, live)
 
-  const migrated =
-    applicationPackages(root).has(databasePackage) &&
-    (await migrateDatabase({ cf, root, output, live }))
+  const database = connections.find(
+    ({ binding }) => binding === databaseBinding,
+  )
+
+  const { pending, objectBinding } = await checkDestructiveChanges({
+    cf,
+    root,
+    output,
+    live,
+    databaseId: database?.id,
+    allowDestructive,
+  })
+
+  await output.targetAccount(account)
+  await connectResources({ cf, output, connections, createResources })
+
+  if (objectBinding !== undefined) {
+    output.worker.env[objectMigrationsBinding] = objectBinding
+  }
+
+  await output.writeWorker()
+
+  const migrated = await migrateDatabase({ cf, output, live, pending })
 
   terminal.write('Publishing the Worker.')
 

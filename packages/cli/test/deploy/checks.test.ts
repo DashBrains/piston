@@ -23,13 +23,14 @@ test('shows deploy help for an unknown or incomplete option before building', as
     ['--mode', 'staging'],
     ['--secrets-file'],
     ['--secrets-file', '--create-resources'],
+    ['--allow-destructive', '--allow-destructive'],
   ]) {
     const result = await app.deploy({ args })
 
     expect(result.status).toBe(2)
 
     expect(result.stderr).toContain(
-      'piston deploy [--create-resources] [--secrets-file <file>]',
+      'piston deploy [--create-resources] [--secrets-file <file>] [--allow-destructive]',
     )
   }
 

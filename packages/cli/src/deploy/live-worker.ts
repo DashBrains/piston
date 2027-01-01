@@ -22,6 +22,7 @@ const versionSchema = z.object({
       z.object({
         name: z.string(),
         type: z.string(),
+        text: z.string().nullish(),
         database_id: z.string().nullish(),
         id: z.string().nullish(),
         namespace_id: z.string().nullish(),

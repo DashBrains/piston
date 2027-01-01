@@ -100,7 +100,7 @@ export const selectApplied = [
   'query',
   database.uuid,
   '--sql',
-  'SELECT name FROM d1_migrations',
+  'SELECT name FROM d1_migrations ORDER BY id',
 ]
 export const apply = [
   'd1',

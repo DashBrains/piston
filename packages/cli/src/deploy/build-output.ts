@@ -16,6 +16,7 @@ const bindingSchema = z.looseObject({
 const exportSchema = z.looseObject({
   type: z.string(),
   state: z.string().optional(),
+  renamedTo: z.string().optional(),
 })
 
 const workerSchema = z.looseObject({

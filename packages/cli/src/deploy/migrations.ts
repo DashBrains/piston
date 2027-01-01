@@ -1,7 +1,11 @@
 import * as z from 'zod'
 import { databaseBinding } from '../database/binding.js'
-import { migrationsDirectory } from '../migrations/directory.js'
+import { databaseTarget, migrationsDirectory } from '../migrations/directory.js'
 import { readMigrations } from '../migrations/read.js'
+import {
+  type SchemaRemoval,
+  unsafeMigrations,
+} from '../migrations/unsafe-migrations.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
 import { type BuildOutput } from './build-output.js'
 import { type Cf, CfError } from './cf.js'
@@ -28,37 +32,65 @@ const applyResult = z.array(
   }),
 )
 
-interface MigrationOptions {
+interface PlanOptions {
   readonly cf: Cf
   readonly root: string
+  readonly worker: string
+  readonly id: string | undefined
+}
+
+interface DatabaseMigrations {
+  readonly pending: readonly string[]
+  readonly removals: readonly SchemaRemoval[]
+}
+
+export async function planDatabaseMigrations({
+  cf,
+  root,
+  worker,
+  id,
+}: PlanOptions): Promise<DatabaseMigrations | undefined> {
+  const migrations = await readMigrations(root)
+
+  if (migrations.length === 0) return undefined
+
+  const applied = id === undefined ? [] : await readLedger(cf, id)
+  const appliedNames = new Set(applied)
+  const names = migrations.map(({ name }) => name)
+  const pending = names.filter((name) => !appliedNames.has(name))
+
+  if (pending.length === 0) return undefined
+
+  requireAppliedFiles(worker, applied, names)
+
+  const removals =
+    applied.length === 0
+      ? []
+      : await unsafeMigrations(root, databaseTarget, applied)
+
+  return { pending, removals }
+}
+
+interface MigrationOptions {
+  readonly cf: Cf
   readonly output: BuildOutput
   readonly live: LiveWorker | undefined
+  readonly pending: readonly string[]
 }
 
 /** Returns whether it applied a migration. */
 export async function migrateDatabase({
   cf,
-  root,
   output: { worker },
   live,
+  pending,
 }: MigrationOptions): Promise<boolean> {
-  const migrations = await readMigrations(root)
-
-  if (migrations.length === 0) return false
+  if (pending.length === 0) return false
 
   const id = worker.env[databaseBinding]?.id
 
   if (!id)
     throw new Error('The build did not resolve an ID for the DB binding.')
-
-  const applied = await readLedger(cf, id)
-
-  const names = migrations.map(({ name }) => name)
-  const pending = names.filter((name) => !applied.has(name))
-
-  if (pending.length === 0) return false
-
-  requireAppliedFiles(worker.name, applied, names)
 
   terminal.write(
     `Applying the database migrations:\n${pending.map((name) => `  ${name}`).join('\n')}`,
@@ -107,10 +139,10 @@ export async function migrateDatabase({
 /** Another project's Worker can have the same name and a database of its own. */
 function requireAppliedFiles(
   worker: string,
-  applied: ReadonlySet<string>,
+  applied: readonly string[],
   names: readonly string[],
 ): void {
-  const unknown = [...applied].filter((name) => !names.includes(name))
+  const unknown = applied.filter((name) => !names.includes(name))
 
   if (unknown.length === 0) return
 
@@ -134,7 +166,7 @@ function d1Message(detail: string): string {
   }
 }
 
-async function readLedger(cf: Cf, id: string): Promise<Set<string>> {
+async function readLedger(cf: Cf, id: string): Promise<string[]> {
   try {
     return await appliedMigrations(cf, id)
   } catch (cause) {
@@ -147,7 +179,7 @@ async function readLedger(cf: Cf, id: string): Promise<Set<string>> {
   }
 }
 
-async function appliedMigrations(cf: Cf, id: string): Promise<Set<string>> {
+async function appliedMigrations(cf: Cf, id: string): Promise<string[]> {
   const [{ results: tables }] = await cf.read(
     'd1 query',
     [
@@ -158,15 +190,15 @@ async function appliedMigrations(cf: Cf, id: string): Promise<Set<string>> {
     queryResult,
   )
 
-  if (tables.length === 0) return new Set()
+  if (tables.length === 0) return []
 
   const [{ results }] = await cf.read(
     'd1 query',
-    [id, '--sql', `SELECT name FROM ${ledger}`],
+    [id, '--sql', `SELECT name FROM ${ledger} ORDER BY id`],
     queryResult,
   )
 
-  return new Set(results.map(({ name }) => name))
+  return results.map(({ name }) => name)
 }
 
 async function firstUnapplied(
@@ -177,7 +209,7 @@ async function firstUnapplied(
   try {
     const applied = await appliedMigrations(cf, id)
 
-    return pending.find((name) => !applied.has(name))
+    return pending.find((name) => !applied.includes(name))
   } catch {
     // A failed verification must not hide the error from D1.
     return undefined

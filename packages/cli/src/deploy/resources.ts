@@ -1,9 +1,8 @@
 import { cloudflareConfigFile } from '../worker-settings.js'
 import { type BuildOutput } from './build-output.js'
 import { type Cf } from './cf.js'
-import { type LiveWorker } from './live-worker.js'
 import { type Resource, createResource } from './resource-api.js'
-import { type Connection, planConnections } from './resource-plan.js'
+import { type Connection } from './resource-plan.js'
 import { terminal } from './terminal.js'
 
 const labels = {
@@ -16,18 +15,16 @@ const labels = {
 interface ResourceOptions {
   readonly cf: Cf
   readonly output: BuildOutput
-  readonly live: LiveWorker | undefined
+  readonly connections: readonly Connection[]
   readonly createResources: boolean
 }
 
 export async function connectResources({
   cf,
   output,
-  live,
+  connections,
   createResources,
 }: ResourceOptions): Promise<void> {
-  const connections = await planConnections(cf, output, live)
-
   await confirmExisting(connections)
 
   const missing = new Map(
@@ -71,8 +68,6 @@ export async function connectResources({
     if (resource.kind === 'd1' || resource.kind === 'kv') entry.id = value
     else entry.name = value
   }
-
-  if (connections.length > 0) await output.writeWorker()
 }
 
 async function createMissing(

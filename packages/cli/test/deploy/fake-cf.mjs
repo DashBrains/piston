@@ -131,7 +131,7 @@ try {
       ])
     }
 
-    if (sql === 'SELECT name FROM d1_migrations' && state.applied) {
+    if (sql === 'SELECT name FROM d1_migrations ORDER BY id' && state.applied) {
       answer([
         { success: true, results: state.applied.map((name) => ({ name })) },
       ])
@@ -219,6 +219,8 @@ try {
             return { name, type: 'queue', queue_name: binding.name }
           case 'secret':
             return { name, type: 'secret_text' }
+          case 'text':
+            return { name, type: 'plain_text', text: binding.value }
           default:
             return { name, type: binding.type }
         }

@@ -14,12 +14,14 @@ export interface SchemaRemoval {
 
 interface Table {
   readonly name: string
+  readonly kind: ColumnRow['tableKind']
   readonly columns: Map<string, string>
 }
 
 interface ColumnRow {
   readonly tableName: string
   readonly tableKey: string
+  readonly tableKind: 'table' | 'virtual' | 'view'
   readonly columnName: string
   readonly columnKey: string
 }
@@ -84,7 +86,7 @@ async function selectableSchema(
   // An invalid view has zero columns. SQLite cannot run table_xinfo on it.
   const { results } = await database
     .prepare(
-      `SELECT t.name AS tableName, lower(t.name) AS tableKey,
+      `SELECT t.name AS tableName, lower(t.name) AS tableKey, t.type AS tableKind,
               c.name AS columnName, lower(c.name) AS columnKey
        FROM pragma_table_list AS t
        CROSS JOIN pragma_table_xinfo(t.name, 'main') AS c
@@ -96,11 +98,17 @@ async function selectableSchema(
 
   const tables = new Map<string, Table>()
 
-  for (const { tableKey, tableName, columnKey, columnName } of results) {
+  for (const {
+    tableKey,
+    tableName,
+    tableKind,
+    columnKey,
+    columnName,
+  } of results) {
     let table = tables.get(tableKey)
 
     if (table === undefined) {
-      table = { name: tableName, columns: new Map() }
+      table = { name: tableName, kind: tableKind, columns: new Map() }
       tables.set(tableKey, table)
     }
 
@@ -118,10 +126,12 @@ function removedNames(
 ): SchemaRemoval[] {
   const removals: SchemaRemoval[] = []
 
-  for (const [key, { name: table, columns }] of deployed) {
+  for (const [key, { name: table, kind, columns }] of deployed) {
     const after = current.get(key)
+    const becameView = kind !== 'view' && after?.kind === 'view'
+    const becameVirtual = kind === 'table' && after?.kind === 'virtual'
 
-    if (after === undefined) {
+    if (after === undefined || becameView || becameVirtual) {
       removals.push({ migration, table })
       deployed.delete(key)
       continue

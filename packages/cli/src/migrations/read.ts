@@ -20,7 +20,7 @@ export async function readMigrations(
 
   return migrations.map(({ name, queries }) => ({
     name,
-    queries: queries.filter((query) => query.trim() !== ''),
+    queries: queries.filter(hasStatement),
   }))
 }
 
@@ -44,9 +44,7 @@ export async function readObjectMigrations(
       )
     }
 
-    const statements = queries.filter(hasStatement)
-
-    if (statements.length > 0) migrations.push({ name, queries: statements })
+    if (queries.length > 0) migrations.push({ name, queries })
   }
 
   return migrations

@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as localDatabase from '../src/database/open-database.js'
+import { applyMigrations } from '../src/migrations/apply.js'
 import {
   type MigrationTarget,
   databaseTarget,
   objectTarget,
 } from '../src/migrations/directory.js'
+import { readMigrations } from '../src/migrations/read.js'
 import { unsafeMigrations } from '../src/migrations/unsafe-migrations.js'
 
 let root: string
@@ -161,6 +163,66 @@ test('reports a view that becomes unreadable when a table is dropped', async () 
     { migration: drop, table: 'post_ids' },
     { migration: drop, table: 'posts' },
   ])
+})
+
+test('reports when the same name now belongs to a view or a virtual table', async () => {
+  const initial = write('0001_create', [
+    'CREATE TABLE post_summary (body TEXT)',
+    'CREATE TABLE post_search (body TEXT)',
+    'CREATE VIRTUAL TABLE note_search USING fts5(body)',
+  ])
+
+  const change = write('0002_replace', [
+    'DROP TABLE post_summary',
+    "CREATE VIEW post_summary AS SELECT '' AS body",
+    'DROP TABLE post_search',
+    'CREATE VIRTUAL TABLE post_search USING fts5(body)',
+    'DROP TABLE note_search',
+    "CREATE VIEW note_search AS SELECT '' AS body",
+  ])
+
+  expect(await unsafeMigrations(root, databaseTarget, [initial])).toEqual([
+    { migration: change, table: 'note_search' },
+    { migration: change, table: 'post_search' },
+    { migration: change, table: 'post_summary' },
+  ])
+})
+
+test('records statementless D1 files and replays earlier ones when checking', async () => {
+  const initial = write('0001_create', ['CREATE TABLE posts (id INTEGER)'])
+  const comments = write('0002_comment', ['/* Pending SQL */'])
+  const semicolons = write('0003_semicolons', [';;'])
+  const drop = write('0004_drop', ['DROP TABLE posts'])
+
+  const migrations = await readMigrations(root)
+
+  expect(migrations.slice(1, 3)).toEqual([
+    { name: comments, queries: [] },
+    { name: semicolons, queries: [] },
+  ])
+
+  const {
+    databases: [database],
+    close,
+  } = await localDatabase.openBlankDatabases()
+
+  try {
+    await applyMigrations(database, migrations)
+
+    const { results } = await database
+      .prepare('SELECT name FROM d1_migrations ORDER BY id')
+      .all()
+
+    expect(results).toEqual(
+      [initial, comments, semicolons, drop].map((name) => ({ name })),
+    )
+  } finally {
+    await close()
+  }
+
+  expect(
+    await unsafeMigrations(root, databaseTarget, [initial, comments]),
+  ).toEqual([{ migration: drop, table: 'posts' }])
 })
 
 test('ignores changes to the migration ledger', async () => {
