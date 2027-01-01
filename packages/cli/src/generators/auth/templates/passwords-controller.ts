@@ -24,7 +24,10 @@ export const passwordsController: GeneratedFile = {
     }
 
     await this.user.update({ password })
-    await this.session.endOthers()
+
+    // This browser gets a new session, in case someone copied its cookie.
+    await Session.endAll(this.user)
+    await Session.start(this.user, this.cookies)
 
     return this.redirect('/')
   }

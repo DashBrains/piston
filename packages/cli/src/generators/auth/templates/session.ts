@@ -2,7 +2,7 @@ import { type GeneratedFile } from '../../writer.js'
 
 export const session: GeneratedFile = {
   path: 'app/models/session.ts',
-  content: `import { and, eq, ne } from 'drizzle-orm'
+  content: `import { eq } from 'drizzle-orm'
 
 const cookieName = 'session'
 
@@ -11,6 +11,9 @@ export class Session extends ApplicationModel.fields({
   token: string().required().unique().hidden(),
 }) {
   static async start(user: User, cookies: Cookies): Promise<void> {
+    // Signing in again replaces the session of this browser.
+    await (await Session.current(cookies))?.destroy()
+
     // A restored database can reuse IDs. The cookie identifies a random token.
     const session = await Session.create({
       userId: user.id,
@@ -30,18 +33,16 @@ export class Session extends ApplicationModel.fields({
       : await Session.where({ token }).include('user').first()
   }
 
+  /** Signs the user out in every browser. */
+  static async endAll(user: User): Promise<void> {
+    await db()
+      .delete(Session.table)
+      .where(eq(Session.table.userId, user.id))
+  }
+
   async end(cookies: Cookies): Promise<void> {
     await this.destroy()
     cookies.delete(cookieName)
-  }
-
-  /** Signs the user out everywhere else. */
-  async endOthers(): Promise<void> {
-    const { table } = Session
-
-    await db()
-      .delete(table)
-      .where(and(eq(table.userId, this.userId), ne(table.id, this.id)))
   }
 }
 `,

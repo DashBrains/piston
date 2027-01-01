@@ -5,7 +5,7 @@ export const passwordsTest: GeneratedFile = {
   content: `import { expect, test } from 'vitest'
 import { signIn } from '../support/sign_in.js'
 
-test('changing the password signs out the other browsers of this user', async () => {
+test('changing the password replaces every session of this user', async () => {
   const user = await UserFactory.create()
   const browser = await signIn(user)
   const otherBrowser = await signIn(user)
@@ -23,7 +23,14 @@ test('changing the password signs out the other browsers of this user', async ()
   )
 
   expect(await Session.where({ userId: user.id }).count()).toBe(1)
-  expect((await browser.get('/password')).status).toBe(200)
+  expect((await browser.json.get('/password')).status).toBe(401)
+
+  const cookie = response.headers.get('set-cookie')?.split(';')[0] ?? ''
+
+  expect(
+    (await request.get('/password', {}, { headers: { cookie } })).status,
+  ).toBe(200)
+
   expect((await anotherUser.get('/password')).status).toBe(200)
   expect((await otherBrowser.json.get('/password')).status).toBe(401)
 })

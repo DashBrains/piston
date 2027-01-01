@@ -86,6 +86,19 @@ test.each(['known', 'unknown'])(
   },
 )
 
+test('signing in again replaces the session of this browser', async () => {
+  const user = await UserFactory.create()
+  const browser = await signIn(user)
+
+  await browser.post('/sign-in', {
+    email: user.email,
+    password: 'sample password',
+  })
+
+  expect(await Session.count()).toBe(1)
+  expect((await browser.json.get('/password')).status).toBe(401)
+})
+
 test('sign-out deletes the session and the old cookie stops working', async () => {
   const browser = await signIn(await UserFactory.create())
   const response = await browser.post('/sign-out', { _method: 'DELETE' })

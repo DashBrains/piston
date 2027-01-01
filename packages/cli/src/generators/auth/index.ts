@@ -151,7 +151,10 @@ export async function generateAuthFiles(
     ...('warning' in config ? [config.warning] : []),
     ...(plan.keeps(user)
       ? [
-          'Make sure your existing User model has email and password fields and the sessions association.',
+          'Your existing User model needs these members. Lowercase the emails that you already store.',
+          '  email: string().required().unique().check(z.email().toLowerCase())',
+          '  password: password().required()',
+          "  sessions = hasMany(() => Session, { onDelete: 'delete' })",
         ]
       : []),
     ...(options['no-migration']

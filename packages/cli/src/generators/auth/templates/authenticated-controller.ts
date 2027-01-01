@@ -35,10 +35,10 @@ export const authenticatedController: GeneratedFile = {
     if (!(await controller.findUser())) throw new NotSignedIn()
   }
 
-  /** Stops an address after 10 attempts in a minute. */
-  static async limitAttempts({ c }: Controller): Promise<void> {
-    const key = c.req.header('cf-connecting-ip') ?? 'local'
-    const { success } = await c.env.SIGN_IN_LIMIT.limit({ key })
+  /** Stops a visitor after 10 attempts in a minute. */
+  static async limitAttempts(controller: Controller): Promise<void> {
+    const { c, visitorNetwork } = controller
+    const { success } = await c.env.SIGN_IN_LIMIT.limit({ key: visitorNetwork })
 
     if (!success) throw new TooManyAttempts()
   }

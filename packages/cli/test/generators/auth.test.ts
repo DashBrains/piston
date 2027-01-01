@@ -159,7 +159,7 @@ test('honors the normal conflict rules for an existing User', async () => {
   const skipped = await auth('--skip')
   expect(skipped).toMatchObject({ status: 0, stderr: '' })
   expect(skipped.stdout).toContain('skip  app/models/user.ts')
-  expect(skipped.stdout).toContain('your existing User model')
+  expect(skipped.stdout).toContain('Your existing User model')
   expect(read(user)).toBe(existing)
   expect(read('db/schema.json')).toContain('"nickname"')
 
