@@ -1,7 +1,10 @@
 import { Model, type Updates, string } from '@pistonjs/database'
 import { expectTypeOf } from 'vitest'
 import { file as zodFile } from 'zod'
+import { type Params } from '../../core/src/index.js'
 import { type StoredFile, file } from '../src/fields/index.js'
+
+export const requiredFile = file().required()
 
 class Invoice extends Model.fields({
   number: string().required(),
@@ -33,6 +36,17 @@ const upload = new File(['contents'], 'invoice.pdf', {
 })
 
 const invoice = new Invoice({ number: '1', pdf: upload })
+
+async function permittedFiles(params: Params): Promise<void> {
+  const added = await params.permit(Invoice, 'pdf', 'receipt')
+  const changed = await params.permit(invoice, 'pdf', 'receipt')
+  expectTypeOf(added.pdf).toEqualTypeOf<File>()
+  expectTypeOf(added.receipt).toEqualTypeOf<File | null | undefined>()
+  expectTypeOf(changed.pdf).toEqualTypeOf<File | undefined>()
+  expectTypeOf(changed.receipt).toEqualTypeOf<File | null | undefined>()
+}
+
+void permittedFiles
 
 expectTypeOf(
   Invoice.create({ number: '2', pdf: invoice.pdf, receipt: upload }),

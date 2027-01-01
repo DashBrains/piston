@@ -246,6 +246,30 @@ test('requires different names for the two queue bindings', async () => {
   )
 })
 
+test('requires a FailedJob class for a failed queue trigger', async () => {
+  configureWorker(`triggers: [{ type: 'queue', name: 'own-jobs-failed' }]`)
+
+  await expect(createBuilder(settings())).rejects.toThrow(
+    'The queue own-jobs-failed has a trigger in cloudflare.config.ts, but no FailedJob class reads it.',
+  )
+})
+
+test('rejects a trigger for a queue that holds no jobs', async () => {
+  configureWorker(`triggers: [{ type: 'queue', name: 'webhooks' }]`)
+
+  await expect(createBuilder(settings())).rejects.toThrow(
+    'The queue webhooks has a trigger in cloudflare.config.ts',
+  )
+})
+
+test('rejects an empty queue name', async () => {
+  configureWorker(`env: { JOBS: bindings.queue({ name: '' }) }`)
+
+  await expect(createBuilder(settings())).rejects.toThrow(
+    'The queue name of JOBS in cloudflare.config.ts is empty.',
+  )
+})
+
 test.each([
   ['own-jobs', 'maxRetries', 99],
   ['own-jobs', 'maxBatchSize', 2],
@@ -256,6 +280,11 @@ test.each([
 ])(
   'rejects an override of %s consumer setting %s',
   async (name, setting, value) => {
+    writeFileSync(
+      path.join(root, 'app/jobs/failed_job.ts'),
+      'export class FailedJob { static record(): void {} }\n',
+    )
+
     configureWorker(
       `triggers: [{ type: 'queue', name: '${name}', ${setting}: ${JSON.stringify(value)} }]`,
     )

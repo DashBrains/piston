@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { expect, expectTypeOf, test, vi } from 'vitest'
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -74,6 +74,24 @@ test('a download supports a range and a browser copy', async () => {
   expect(await again.text()).toBe('')
 })
 
+test('a POST action can return a download and set its content type', async () => {
+  const note = new File(['paid'], 'note.txt', { type: 'text/plain' })
+  await Invoice.create({ number: '7', pdf: pdf('first'), note })
+
+  const reply = await request.json.post(
+    '/invoices/1/download-note',
+    {},
+    {
+      headers: { range: 'bytes=0-1', 'if-none-match': '*' },
+    },
+  )
+
+  expect(reply.status).toBe(200)
+  expect(reply.headers.get('content-type')).toBe('application/x-download')
+  expect(reply.headers.get('content-disposition')).toMatch(/^attachment; /)
+  expect(new TextDecoder().decode(await reply.arrayBuffer())).toBe('paid')
+})
+
 test('an edit form without a chosen file keeps the present one', async () => {
   await Invoice.create({ number: '7', pdf: pdf('first') })
   const before = await keys()
@@ -90,7 +108,7 @@ test('the form offers the types of the field and requires a file once', async ()
   const empty = await (await request.get('/invoices/new')).text()
 
   expect(empty).toMatch(
-    /<input[^>]*name="pdf"[^>]*required=""[^>]*type="file" accept="application\/pdf"/,
+    /<input[^>]*name="pdf"[^>]*required=""[^>]*type="file" accept="application\/pdf,application\/x-pdf"/,
   )
 
   await Invoice.create({ number: '7', pdf: pdf('first') })
@@ -104,7 +122,27 @@ test('a file of the wrong kind shows its error in the form', async () => {
 
   const response = await request.post('/invoices', { number: '7', pdf: image })
 
-  await assertInvalid(response, 'pdf')
+  await assertInvalid(response, 'pdf', 'Must be one of: application/pdf')
+  const api = await request.post('/invoices', { number: '7', pdf: image }, json)
+  await assertInvalid(api, 'pdf', 'Must be one of: application/pdf')
+  expect(await keys()).toEqual([])
+})
+
+test('an oversized upload shows its limit in the form and in JSON', async () => {
+  const values = { number: '7', pdf: pdf('x'.repeat(1024 ** 2)) }
+
+  await assertInvalid(
+    await request.post('/invoices', values),
+    'pdf',
+    'Must be at most 1 MB',
+  )
+
+  await assertInvalid(
+    await request.post('/invoices', values, json),
+    'pdf',
+    'Must be at most 1 MB',
+  )
+
   expect(await keys()).toEqual([])
 })
 
@@ -172,5 +210,60 @@ test('files inside an object carry its ID and go with it', async () => {
   expect(kept.status).toBe(200)
   await kept.body?.cancel()
   await other.destroy()
+  expect(await keys()).toEqual([])
+})
+
+test('an object returns a record, a list and a file as data', async () => {
+  const gallery = await Gallery.create({ name: 'north' })
+  const image = new File([png], 'cat.png', { type: 'image/png' })
+  await request.post('/galleries/north/photos', { image }, json)
+
+  type ImageDetails = {
+    readonly name: string
+    readonly type: string
+    readonly size: number
+  }
+
+  expectTypeOf<ReturnType<typeof gallery.image>>().toEqualTypeOf<
+    Promise<ImageDetails>
+  >()
+
+  const photo = await gallery.photo(1)
+  expectTypeOf(photo.image).toEqualTypeOf<ImageDetails>()
+
+  expectTypeOf<ReturnType<typeof gallery.photos>>().toEqualTypeOf<
+    Promise<(typeof photo)[]>
+  >()
+
+  const details = { name: 'cat.png', type: 'image/png', size: png.length }
+  expect(photo).toMatchObject({ id: 1, image: details })
+  expect(await gallery.photos()).toEqual([photo])
+  expect(await gallery.image(1)).toEqual(details)
+})
+
+test('a channel and a timer can roll back a file removal inside the object', async () => {
+  const gallery = await Gallery.create({ name: 'north' })
+  const image = new File([png], 'cat.png', { type: 'image/png' })
+  const created = await request.post('/galleries/north/photos', { image }, json)
+  expect(created.status).toBe(200)
+  const before = await keys()
+  expect(before).toHaveLength(1)
+
+  const client = await request.connect('/galleries/north/photos/live')
+
+  try {
+    client.send({ id: 1 })
+    expect(await client.receive()).toEqual({ done: true })
+    expect(await keys()).toEqual(before)
+  } finally {
+    await client.close()
+  }
+
+  await gallery.scheduleRemoval(1)
+  await runTimers(Gallery, gallery.id)
+  expect(await keys()).toEqual(before)
+
+  const deleted = await request.delete('/galleries/north/photos/1')
+  expect(deleted.status).toBe(204)
   expect(await keys()).toEqual([])
 })

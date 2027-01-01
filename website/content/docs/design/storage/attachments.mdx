@@ -1,19 +1,16 @@
 ---
 title: Attachments
-description: Planned files that belong to a record.
+description: Files that belong to a record, stored in R2.
 features:
-  File fields: designed
-  Private files: designed
+  File fields: built
+  Private files: built
+  Type and size limits: built
   Public files: designed
-  Type and size limits: designed
+  Temporary links: designed
+  Cleanup of unused files: designed
 ---
 
-<Callout title="Draft">
-  File fields on a model, private files by default and one record per file are
-  agreed. File fields and the attachment API on this page are planned proposals.
-</Callout>
-
-A file is a field on a model. Piston stores the file in R2 and its details on the record.
+A file is a field on a model. Piston stores its bytes in R2 and its details in one `text` column as JSON. Installing `@pistonjs/storage` alongside `@pistonjs/database` autoloads `file` and the `StoredFile` type.
 
 ```ts title="app/models/invoice.ts"
 export class Invoice extends ApplicationModel.fields({
@@ -36,36 +33,37 @@ export class InvoicesController extends ApplicationController {
 }
 ```
 
-The file arrives through a normal HTML form. `mime` and `max` have the same names as in [Zod](https://zod.dev/api#files).
+`file()` supports `mime(types)`, `max(limit)`, `required()` and `hidden()`. `mime()` requires at least one type and accepts aliases such as `image/jpeg` and `image/jpg` for the same format. `max()` accepts a byte count, `kb` (1,024 bytes) or `mb` (1,048,576 bytes), and defaults to `5mb`.
+
+`params.permit()` reads uploads as `File` values. `create()` and `update()` also accept another record's `StoredFile`, which Piston copies into a new R2 key. Writing another record's `StoredFile` with raw Drizzle shares its key, so deleting one record breaks the other record's file.
+
+## What the record holds
+
+Reading a record does not contact R2. The field property is a `StoredFile` with `name`, `type`, `size`, `key`, `checksum`, `stream()`, `text()` and `arrayBuffer()`.
+
+`key` and `checksum` exist after you save the record. Before the save, the reading methods read the pending `File`. After the save, they read from R2 and throw `StoredFileNotFound` if the object is missing.
+
+`toJSON()` writes only `name`, `type` and `size`. `hidden()` leaves the field out of the record's JSON. When a Durable Object method returns files or records with files over RPC, callers receive those same file details.
+
+Pass a file to an email or another consumer with `stream()` so Piston does not load it into memory. Pass a record's ID to a job rather than the file itself.
+
+Keys use `files/<uuid>` for D1 records and `objects/<object id>/files/<uuid>` for records inside a Durable Object. Destroying a registered object deletes its files under that prefix. Do not store your own keys under `files/` or `objects/`.
 
 ## Private files
 
-A file is private unless its field says otherwise. There are two ways to give one out.
+Return a `StoredFile` from a controller action so the action decides who may read it.
 
-- Return it from an action, as `download` does above. The action decides who may read it.
-- Create a temporary link with `await invoice.pdf.url({ expiresIn: '1h' })`. Anyone with the link can open the file until it expires. The default is five minutes.
+Piston streams the object from R2. For `GET` it serves a single byte range with `206` and `Content-Range`. A valid range outside the file gets `416`, and an invalid range gets the whole file. `GET` and `HEAD` handle conditional requests with `ETag` and `Last-Modified` and can return `304` or `412`. Other methods return the whole file with `200` and ignore range and conditional headers.
 
-## Public files
-
-`file().public()` gives the file a permanent link, which suits an avatar or a product photo.
-
-```ts
-export class User extends ApplicationModel.fields({
-  avatar: file().mime(['image/png', 'image/jpeg']).public(),
-}) {}
-
-user.avatar?.url()
-```
-
-Browsers and Cloudflare can keep a copy for a long time, because a replaced file gets a new link. A deleted public file can stay in those copies until they expire.
+Piston sends `Cache-Control: private, no-cache` so browsers ask the action on each request. Headers that the action sets itself win over these defaults.
 
 ## Many files
 
-A record with many files has one record for each file. Each photo can then have a caption and a position, and two uploads at the same time cannot overwrite each other.
+A record with many files has one child record per file. Each photo can hold a caption and a position, and concurrent uploads do not overwrite each other.
 
 ```ts
 export class Photo extends ApplicationModel.fields({
-  image: file().public().required(),
+  image: file().required(),
   caption: string(),
   post: belongsTo(() => Post),
 }) {}
@@ -75,38 +73,39 @@ export class Post extends ApplicationModel.fields({ title: string() }) {
 }
 ```
 
-## What the record holds
-
-One JSON column holds the R2 key, name, type, size and checksum. Reading a record needs no join and does not contact R2.
-
-JSON responses include the name, type and size. They include a link only for a public file.
-
-Inside a Durable Object, the key starts with the object's ID. Destroying a store also deletes its files.
-
 ## Replacing and deleting
 
-R2 and the database cannot commit together, so Piston orders the steps to never lose a file that a record needs.
+R2 and the database cannot commit together, so Piston runs each save in order:
 
-1. A new file always gets a new key.
-2. Piston stores the file, then saves the record. If the save fails, it deletes the new file.
-3. After a replacement or a `destroy`, a job deletes the old file and retries if R2 fails.
+1. Check the whole record before uploading any file.
+2. Store each new or copied file under a new key. If a later upload in the same save fails, Piston deletes the files already staged.
+3. Write the database row. If the database rejects the write with `RecordInvalid` or `RecordNotFound`, Piston deletes the staged files. If the connection to D1 breaks during the save, Piston cannot know whether D1 wrote the row, so it keeps the new file, which may stay unused.
+4. Delete any replaced or removed file from R2, with no job. In a Durable Object, Piston waits for storage to sync first. Piston logs a failed delete and does not fail the save.
 
-A Worker that stops between the first two steps can leave an unused file in R2. A bulk delete skips these steps, as it skips callbacks, and leaves its files too.
+`destroy()` deletes the record and any `{ onDelete: 'delete' }` children in one database transaction, then retires their files. Bulk deletes through raw SQL or Drizzle skip file cleanup and leave their files in R2.
 
-## Safe files
+Inside a Durable Object's `ctx.storage.transaction()`, replaced and removed files stay in R2 until the outermost transaction commits. A callback that throws or calls `txn.rollback()` leaves the files for the rolled-back changes in place. New files from a rolled-back transaction may stay in R2 until Piston deletes the registered Durable Object.
 
-Piston reads the first bytes of a file to check its type, because a browser can claim any type. Formats that have no such signature keep the claimed type.
+## First bytes
 
-Images, audio, video and PDF files open in the browser. Every other type downloads, including HTML and SVG, which could run a script on the application's domain.
+Piston reads the first 64 bytes of each uploaded file to check its type, because a browser can claim any type.
 
-## Open questions
+- PNG, JPEG, GIF, WebP, AVIF, PDF, QuickTime, M4A, WebM (and Matroska), Ogg (and Opus), WAV and FLAC have strong signatures. Piston checks those signatures before the shorter ones. QuickTime and M4A match the file's major brand. AVIF can also match a compatible brand.
+- BMP, ICO, MP4, MP3 and AAC have short signatures, so they only confirm the claimed type.
 
-- How does Piston find and delete unused files?
-- Does an email or a job take a file from a record without loading it into memory?
+All of these kinds open in the browser (`inline`). When a file claims one of them and its bytes match no known signature, Piston refuses it.
+
+Everything else, including plain text, CSV, HTML and SVG, downloads with `Content-Disposition: attachment` and `Content-Type: application/octet-stream` by default. The file details and R2 metadata keep the claimed type, or `application/octet-stream` when the browser sends none.
+
+## Planned
+
+- The Worker will serve public files marked with `file().public()` from the same bucket.
+- A generated daily job using `@pistonjs/jobs` will delete unused files for records in D1.
+- Temporary links will arrive with sign-in, because Piston has no signing secret before that and R2's Worker binding cannot sign links.
 
 ## References
 
-- [Rails: Active Storage](https://guides.rubyonrails.org/active_storage_overview.html)
-- [Rails: types that open in the browser](https://guides.rubyonrails.org/configuring.html#config-active-storage-content-types-allowed-inline)
-- [Laravel: File storage](https://laravel.com/docs/12.x/filesystem)
-- [Cruz: File storage](https://www.cruzjs.dev/advanced/file-storage/)
+- [Rails Active Storage](https://guides.rubyonrails.org/active_storage_overview.html)
+- [Rails inline content types](https://guides.rubyonrails.org/configuring.html#config-active-storage-content-types-allowed-inline)
+- [Laravel file storage](https://laravel.com/docs/12.x/filesystem)
+- [Cruz file storage](https://www.cruzjs.dev/advanced/file-storage/)

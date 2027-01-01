@@ -39,4 +39,11 @@ export class InvoicesController extends ApplicationController {
 
     return invoice.pdf
   }
+
+  async downloadNote() {
+    const invoice = await Invoice.find(this.params.id)
+    this.c.header('content-type', 'application/x-download')
+
+    return invoice.note
+  }
 }

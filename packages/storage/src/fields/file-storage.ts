@@ -62,13 +62,21 @@ export async function removeFiles(keys: string[]): Promise<void> {
 /** Deletes every file that the records inside one Durable Object had. */
 export async function removeObjectFiles(id: DurableObjectId): Promise<void> {
   const prefix = objectPrefix(id.toString())
+  let cursor: string | undefined
 
   for (;;) {
-    // Each round starts again, because the last one deleted what it listed.
-    const { objects, truncated } = await bucket().list({ prefix })
+    const page = await bucket().list({
+      prefix,
+      ...(cursor !== undefined && { cursor }),
+    })
 
-    if (objects.length > 0) await removeFiles(objects.map(({ key }) => key))
-    if (!truncated) return
+    if (page.objects.length > 0)
+      await removeFiles(page.objects.map(({ key }) => key))
+    if (!page.truncated) return
+    if (page.cursor === cursor)
+      throw new Error('BUCKET did not advance its cursor while listing files.')
+
+    cursor = page.cursor
   }
 }
 

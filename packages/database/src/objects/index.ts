@@ -5,7 +5,9 @@ import {
   type ObjectConnection,
   type ObjectWithModels,
   registerObjectModels,
+  trackObjectTransactions,
 } from '../connection/index.js'
+import { effectFields } from '../fields/index.js'
 
 export interface ObjectMigration {
   readonly name: string
@@ -34,8 +36,13 @@ export function objectTables(
 ): ObjectTables {
   registerObjectModels(owner, currentConnection)
 
+  const hasEffects = owner.models?.some(
+    (model) => effectFields(model.definedFields).size > 0,
+  )
+
   return {
     open(storage) {
+      if (hasEffects) trackObjectTransactions(storage, current)
       if (migrations.length === 0) return
 
       const applied = new Set(storage.kv.get<string[]>(migrationsKey))
@@ -62,6 +69,8 @@ export function objectTables(
       }
     },
     run(storage, id, callback) {
+      if (current.getStore()?.storage === storage) return callback()
+
       const database = drizzle(storage)
 
       return current.run({ owner, id, database, storage }, callback)

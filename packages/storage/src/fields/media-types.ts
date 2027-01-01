@@ -8,14 +8,35 @@ interface Signature {
 
 const prefixBytes = 64
 
+const aliases: ReadonlyMap<string, string> = new Map([
+  ['image/x-png', 'image/png'],
+  ['image/jpg', 'image/jpeg'],
+  ['image/pjpeg', 'image/jpeg'],
+  ['image/x-bmp', 'image/bmp'],
+  ['image/x-ms-bmp', 'image/bmp'],
+  ['image/x-icon', 'image/vnd.microsoft.icon'],
+  ['application/x-pdf', 'application/pdf'],
+  ['audio/m4a', 'audio/mp4'],
+  ['audio/x-m4a', 'audio/mp4'],
+  ['video/mov', 'video/quicktime'],
+  ['audio/mp3', 'audio/mpeg'],
+  ['audio/x-mp3', 'audio/mpeg'],
+  ['audio/mpeg3', 'audio/mpeg'],
+  ['audio/wave', 'audio/wav'],
+  ['audio/x-wav', 'audio/wav'],
+  ['audio/vnd.wave', 'audio/wav'],
+  ['audio/x-flac', 'audio/flac'],
+  ['audio/x-aac', 'audio/aac'],
+])
+
 const signatures: readonly Signature[] = [
   {
-    types: ['image/png', 'image/x-png'],
+    types: ['image/png'],
     description: 'PNG image',
     matches: magic(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a),
   },
   {
-    types: ['image/jpeg', 'image/jpg', 'image/pjpeg'],
+    types: ['image/jpeg'],
     description: 'JPEG image',
     matches: magic(0xff, 0xd8, 0xff),
   },
@@ -35,31 +56,31 @@ const signatures: readonly Signature[] = [
     matches: (bytes) => brands(bytes, 'avif', 'avis'),
   },
   {
-    types: ['image/bmp', 'image/x-bmp', 'image/x-ms-bmp'],
+    types: ['image/bmp'],
     description: 'BMP image',
     isWeak: true,
     matches: (bytes) => ascii(bytes, 'BM'),
   },
   {
-    types: ['image/vnd.microsoft.icon', 'image/x-icon'],
+    types: ['image/vnd.microsoft.icon'],
     description: 'ICO image',
     isWeak: true,
     matches: magic(0, 0, 1, 0),
   },
   {
-    types: ['application/pdf', 'application/x-pdf'],
+    types: ['application/pdf'],
     description: 'PDF file',
     matches: (bytes) => ascii(bytes, '%PDF-'),
   },
   {
-    types: ['audio/mp4', 'audio/m4a', 'audio/x-m4a'],
+    types: ['audio/mp4'],
     description: 'M4A audio file',
-    matches: (bytes) => brands(bytes, 'M4A ', 'M4B ', 'M4P '),
+    matches: (bytes) => majorBrand(bytes, 'M4A ', 'M4B ', 'M4P '),
   },
   {
-    types: ['video/quicktime', 'video/mov'],
+    types: ['video/quicktime'],
     description: 'QuickTime video',
-    matches: (bytes) => brands(bytes, 'qt  '),
+    matches: (bytes) => majorBrand(bytes, 'qt  '),
   },
   {
     types: [
@@ -67,10 +88,7 @@ const signatures: readonly Signature[] = [
       'video/x-m4v',
       'application/mp4',
       'audio/mp4',
-      'audio/m4a',
-      'audio/x-m4a',
       'video/quicktime',
-      'video/mov',
     ],
     description: 'MP4 file',
     isWeak: true,
@@ -87,7 +105,7 @@ const signatures: readonly Signature[] = [
     matches: (bytes) => ascii(bytes, 'OggS'),
   },
   {
-    types: ['audio/mpeg', 'audio/mp3', 'audio/x-mp3', 'audio/mpeg3'],
+    types: ['audio/mpeg'],
     description: 'MP3 audio file',
     isWeak: true,
     matches: (bytes) =>
@@ -100,17 +118,17 @@ const signatures: readonly Signature[] = [
         ((bytes[2] ?? 0) & 0x0c) !== 0x0c),
   },
   {
-    types: ['audio/wav', 'audio/wave', 'audio/x-wav', 'audio/vnd.wave'],
+    types: ['audio/wav'],
     description: 'WAV audio file',
     matches: (bytes) => riff(bytes, 'WAVE'),
   },
   {
-    types: ['audio/flac', 'audio/x-flac'],
+    types: ['audio/flac'],
     description: 'FLAC audio file',
     matches: (bytes) => ascii(bytes, 'fLaC'),
   },
   {
-    types: ['audio/aac', 'audio/aacp', 'audio/x-aac'],
+    types: ['audio/aac', 'audio/aacp'],
     description: 'AAC audio file',
     isWeak: true,
     matches: (bytes) =>
@@ -124,10 +142,27 @@ const signatures: readonly Signature[] = [
 const inlineTypes = new Set(signatures.flatMap(({ types }) => types))
 
 export function canOpenInline(type: string): boolean {
-  return inlineTypes.has(type)
+  return inlineTypes.has(normalizedType(type))
 }
 
 export function normalizedType(type: string): string {
+  const claimed = claimedType(type)
+
+  return aliases.get(claimed) ?? claimed
+}
+
+export function acceptedTypes(types: readonly string[]): string[] {
+  const canonical = new Set(types.map(normalizedType))
+  const accepted = new Set([...types, ...canonical])
+
+  for (const [alias, type] of aliases) {
+    if (canonical.has(type)) accepted.add(alias)
+  }
+
+  return [...accepted]
+}
+
+export function claimedType(type: string): string {
   return (
     type.split(';', 1)[0]?.trim().toLowerCase() || 'application/octet-stream'
   )
@@ -136,19 +171,22 @@ export function normalizedType(type: string): string {
 export type MediaType = { type: string } | { error: string }
 
 export async function detectType(file: File): Promise<MediaType> {
-  const claimed = normalizedType(file.type)
+  const claimed = claimedType(file.type)
+  const canonical = normalizedType(claimed)
   const prefix = new Uint8Array(await file.slice(0, prefixBytes).arrayBuffer())
   const found = signatures.filter(({ matches }) => matches(prefix))
+  const strong = found.filter(({ isWeak }) => isWeak !== true)
+  const matches = strong.length === 0 ? found : strong
 
-  if (found.some(({ types }) => types.includes(claimed))) {
+  if (matches.some(({ types }) => types.includes(canonical))) {
     return { type: claimed }
   }
 
-  const detected = found.find(({ isWeak }) => isWeak !== true)
+  const detected = strong[0]
 
   if (detected !== undefined) return { type: detected.types[0] }
 
-  const expected = signatures.find(({ types }) => types.includes(claimed))
+  const expected = signatures.find(({ types }) => types.includes(canonical))
 
   return expected === undefined
     ? { type: claimed }
@@ -173,7 +211,7 @@ function riff(bytes: Uint8Array, format: string): boolean {
 
 function brands(bytes: Uint8Array, ...types: string[]): boolean {
   if (bytes.length < 16 || !ascii(bytes, 'ftyp', 4)) return false
-  if (types.some((type) => ascii(bytes, type, 8))) return true
+  if (majorBrand(bytes, ...types)) return true
 
   // Major brand at offset 8; compatible brands follow the minor version.
   const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0)
@@ -184,4 +222,12 @@ function brands(bytes: Uint8Array, ...types: string[]): boolean {
   }
 
   return false
+}
+
+function majorBrand(bytes: Uint8Array, ...types: string[]): boolean {
+  return (
+    bytes.length >= 16 &&
+    ascii(bytes, 'ftyp', 4) &&
+    types.some((type) => ascii(bytes, type, 8))
+  )
 }

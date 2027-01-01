@@ -9,6 +9,7 @@ import {
   integer,
   string,
 } from '../src/index.js'
+import { validationMessage } from '../src/validations/messages.js'
 import * as blog from './blog/index.js'
 import { createTables, recordSql } from './support/tables.js'
 
@@ -29,6 +30,27 @@ async function errorsOf(write: Promise<unknown>) {
 
   return error.errors
 }
+
+test.each([
+  [25 * 1024, '25 KB'],
+  [100 * 1024, '100 KB'],
+  [1024 ** 2, '1 MB'],
+  [1.5 * 1024 ** 2, '1.5 MB'],
+  [5 * 1024 ** 2, '5 MB'],
+  [25 * 1024 ** 2, '25 MB'],
+  [100 * 1024 ** 2, '100 MB'],
+  [5_000_000, '5 MB'],
+  [1_235, '1235 bytes'],
+])('shows a file limit of %i bytes as %s', (maximum, label) => {
+  expect(
+    validationMessage({
+      code: 'too_big',
+      input: undefined,
+      origin: 'file',
+      maximum,
+    }),
+  ).toBe(`Must be at most ${label}`)
+})
 
 test('lists the errors of every field and writes nothing', async () => {
   const statements = recordSql()

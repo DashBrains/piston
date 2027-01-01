@@ -358,8 +358,9 @@ export default routes((r) => {
 })
 
 test('storage without database autoloads bucket without file or StoredFile', async () => {
-  rmSync(path.join(root, 'app/models/application_model.ts'))
-  rmSync(path.join(root, 'app/objects'), { recursive: true })
+  for (const folder of ['app/models', 'app/objects']) {
+    rmSync(path.join(root, folder), { recursive: true })
+  }
 
   writeFileSync(
     path.join(root, 'package.json'),

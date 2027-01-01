@@ -700,3 +700,15 @@ test('dispatches object jobs, preserves object in failures, drops missing object
     connectJobObjects({ current: () => undefined, runnerFor: () => undefined })
   }
 })
+
+test('a consumer without the failed queue name refuses every message', async () => {
+  const unnamed = createJobConsumer({ RunJob }, undefined)
+  const sent = message('RunJob', { value: '1' })
+
+  await expect(
+    unnamed(batch(sent), { FAILED_JOBS: { send: vi.fn<() => never>() } }),
+  ).rejects.toThrow('This Worker does not know its failed queue.')
+
+  expect(perform).not.toHaveBeenCalled()
+  expect(sent.ack).not.toHaveBeenCalled()
+})

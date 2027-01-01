@@ -63,6 +63,32 @@ test('refuses an object export with models and no table integration', () => {
   expect(() => exportDurableObject(Store)).toThrow('Add @pistonjs/database')
 })
 
+test('keeps native transactions for an object without external field data', async () => {
+  const name = 'plain-transaction'
+  const store = Store.named(name)
+  const { id } = await store.add('Original')
+
+  await runInDurableObject(
+    durableObjectStub(Store, name),
+    async (entry, { storage }) => {
+      expect(Object.hasOwn(storage, 'transaction')).toBe(false)
+
+      const result = await runWithObjectInstance(Store, entry, (instance) =>
+        storage.transaction(async (txn) => {
+          await instance.change(id, 'Changed')
+          txn.rollback()
+
+          return 'callback result'
+        }),
+      )
+
+      expect(result).toBe('callback result')
+    },
+  )
+
+  expect(await store.products()).toMatchObject([{ id, title: 'Original' }])
+})
+
 test('keeps D1 models and db() on D1 inside an object with tables', async () => {
   await env.DB.prepare(
     'CREATE TABLE accounts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',

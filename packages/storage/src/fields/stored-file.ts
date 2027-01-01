@@ -1,7 +1,7 @@
 import { bucket } from '../bucket.js'
 import { fileName } from './file-name.js'
 import { fileResponse } from './file-response.js'
-import { normalizedType } from './media-types.js'
+import { claimedType } from './media-types.js'
 
 export interface FileDetails {
   readonly name: string
@@ -43,7 +43,7 @@ export class StoredFile {
     this.#state = state
   }
 
-  static [fromFile](file: File, type = normalizedType(file.type)): StoredFile {
+  static [fromFile](file: File, type = claimedType(file.type)): StoredFile {
     return new StoredFile({
       kind: 'pending',
       file,

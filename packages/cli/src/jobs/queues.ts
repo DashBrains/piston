@@ -35,6 +35,20 @@ export function configureJobQueues(
 
   const triggers = [...(worker.triggers ?? [])]
 
+  // A Worker has one queue handler, which would run these messages as jobs.
+  const other = triggers.find(
+    (trigger) =>
+      trigger.type === 'queue' &&
+      trigger.name !== jobs.name &&
+      trigger.name !== failed.name,
+  )
+
+  if (other?.type === 'queue') {
+    throw new Error(
+      `The queue ${other.name} has a trigger in cloudflare.config.ts, but Piston's job consumer handles every queue of this Worker. Consume it in another Worker.`,
+    )
+  }
+
   addConsumer(
     triggers,
     { ...consumerDefaults, name: jobs.name, deadLetterQueue: failed.name },
@@ -66,6 +80,12 @@ function producer(
 
   const name = declared?.name ?? defaultName
 
+  if (name === '') {
+    throw new Error(
+      `The queue name of ${binding} in cloudflare.config.ts is empty.`,
+    )
+  }
+
   if (name.length > maxQueueName) {
     throw new Error(
       `The queue name ${name} has ${name.length} characters. Cloudflare allows ${maxQueueName}. Set a shorter name for ${binding} in cloudflare.config.ts.`,
@@ -78,7 +98,7 @@ function producer(
 function addConsumer(
   triggers: Triggers,
   consumer: QueueTrigger,
-  byDefault: boolean,
+  isUsed: boolean,
 ): void {
   const matches = triggers.filter(
     (trigger): trigger is QueueTrigger =>
@@ -94,9 +114,15 @@ function addConsumer(
   }
 
   if (declared === undefined) {
-    if (byDefault) triggers.push(consumer)
+    if (isUsed) triggers.push(consumer)
 
     return
+  }
+
+  if (!isUsed) {
+    throw new Error(
+      `The queue ${consumer.name} has a trigger in cloudflare.config.ts, but no FailedJob class reads it. Run piston generate failed-jobs, or remove the trigger.`,
+    )
   }
 
   for (const setting of fixedSettings) {

@@ -4,6 +4,7 @@ description: The Cloudflare configuration and binding types that Piston works ou
 features:
   Worker settings without a config file: built
   D1 binding from installed package: built
+  R2 binding from installed package: built
   Queue bindings and consumer from installed package: built
   Configurable queue names and consumer options: built
   Cron triggers from the schedule file: built
@@ -14,6 +15,8 @@ features:
 ---
 
 An application with `@pistonjs/database` in its `package.json` gets a D1 database named `DB` without a config file, in development, builds and tests.
+
+An application with `@pistonjs/storage` in its `package.json` gets an R2 bucket named `BUCKET` without a config file, in development, builds, seeds and tests.
 
 An application with `@pistonjs/jobs` in its `package.json` gets two queue bindings and a queue consumer in development and builds without a config file.
 
@@ -36,9 +39,9 @@ An application with `@pistonjs/objects` in its `package.json` gets a Durable Obj
 
 ## Application settings
 
-Add [settings, secrets and service bindings](/docs/design/foundations/configuration) in `cloudflare.config.ts`. Piston uses the file's Worker settings and adds its entrypoint, the default `DB` binding, Durable Object exports and the queues and triggers described above. You can set `DB` to your own D1 binding.
+Add [settings, secrets and service bindings](/docs/design/foundations/configuration) in `cloudflare.config.ts`. Piston uses the file's Worker settings and adds its entrypoint, the default `DB` and `BUCKET` bindings, Durable Object exports and the queues and triggers described above. You can also [configure the resources that Piston adds](#configure-resources).
 
-Piston reads the config's binding types into `Cloudflare.Env` and keeps its own types for `DB`, `JOBS` and `FAILED_JOBS` when their packages are installed. Inferring service bindings from application classes is still open.
+Piston reads the config's binding types into `Cloudflare.Env` and keeps its own types for `DB`, `BUCKET`, `JOBS` and `FAILED_JOBS` when their packages are installed. Inferring service bindings from application classes is still open.
 
 ## Configure resources
 
@@ -52,7 +55,7 @@ Set resource options on the matching binding in `worker.env`. Piston uses these 
 | Failed queue             | `FAILED_JOBS`                      | `<worker-name>-jobs-failed`                                                                       | Use `bindings.queue()` with a different `name` or its own `deliveryDelay`.              |
 | Durable Object namespace | Declare a binding if you need one. | Piston exports each live class by name with SQLite storage.                                       | Set the class's entry in `worker.exports` or declare a binding to it in `worker.env`.   |
 
-A queue trigger in `worker.triggers` with the chosen queue name sets consumer options such as `maxConcurrency`, `retryDelay` and `maxBatchTimeout`. Declare at most one trigger per queue. Piston sets `maxRetries`, `maxBatchSize` and `deadLetterQueue` and rejects values that differ. Define `FailedJob` before adding a trigger for the failed queue so the Worker can record its messages. `JOBS` and `FAILED_JOBS` must use different names with at most 63 characters each.
+A queue trigger in `worker.triggers` with the chosen queue name sets consumer options such as `maxConcurrency`, `retryDelay` and `maxBatchTimeout`. Declare at most one trigger per queue. Piston sets `maxRetries`, `maxBatchSize` and `deadLetterQueue` and rejects values that differ. A trigger for the failed queue needs a `FailedJob` class, because nothing could read its messages without one. A trigger for any other queue fails the build, because a Worker has one queue handler and Piston runs its messages as jobs. Consume such a queue in another Worker. `JOBS` and `FAILED_JOBS` must use different names with 1 to 63 characters each.
 
 ```ts title="cloudflare.config.ts"
 import { bindings, defineWorker } from '@pistonjs/cli/config'

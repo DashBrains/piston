@@ -4,11 +4,11 @@ import { expect, it, vi } from 'vitest'
 import { bucket } from '../src/index.js'
 import { type FileStore } from './file-store.js'
 
-it('uses the object ID and waits for SQLite to sync before removing replaced or deleted files', async () => {
-  const { FILE_STORE: namespace } = env as {
-    FILE_STORE: DurableObjectNamespace<FileStore>
-  }
+const { FILE_STORE: namespace } = env as {
+  FILE_STORE: DurableObjectNamespace<FileStore>
+}
 
+it('uses the object ID and waits for SQLite to sync before removing replaced or deleted files', async () => {
   const id = namespace.newUniqueId()
   const stub = namespace.get(id)
   const original = await stub.create()
@@ -58,3 +58,63 @@ it('uses the object ID and waits for SQLite to sync before removing replaced or 
 
   expect(await bucket().head(replacement ?? '')).toBeNull()
 })
+
+it.each([
+  ['replace', false],
+  ['destroy', false],
+  ['replace', true],
+  ['destroy', true],
+] as const)(
+  'keeps the old file when %s throws (nested: %s)',
+  async (action, nested) => {
+    const stub = namespace.get(namespace.newUniqueId())
+    const { id, key } = await stub.create()
+
+    await runInDurableObject(stub, async (instance) => {
+      await expect(
+        instance.changeInTransaction(id, action, 'throw', nested),
+      ).rejects.toThrow('Cancel the change')
+    })
+
+    expect(await bucket().head(key ?? '')).not.toBeNull()
+    expect(await stub.read(id)).toBe('%PDF-1.7\nobject')
+  },
+)
+
+it.each([
+  ['replace', false],
+  ['destroy', false],
+  ['replace', true],
+  ['destroy', true],
+] as const)(
+  'keeps the old file when %s calls rollback (nested: %s)',
+  async (action, nested) => {
+    const stub = namespace.get(namespace.newUniqueId())
+    const { id, key } = await stub.create()
+
+    expect(
+      await stub.changeInTransaction(id, action, 'rollback', nested),
+    ).toEqual({
+      result: 'callback result',
+      originalExists: true,
+    })
+
+    expect(await bucket().head(key ?? '')).not.toBeNull()
+    expect(await stub.read(id)).toBe('%PDF-1.7\nobject')
+  },
+)
+
+it.each(['replace', 'destroy'] as const)(
+  'retires the old file after the outer transaction commits %s',
+  async (action) => {
+    const stub = namespace.get(namespace.newUniqueId())
+    const { id, key } = await stub.create()
+
+    expect(await stub.changeInTransaction(id, action, 'commit', true)).toEqual({
+      result: 'callback result',
+      originalExists: true,
+    })
+
+    expect(await bucket().head(key ?? '')).toBeNull()
+  },
+)
