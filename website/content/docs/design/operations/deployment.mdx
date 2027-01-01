@@ -74,6 +74,8 @@ https://blog.example.workers.dev
 4. Apply pending SQL files from `db/migrate/` to the target D1 database when `@pistonjs/database` is installed.
 5. Publish the prebuilt Worker with `cf deploy --prebuilt --no-provision`. [Durable Objects migrate themselves](/docs/design/durable-objects/migrations) when they next wake.
 
+To apply pending D1 migrations without building or publishing, run `piston db migrate production` (or another environment name). Use it instead of a deploy only when the migration suits the code that is already live, because the live Worker keeps running unchanged. It runs the same [destructive-change check](#destructive-changes) and accepts `--allow-destructive`. To migrate registered Durable Objects ahead of time after a deploy, run [`piston objects migrate <Class> <environment>`](/docs/design/durable-objects/migrations#migrating-every-object-ahead-of-time).
+
 ## Resource names
 
 When `cloudflare.config.ts` does not name a resource, Piston chooses `<worker>-<binding>` in lowercase, replacing characters outside `a-z`, `0-9` and `-` with `-`. For a Worker named `blog`, that gives `blog-db` for `DB`, `blog-bucket` for `BUCKET` and `blog-cache` for `CACHE`. Job queues default to `<worker>-jobs` and `<worker>-jobs-failed`, as in `blog-jobs` and `blog-jobs-failed`. For non-production environments, Piston adds `-<environment>` to the Worker name first, so resources get names such as `blog-staging-db` (see [Environments and previews](/docs/design/operations/environments)).
@@ -171,7 +173,7 @@ jobs:
 
 ## Destructive changes
 
-Before creating resources, migrating D1 or publishing, `piston deploy` checks for three kinds of destructive changes:
+Before creating resources, migrating D1 or publishing, `piston deploy` checks for three kinds of destructive changes (`piston db migrate <environment>` runs the D1 check too):
 
 - A pending D1 migration drops or renames a table, view, virtual table or column that the database already has.
 - A Durable Object migration that the live Worker does not have drops or renames a table, view, virtual table or column for a live class (including across a `renamed` class transition).
@@ -195,10 +197,10 @@ Passing `--allow-destructive` prints the list of destructive changes and continu
 
 ### Dropping or renaming a column safely
 
-D1 migrations run before the new Worker code is live, so the old Worker still reads the old column for a moment. Dropping a column safely takes two deploys:
+D1 migrations run before the new Worker code is live, so the old Worker still reads the old column for a moment. Dropping a column safely takes two steps:
 
 1. Deploy code that stops using the column. If the column is required without a default, make it optional first so inserts from the new code keep working. Remove the field from the model and code, run `piston generate migration` so `db/schema.json` matches the model, hold back the `DROP COLUMN` SQL file for this deploy and run `piston deploy`.
-2. Add the `DROP COLUMN` migration file back and run `piston deploy --allow-destructive`.
+2. Add the `DROP COLUMN` migration file back and run `piston db migrate production --allow-destructive` (or `piston deploy --allow-destructive`).
 
 To rename a column, add the new column, copy the data, switch your code to the new column and then drop the old one in the same way.
 

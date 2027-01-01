@@ -22,16 +22,18 @@ features:
   piston db migrate: built
   piston db seed and reset: built
   piston jobs failed and retry: built
+  piston objects migrate: built
   piston deploy: built
   piston add: designed
   piston secrets: not designed
 ---
 
 <Callout title="Draft">
-  `piston console`, `piston add` and running other commands against a deployed
-  application are planned. `piston deploy` publishes production and named
-  environments such as `staging`. The other commands are built for the local
-  machine. `create-piston` runs from a checkout of this repository.
+  `piston console` and `piston add` are planned. `piston deploy`, `piston db
+  migrate`, `piston jobs failed`, `piston jobs retry` and `piston objects
+  migrate` work against deployed environments such as `production` and
+  `staging`. The other commands are built for the local machine. `create-piston`
+  runs from a checkout of this repository.
 </Callout>
 
 ```sh
@@ -40,35 +42,36 @@ npm create piston@latest blog
 
 `npm create piston` creates a new application. Every other task is a `piston` command.
 
-| Command                                                                                          | What it does                                                                                                                             |
-| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `piston dev [--port <port>] [--host [host]] [--open]`                                            | Runs the local development server from `vite.config.ts` and warns about pending local migrations                                         |
-| `piston test [vitest arguments]`                                                                 | Runs the application's Vitest tests once and passes the arguments on                                                                     |
-| `piston console`                                                                                 | Opens a prompt where you can call `Post.find(1)`                                                                                         |
-| `piston routes [filter] [--json]`                                                                | Lists every route with its method, path and `Controller#action` or handler name                                                          |
-| `piston types`                                                                                   | Writes the declarations of autoloaded names, which `tsc` needs in a fresh checkout                                                       |
-| `piston generate migration [name]`                                                               | Writes SQL for D1 and object model changes to `db/migrate/` and `db/objects/` and updates their `schema.json` files                      |
-| `piston generate migration <name> --empty [--object <Class>]`                                    | Writes a blank SQL migration in `db/migrate/` or `db/objects/<name>/` (`--object` works only with `--empty`)                             |
-| `piston generate model <name>`                                                                   | [Creates a model, test, factory and migration](/docs/design/tooling/generators)                                                          |
-| `piston generate controller <name> [action ...]`                                                 | [Creates a controller, test and pages for its actions](/docs/design/tooling/generators)                                                  |
-| `piston generate resource <name> [field ...]`                                                    | [Creates the model and a JSON CRUD controller](/docs/design/tooling/generators)                                                          |
-| `piston generate scaffold <name> [field ...]`                                                    | [Creates the model, HTML CRUD controller, views and tests](/docs/design/tooling/generators)                                              |
-| `piston generate form <name>`                                                                    | [Creates a form class and test](/docs/design/tooling/generators)                                                                         |
-| `piston generate error <name>`                                                                   | [Creates an application error and test](/docs/design/tooling/generators)                                                                 |
-| `piston generate job <name> [field ...]`                                                         | [Creates a job class and test](/docs/design/tooling/generators)                                                                          |
-| `piston generate failed-jobs`                                                                    | [Creates the `FailedJob` model, test, factory and migration](/docs/design/jobs/failed-jobs)                                              |
-| `piston generate cache`                                                                          | [Creates the `CachedValue` model, test and migration](/docs/design/storage/cache)                                                        |
-| `piston generate file-cleanup`                                                                   | [Creates `CleanUpFilesJob`, its test and daily schedule](/docs/design/storage/attachments#clean-up-of-unused-files)                      |
-| `piston generate object <name> [method ...]`                                                     | [Creates a Durable Object class and test](/docs/design/tooling/generators)                                                               |
-| `piston generate channel <name> [field ...] [--object <name>]`                                   | [Creates a WebSocket channel class and test](/docs/design/tooling/generators)                                                            |
-| `piston jobs failed [--json]`                                                                    | [Lists local failed job records](/docs/design/jobs/failed-jobs)                                                                          |
-| `piston jobs retry <id ...>`                                                                     | [Runs selected local failed jobs in workerd](/docs/design/jobs/failed-jobs)                                                              |
-| `piston jobs retry --all`                                                                        | [Runs all local failed jobs in workerd](/docs/design/jobs/failed-jobs)                                                                   |
-| `piston add mail`                                                                                | Installs an optional package                                                                                                             |
-| `piston db migrate`                                                                              | Applies pending migrations to the local database and records them in `d1_migrations`                                                     |
-| `piston db seed`                                                                                 | Runs `db/seeds.ts` and any jobs it enqueues                                                                                              |
-| `piston db reset`                                                                                | Empties the local database, then migrates and seeds it                                                                                   |
-| `piston deploy [environment] [--create-resources] [--secrets-file <file>] [--allow-destructive]` | [Builds, checks, creates resources, migrates D1 and publishes the Worker, for production by default](/docs/design/operations/deployment) |
+| Command                                                                                          | What it does                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `piston dev [--port <port>] [--host [host]] [--open]`                                            | Runs the local development server from `vite.config.ts` and warns about pending local migrations                                                           |
+| `piston test [vitest arguments]`                                                                 | Runs the application's Vitest tests once and passes the arguments on                                                                                       |
+| `piston console`                                                                                 | Opens a prompt where you can call `Post.find(1)`                                                                                                           |
+| `piston routes [filter] [--json]`                                                                | Lists every route with its method, path and `Controller#action` or handler name                                                                            |
+| `piston types`                                                                                   | Writes the declarations of autoloaded names, which `tsc` needs in a fresh checkout                                                                         |
+| `piston generate migration [name]`                                                               | Writes SQL for D1 and object model changes to `db/migrate/` and `db/objects/` and updates their `schema.json` files                                        |
+| `piston generate migration <name> --empty [--object <Class>]`                                    | Writes a blank SQL migration in `db/migrate/` or `db/objects/<name>/` (`--object` works only with `--empty`)                                               |
+| `piston generate model <name>`                                                                   | [Creates a model, test, factory and migration](/docs/design/tooling/generators)                                                                            |
+| `piston generate controller <name> [action ...]`                                                 | [Creates a controller, test and pages for its actions](/docs/design/tooling/generators)                                                                    |
+| `piston generate resource <name> [field ...]`                                                    | [Creates the model and a JSON CRUD controller](/docs/design/tooling/generators)                                                                            |
+| `piston generate scaffold <name> [field ...]`                                                    | [Creates the model, HTML CRUD controller, views and tests](/docs/design/tooling/generators)                                                                |
+| `piston generate form <name>`                                                                    | [Creates a form class and test](/docs/design/tooling/generators)                                                                                           |
+| `piston generate error <name>`                                                                   | [Creates an application error and test](/docs/design/tooling/generators)                                                                                   |
+| `piston generate job <name> [field ...]`                                                         | [Creates a job class and test](/docs/design/tooling/generators)                                                                                            |
+| `piston generate failed-jobs`                                                                    | [Creates the `FailedJob` model, test, factory and migration](/docs/design/jobs/failed-jobs)                                                                |
+| `piston generate cache`                                                                          | [Creates the `CachedValue` model, test and migration](/docs/design/storage/cache)                                                                          |
+| `piston generate file-cleanup`                                                                   | [Creates `CleanUpFilesJob`, its test and daily schedule](/docs/design/storage/attachments#clean-up-of-unused-files)                                        |
+| `piston generate object <name> [method ...]`                                                     | [Creates a Durable Object class and test](/docs/design/tooling/generators)                                                                                 |
+| `piston generate channel <name> [field ...] [--object <name>]`                                   | [Creates a WebSocket channel class and test](/docs/design/tooling/generators)                                                                              |
+| `piston jobs failed [environment] [--json]`                                                      | [Lists local or deployed failed job records](/docs/design/jobs/failed-jobs)                                                                                |
+| `piston jobs retry [environment] <id ...>`                                                       | [Runs local failed jobs in workerd or sends deployed ones to the live queue](/docs/design/jobs/failed-jobs)                                                |
+| `piston jobs retry [environment] --all`                                                          | [Runs all local failed jobs in workerd or sends all deployed ones to the live queue](/docs/design/jobs/failed-jobs)                                        |
+| `piston objects migrate <Class> <environment>`                                                   | [Queues migrations for registered Durable Objects in a deployed environment](/docs/design/durable-objects/migrations#migrating-every-object-ahead-of-time) |
+| `piston add mail`                                                                                | Installs an optional package                                                                                                                               |
+| `piston db migrate [environment] [--allow-destructive]`                                          | [Applies pending migrations to the local or a deployed database and records them in `d1_migrations`](/docs/design/models/migrations)                       |
+| `piston db seed`                                                                                 | Runs `db/seeds.ts` and any jobs it enqueues                                                                                                                |
+| `piston db reset`                                                                                | Empties the local database, then migrates and seeds it                                                                                                     |
+| `piston deploy [environment] [--create-resources] [--secrets-file <file>] [--allow-destructive]` | [Builds, checks, creates resources, migrates D1 and publishes the Worker, for production by default](/docs/design/operations/deployment)                   |
 
 `piston routes` loads `config/routes.ts` from the application root without starting a server or opening a database. It prints aligned rows in matching order, including routes added directly on the returned Hono app, mounted sub-apps and `app.all` handlers, while omitting middleware. Like Hono, it counts a handler that declares a second parameter as middleware. It pairs `PATCH` and `PUT` for one action on one line as `PATCH|PUT`, and prints a plain Hono handler's name or `(handler)`. Pass text such as `piston routes posts` to filter matching lines, or `--json` to print an array for scripts.
 
@@ -80,9 +83,22 @@ npm create piston@latest blog
 
 ## Local and remote
 
-`piston deploy` reaches Cloudflare and publishes production by default, or another [environment](/docs/design/operations/environments) such as `piston deploy staging`. Running other commands against a deployed application, as in `piston db migrate production`, is planned and not built yet. See [Configuration and secrets](/docs/design/foundations/configuration) for how to set secrets.
+`piston deploy` reaches Cloudflare and targets production by default, or another [environment](/docs/design/operations/environments) such as `piston deploy staging`.
 
-`piston db reset` works only on your machine and never reaches a remote database.
+Four other commands reach a deployed environment when you pass its name, such as `production` or `staging`:
+
+```sh
+piston db migrate production
+piston jobs failed production
+piston jobs retry production 12
+piston objects migrate Store staging
+```
+
+Without an environment, `piston db migrate`, `piston jobs failed` and `piston jobs retry` work against your local database. `piston objects migrate` always requires an environment name.
+
+These deployed commands do not build or publish the Worker. They look up the live Worker on Cloudflare through `cf`, sign you in or ask which account to use when needed (or read `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`), and use the live Worker's bindings. If the Worker is not deployed yet, they stop and tell you to run `piston deploy` first.
+
+`piston db seed` and `piston db reset` work only on your machine and never reach a remote database. See [Configuration and secrets](/docs/design/foundations/configuration) for how to set secrets.
 
 ## Open questions
 
