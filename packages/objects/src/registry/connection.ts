@@ -1,4 +1,5 @@
 import { type ObjectClass } from '../durable-object.js'
+import { objectNamespace } from '../rpc/namespace.js'
 
 export interface RegistryEntry {
   readonly id: string
@@ -37,6 +38,8 @@ export function connectRegistry(
 
 export function registryFor(object: ObjectClass): ObjectRegistry {
   requireRegistered(object)
+  // A registered object needs its namespace before it can reserve a D1 row.
+  objectNamespace(object)
   const registry = registries.get(object)
 
   if (registry === undefined) {

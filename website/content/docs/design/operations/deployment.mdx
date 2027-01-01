@@ -76,6 +76,12 @@ https://blog.example.workers.dev
 
 To apply pending D1 migrations without building or publishing, run `piston db migrate production` (or another environment name). Use it instead of a deploy only when the migration suits the code that is already live, because the live Worker keeps running unchanged. It runs the same [destructive-change check](#destructive-changes) and accepts `--allow-destructive`. To migrate registered Durable Objects ahead of time after a deploy, run [`piston objects migrate <Class> <environment>`](/docs/design/durable-objects/migrations#migrating-every-object-ahead-of-time).
 
+## Seed the live database
+
+After deploying, run `piston db seed production` to add starting rows from `db/seeds.ts`. Use the environment name for another deployment. The command names the database and asks for confirmation. It requires `--yes` without a terminal and stops if migrations are pending.
+
+The seed runs on your machine. Cloudflare uploads a temporary preview Worker with its own proxy code so the seed can reach the selected database. See [Seeds](/docs/design/models/seeds#seeding-a-deployed-database) for binding limits and [Creating the first user](/docs/design/auth/authentication#creating-the-first-user) for sign-in setup.
+
 ## Resource names
 
 When `cloudflare.config.ts` does not name a resource, Piston chooses `<worker>-<binding>` in lowercase, replacing characters outside `a-z`, `0-9` and `-` with `-`. For a Worker named `blog`, that gives `blog-db` for `DB`, `blog-bucket` for `BUCKET` and `blog-cache` for `CACHE`. Job queues default to `<worker>-jobs` and `<worker>-jobs-failed`, as in `blog-jobs` and `blog-jobs-failed`. For non-production environments, Piston adds `-<environment>` to the Worker name first, so resources get names such as `blog-staging-db` (see [Environments and previews](/docs/design/operations/environments)).

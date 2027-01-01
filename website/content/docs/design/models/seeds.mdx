@@ -1,18 +1,18 @@
 ---
 title: Seeds
-description: Starting data for development in db/seeds.ts.
+description: Starting data for local and deployed databases in db/seeds.ts.
 features:
   Seed file: built
+  Seeding a deployed database: built
   Seeds in Durable Objects: not designed
 ---
 
 <Callout title="Draft">
-  The seed file (`db/seeds.ts`), `piston db seed` and `piston db reset` for the
-  local D1 database are agreed and built. Seeds in Durable Objects are not
-  designed yet.
+  `piston db seed` runs `db/seeds.ts` against a local or deployed D1 database.
+  `piston db reset` resets and seeds the local database.
 </Callout>
 
-Put starting data for local development in `db/seeds.ts`. It is a plain TypeScript module with top-level `await`. Application classes and Piston's names work without imports, just as in `app/`. For records in tests, use [factories](/docs/design/tooling/testing#test-data).
+Put starting data for your application in `db/seeds.ts`. It is a plain TypeScript module with top-level `await`. Application classes and Piston's names work without imports, just as in `app/`. For records in tests, use [factories](/docs/design/tooling/testing#test-data).
 
 ```ts
 const post = await Post.create({
@@ -42,6 +42,23 @@ piston db reset  # empties the local database, runs every migration and seeds it
 `piston db reset` works only on your machine and never reaches a remote database. It drops the user tables, views and triggers in the local D1 database, applies every migration in `db/migrate/` and runs `db/seeds.ts` when the file exists. Because it empties D1 through SQL instead of deleting `.cloudflare/state/v3`, other local storage such as KV, R2 and Durable Objects stays intact. If a migration or `db/seeds.ts` fails during a reset, the command prints the error and one sentence saying what the local database holds.
 
 Both commands work while `vite dev` or `piston dev` runs on the same local state.
+
+## Seeding a deployed database
+
+```sh
+piston db seed production
+piston db seed staging --yes
+```
+
+Piston uses the account and live `DB` binding that `piston db migrate <environment>` uses. It stops if migrations are pending. It prints the seed file, environment and database name, and asks for confirmation once. Pass `--yes` to accept without a prompt. A run without a terminal requires `--yes`.
+
+Cloudflare uploads a temporary preview Worker containing its own proxy code and a binding to the chosen D1 database. Cloudflare may register a `workers.dev` subdomain for the account when starting the proxy. Your seed code runs on your machine and its `console.log` output appears in the terminal. On failure, Piston prints the error with its source location. Earlier writes remain in the database. See [Cloudflare remote bindings](https://developers.cloudflare.com/workers/local-development/#remote-bindings).
+
+Deployed seeds can use the chosen D1 database and text bindings from `cloudflare.config.ts` for that environment. Calls to Durable Objects, registered objects, queues, rate limits, R2 and KV fail. Deployed secrets such as `SECRET_KEY` cannot be read from Cloudflare. Piston leaves them out and ignores local `.dev.vars` files for this run.
+
+## Running seeds more than once
+
+Piston runs the whole seed file each time. Give each starting row a stable key, such as a unique slug or email. Skip a row that already exists, or use a database conflict clause on its unique key when two runs could overlap. Leave existing values alone unless the seed is meant to update them. See [creating the first user](/docs/design/auth/authentication#creating-the-first-user) for a seed that generates a password at run time.
 
 ## Type checking
 

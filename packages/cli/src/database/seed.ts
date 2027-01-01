@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import path from 'node:path'
 import { applicationPackages, jobsPackage } from '../application-packages.js'
@@ -10,6 +11,7 @@ import {
   startLocalWorker,
 } from '../local-worker.js'
 import { pendingMigrations } from '../migrations/pending.js'
+import { type DeployedSeedTarget } from './deployed-seed-config.js'
 
 export const seedFile = 'db/seeds.ts'
 export const seedEndpoint = '/__piston_seed__'
@@ -54,21 +56,37 @@ export async function seed(root: string): Promise<void> {
 }
 
 /** Starts the ephemeral workerd server that runs `db/seeds.ts` once. */
-export function startSeedServer(root: string): Promise<LocalWorker> {
-  const withJobs = applicationPackages(root).has(jobsPackage)
+export function startSeedServer(
+  root: string,
+  target?: DeployedSeedTarget,
+  remoteBindings = true,
+): Promise<LocalWorker> {
+  const withJobs =
+    target === undefined && applicationPackages(root).has(jobsPackage)
 
   return startLocalWorker(root, {
     entry: seedEntry,
-    cacheName: 'piston-seeds',
+    cacheName: target === undefined ? 'piston-seeds' : 'piston-deployed-seeds',
     render: (loadRoutes) =>
       renderSeedWorker(`/${seedFile}`, withJobs, loadRoutes),
     warmup: [`/${seedFile}`],
+    ...(target !== undefined && {
+      deployedSeed: {
+        ...target,
+        name: `piston-seed-${randomUUID()}`,
+        remoteBindings,
+      },
+    }),
   })
 }
 
 /** Executes `db/seeds.ts` in workerd without checking for migrations. */
-export async function runSeeds(root: string): Promise<void> {
-  const { url, resolvedRoot, close } = await startSeedServer(root)
+export async function runSeeds(
+  root: string,
+  target?: DeployedSeedTarget,
+  start = startSeedServer,
+): Promise<void> {
+  const { url, resolvedRoot, close } = await start(root, target)
 
   try {
     const response = await fetch(new URL(seedEndpoint, url), {

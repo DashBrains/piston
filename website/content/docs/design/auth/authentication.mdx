@@ -260,6 +260,22 @@ Chat rooms and other [channels](/docs/design/durable-objects/rooms#sessions-and-
 
 `test/support/sign_in.ts` exports `signIn(user)` built on `request.withCookies`. Later `controller`, `resource` and `scaffold` generators write tests that sign in. See [Testing](/docs/design/tooling/testing#cookies-and-signing-in).
 
+## Creating the first user
+
+If your application has no sign-up page, create its first user from `db/seeds.ts`. Set the email to the address you will use to sign in. The generated `User` model requires a unique email and hashes the generated password when it saves the user.
+
+```ts title="db/seeds.ts"
+const email = 'owner@example.com'
+
+if ((await User.where({ email }).first()) === null) {
+  const password = crypto.randomUUID()
+  await User.create({ email, password })
+  console.log(`First sign-in password for ${email}: ${password}`)
+}
+```
+
+After deploying, run `piston db seed production` in your terminal. Save the printed password in your password manager, sign in and change it. Run the seed again to add other starting data without changing this user's password. See [Seeds](/docs/design/models/seeds#seeding-a-deployed-database).
+
 ## More than passwords
 
 Social login, passkeys, two-factor and teams are planned as a separate later step through [Better Auth](https://better-auth.com/docs/introduction). `piston add better-auth` will install it and replace the generated sign-in. You can also use any other library, because Piston only needs a `user` on the controller.

@@ -5,6 +5,7 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import {
   type DevEnvironment,
   type Plugin,
+  createLogger,
   createServer,
   normalizePath,
 } from 'vite'
@@ -18,6 +19,11 @@ import { findAppClasses } from './autoload/app-classes.js'
 import { classesFile, objectsFile } from './autoload/generated-files.js'
 import { findObjectClasses } from './autoload/objects.js'
 import { withDatabase } from './database/binding.js'
+import {
+  type DeployedSeedConfig,
+  deployedSeedBindings,
+  deployedSeedConfig,
+} from './database/deployed-seed-config.js'
 import { loadViteOptions } from './run-in-node.js'
 import { withStorage } from './storage/binding.js'
 import { withObjects } from './vite/object-exports.js'
@@ -37,6 +43,7 @@ export interface LocalWorkerOptions {
   readonly cacheName: string
   readonly render: (loadRoutes: string) => string
   readonly warmup?: readonly string[]
+  readonly deployedSeed?: DeployedSeedConfig
 }
 
 /** Starts an ephemeral workerd server against the application's local state. */
@@ -61,26 +68,30 @@ async function openLocalWorker(
 ): Promise<LocalWorker & { readonly preparedPackages: boolean }> {
   const resolvedRoot = normalizePath(realpathSync(root))
   const viteOptions = await loadViteOptions(root)
+  const deployed = options.deployedSeed
   const packages = applicationPackages(resolvedRoot)
   const storage = packages.has(storagePackage)
 
-  const objects = findObjectClasses(
-    resolvedRoot,
-    findAppClasses(resolvedRoot),
-    packages,
-  )
+  const objects =
+    deployed === undefined
+      ? findObjectClasses(resolvedRoot, findAppClasses(resolvedRoot), packages)
+      : new Map<string, string>()
 
   // Seeds and retried jobs can use public file URLs without serving HTTP routes.
   const routes = '/config/routes.ts'
-  const hasRoutes = storage && existsSync(`${resolvedRoot}${routes}`)
+
+  const hasRoutes =
+    deployed === undefined && storage && existsSync(`${resolvedRoot}${routes}`)
+
   const loadRoutes = hasRoutes ? `await import(${JSON.stringify(routes)})` : ''
 
   const imports = [
-    ...(packages.has(objectsPackage)
+    ...(deployed === undefined && packages.has(objectsPackage)
       ? [`export * from ${JSON.stringify(`/${objectsFile}`)}`]
       : []),
   ]
 
+  let refused: Record<string, string> = {}
   const render = () => [...imports, options.render(loadRoutes)].join('\n')
 
   // A cache of its own keeps CLI runs from replacing the dev server's packages.
@@ -98,19 +109,50 @@ async function openLocalWorker(
     logLevel: 'silent',
     cacheDir,
     ...viteOptions,
+    ...(deployed === undefined
+      ? {}
+      : {
+          mode: deployed.environment,
+          logLevel: 'info',
+          customLogger: {
+            ...createLogger('silent'),
+            info(message: string) {
+              process.stdout.write(`${message}\n`)
+            },
+          },
+        }),
     server: { host: '127.0.0.1', port: 0, watch: null, ws: false },
     plugins: [
+      ...(deployed === undefined ? [] : [deployedSeedBindings(() => refused)]),
       autoload({ routes: false }),
       localWorkerPlugin(resolvedRoot, options.entry, render),
       cloudflare({
         types: { generate: false },
         // Avoid port 9229 conflicts with a running dev server or parallel tests.
         inspectorPort: false,
-        remoteBindings: false,
+        remoteBindings: deployed?.remoteBindings ?? false,
+        ...(deployed !== undefined && { persistState: false }),
         containers: false,
         config(config) {
           const worker = { ...config.worker }
           delete worker.assets
+
+          if (deployed !== undefined) {
+            const seed = deployedSeedConfig(
+              config,
+              {
+                ...workerSettings,
+                ...worker,
+                entrypoint: options.entry,
+              },
+              deployed,
+              packages,
+            )
+
+            refused = seed.refused
+
+            return seed.config
+          }
 
           return {
             ...config,
