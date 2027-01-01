@@ -254,7 +254,9 @@ test('db seed runs in the local worker with the BUCKET binding', async () => {
 })
 
 test('storage without database autoloads bucket without file or StoredFile', async () => {
-  rmSync(path.join(root, 'app/models/application_model.ts'))
+  for (const folder of ['app/models', 'app/objects']) {
+    rmSync(path.join(root, folder), { recursive: true })
+  }
 
   writeFileSync(
     path.join(root, 'package.json'),
