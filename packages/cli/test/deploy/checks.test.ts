@@ -125,6 +125,34 @@ test('reads dotenv names, skipping assignments inside multiline values and keepi
   ])
 })
 
+test('tells how to generate SECRET_KEY when it is missing on first or later deploys', async () => {
+  app.build({ SECRET_KEY: { type: 'secret' }, TOKEN: { type: 'secret' } })
+
+  const first = await app.deploy()
+  expect(first.status).toBe(1)
+
+  expect(first.stderr).toBe(
+    'Missing Worker secrets: SECRET_KEY, TOKEN. Pass --secrets-file <file> to set secrets on the first deploy. Generate SECRET_KEY with openssl rand -hex 32.',
+  )
+
+  app.write('secrets.json', {
+    SECRET_KEY: 'a'.repeat(64),
+    TOKEN: 'synthetic-token',
+  })
+
+  expect(
+    (await app.deploy({ args: ['--secrets-file', 'secrets.json'] })).status,
+  ).toBe(0)
+
+  app.prepare({ live: version, secrets: ['TOKEN'] })
+  const later = await app.deploy()
+  expect(later.status).toBe(1)
+
+  expect(later.stderr).toBe(
+    'Missing Worker secrets: SECRET_KEY. Use cf workers secrets update <name> --worker blog --type secret_text or pass --secrets-file <file>. Generate SECRET_KEY with openssl rand -hex 32.',
+  )
+})
+
 test.each([
   [
     'absent.json',

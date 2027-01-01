@@ -242,6 +242,38 @@ test('checks secrets per Worker and names the staging command in prompts and hin
     'Missing Worker secrets: TOKEN. Use cf workers secrets update <name> --worker blog-staging --type secret_text or pass --secrets-file <file>.',
   )
 
+  app.build({ SECRET_KEY: { type: 'secret' } }, { name: 'blog-staging' })
+
+  app.prepare({
+    workers: { blog: version },
+    workerSecrets: { blog: ['SECRET_KEY'] },
+  })
+
+  const firstStagingSecret = await app.deploy({ args: ['staging'] })
+  expect(firstStagingSecret.status).toBe(1)
+
+  expect(firstStagingSecret.stderr).toBe(
+    'Missing Worker secrets: SECRET_KEY. Pass --secrets-file <file> to set secrets on the first deploy. Generate SECRET_KEY with openssl rand -hex 32.',
+  )
+
+  app.prepare({
+    workers: {
+      blog: version,
+      'blog-staging': { id: 'staging-v1', bindings: [] },
+    },
+    workerSecrets: {
+      blog: ['SECRET_KEY'],
+      'blog-staging': [],
+    },
+  })
+
+  const laterStagingSecret = await app.deploy({ args: ['staging'] })
+  expect(laterStagingSecret.status).toBe(1)
+
+  expect(laterStagingSecret.stderr).toBe(
+    'Missing Worker secrets: SECRET_KEY. Use cf workers secrets update <name> --worker blog-staging --type secret_text or pass --secrets-file <file>. Generate SECRET_KEY with openssl rand -hex 32.',
+  )
+
   // Existing inferred resource in CI suggests piston deploy staging.
   app.build({ BUCKET: { type: 'r2' } }, { name: 'blog-staging' })
 

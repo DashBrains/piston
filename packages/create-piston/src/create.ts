@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -69,8 +70,12 @@ export async function createApplication(
       ? localDependencies(versions.piston)
       : publishedDependencies(versions.piston)
 
+  const secretKey = randomBytes(32).toString('hex')
+
   const files = renderFiles({
     packageName: target.packageName,
+    workerName: target.workerName,
+    secretKey,
     piston,
     peers: versions.peers,
     eslint: options.eslint,

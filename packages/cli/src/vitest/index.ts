@@ -32,6 +32,7 @@ import {
   formatUnsupportedBindings,
   normalizeFilePath,
   readTestBindings,
+  testSecretKey,
 } from './bindings.js'
 import { storageSetup, writeStorageSetup } from './storage-setup.js'
 
@@ -203,9 +204,10 @@ export function pistonTest(): PluginOption[] {
         main: workerEntry,
         miniflare: {
           ...workerSettings,
-          ...(testBindings?.bindings !== undefined && {
-            bindings: testBindings.bindings,
-          }),
+          bindings: {
+            SECRET_KEY: testSecretKey,
+            ...testBindings?.bindings,
+          },
           ...(database && {
             d1Databases: { [databaseBinding]: databaseBinding },
           }),

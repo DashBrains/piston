@@ -2,15 +2,17 @@ import path from 'node:path'
 
 const reservedNames = new Set(['node_modules', 'favicon.ico'])
 const maxNameLength = 214
+const maxWorkerNameLength = 63
 const segmentPattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/
 
 export interface TargetApplication {
   readonly targetDir: string
   readonly displayDir: string
   readonly packageName: string
+  readonly workerName: string
 }
 
-/** Validates a directory argument and derives a valid npm package name. */
+/** Validates a directory argument and derives valid npm package and Worker names. */
 export function resolveTarget(input: string, cwd: string): TargetApplication {
   const trimmed = input.trim()
 
@@ -37,8 +39,19 @@ export function resolveTarget(input: string, cwd: string): TargetApplication {
   const targetDir = path.resolve(cwd, trimmed)
   const displayDir = formatDisplayDir(cwd, targetDir)
   const packageName = derivePackageName(normalized, targetDir)
+  const workerName = deriveWorkerName(packageName)
 
-  return { targetDir, displayDir, packageName }
+  return { targetDir, displayDir, packageName, workerName }
+}
+
+/** Derives a valid Cloudflare Worker name from a package name. */
+export function deriveWorkerName(packageName: string): string {
+  return packageName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxWorkerNameLength)
+    .replace(/-+$/, '')
 }
 
 function derivePackageName(normalized: string, targetDir: string): string {

@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -133,4 +134,16 @@ test('never deletes or replaces existing files or dangling symlinks on error or 
   )
 
   expect(existsSync(path.join(cwd, 'missing'))).toBe(false)
+
+  const modeDir = path.join(cwd, 'restricted')
+
+  writeApplicationFiles(
+    resolveTarget('restricted', cwd),
+    [{ path: '.dev.vars', content: 'SECRET_KEY=value\n', mode: 0o600 }],
+    [],
+  )
+
+  if (process.platform !== 'win32') {
+    expect(statSync(path.join(modeDir, '.dev.vars')).mode & 0o777).toBe(0o600)
+  }
 })

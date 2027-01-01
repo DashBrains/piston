@@ -3,6 +3,8 @@ import { type PeerVersions } from './versions.js'
 
 export interface TemplateOptions {
   readonly packageName: string
+  readonly workerName: string
+  readonly secretKey: string
   readonly piston: PistonDependencies
   readonly peers: PeerVersions
   readonly eslint: boolean
@@ -13,6 +15,7 @@ export interface TemplateOptions {
 export interface TemplateFile {
   readonly path: string
   readonly content: string
+  readonly mode?: number
 }
 
 /** Renders every file for a new Piston application. */
@@ -20,6 +23,16 @@ export function renderFiles(options: TemplateOptions): readonly TemplateFile[] {
   const files: TemplateFile[] = [
     { path: 'package.json', content: renderPackageJson(options) },
     { path: '.gitignore', content: renderGitignore(options.local) },
+    {
+      path: '.dev.vars',
+      content: `SECRET_KEY=${options.secretKey}\n`,
+      mode: 0o600,
+    },
+    { path: '.dev.vars.example', content: devVarsExample },
+    {
+      path: 'cloudflare.config.ts',
+      content: renderCloudflareConfig(options.workerName),
+    },
     { path: 'tsconfig.json', content: tsconfigJson },
     { path: 'test/tsconfig.json', content: testTsconfigJson },
     { path: 'vite.config.ts', content: viteConfigTs },
@@ -137,6 +150,25 @@ function renderGitignore(local: boolean): string {
 
   return lines.join('\n')
 }
+
+function renderCloudflareConfig(workerName: string): string {
+  return `import { bindings, defineWorker } from '@pistonjs/cli/config'
+
+export default {
+  worker: defineWorker({
+    name: '${workerName}',
+    env: {
+      SECRET_KEY: bindings.secret(),
+    },
+  }),
+}
+`
+}
+
+const devVarsExample = `# Copy this file to .dev.vars for local development.
+# Generate a random SECRET_KEY with: openssl rand -hex 32
+SECRET_KEY=
+`
 
 const tsconfigJson = `{
   "compilerOptions": {

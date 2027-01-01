@@ -8,6 +8,14 @@ import { configureJobQueues } from '../jobs/queues.js'
 import { storageBinding, withStorage } from '../storage/binding.js'
 import { cloudflareConfigFile } from '../worker-settings.js'
 
+/**
+ * Fixed signing secret for `piston test`, so signed cookies, tokens and links
+ * work without reading `.dev.vars`.
+ */
+export const testSecretKey = 'piston-test-secret-key-not-for-production'
+
+const managedTestSecrets = new Set(['SECRET_KEY', 'SECRET_KEY_PREVIOUS'])
+
 export interface TestBindingFeatures {
   readonly database: boolean
   readonly jobs: boolean
@@ -71,6 +79,7 @@ export async function readTestBindings(
 
   for (const [name, binding] of Object.entries(declaredEnv ?? {})) {
     if (reserved.has(name)) continue
+    if (binding.type === 'secret' && managedTestSecrets.has(name)) continue
 
     if (binding.type === 'text' || binding.type === 'json') {
       values.push([name, binding.value])
