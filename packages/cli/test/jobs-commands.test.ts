@@ -100,6 +100,22 @@ async function insertFailedJob(record: {
 
 async function setupJobsApp(): Promise<void> {
   write(
+    'cloudflare.config.ts',
+    `
+    export default { worker: {
+      name: 'shop',
+      compatibilityDate: '2026-12-16',
+      compatibilityFlags: ['nodejs_compat'],
+      env: {
+        DB: { type: 'd1', name: 'shop-data', id: 'e8cc4fc1-d92e-4f33-bce9-a94520b26228' },
+        JOBS: { type: 'queue', name: 'shop-work' },
+        FAILED_JOBS: { type: 'queue', name: 'shop-failures' },
+      },
+    } }
+  `,
+  )
+
+  write(
     'app/jobs/application_job.ts',
     'export class ApplicationJob extends Job {}\n',
   )

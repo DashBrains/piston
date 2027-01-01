@@ -160,7 +160,8 @@ function renderJobs(scheduled: boolean): string[] {
         ]
       : []),
     '',
-    `export default { fetch: app.fetch, queue: createJobConsumer(classes)${scheduled ? ', scheduled: createScheduleHandler(schedule)' : ''} }`,
+    `const failedQueue = (import.meta as ImportMeta & { readonly PISTON_FAILED_QUEUE?: string }).PISTON_FAILED_QUEUE`,
+    `export default { fetch: app.fetch, queue: createJobConsumer(classes, failedQueue)${scheduled ? ', scheduled: createScheduleHandler(schedule)' : ''} }`,
   ]
 }
 
