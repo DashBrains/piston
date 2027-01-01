@@ -23,7 +23,7 @@ export class RoomChannel extends ApplicationChannel.in({ room: Room }).message({
     if (body === 'private failure') throw new Error('Private room error')
     if (body === 'too many') throw new QuotaExceeded('Room quota reached.')
 
-    const message = await this.room.post(this.member.userId, body)
+    const message = await Room.current().post(this.member.userId, body)
     await MarkMessageJob.later({ id: message.id })
   }
 }

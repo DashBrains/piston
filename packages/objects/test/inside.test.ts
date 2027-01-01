@@ -196,6 +196,10 @@ test('forms show errors again, redirects work, and _method handles PATCH and DEL
   expect(invalidHtml).toContain('FORM name=title')
   expect(invalidHtml).toContain('Required')
 
+  expect(invalidHtml).toContain(
+    `store=${(await TenantStore.findBy({ domain: 'acme.example' })).id}`,
+  )
+
   // Valid form POST redirects with 303 to show path.
   const created = await send('https://acme.example/products', {
     method: 'POST',

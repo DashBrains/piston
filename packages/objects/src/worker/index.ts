@@ -6,7 +6,10 @@ import {
   requireObjectMarker,
 } from '../registry/object-storage.js'
 import { type ObjectMethods } from '../rpc/client.js'
-import { runInCurrentObject } from '../rpc/current-object.js'
+import {
+  rememberObjectName,
+  runInCurrentObject,
+} from '../rpc/current-object.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { isHandler, objectMethods } from '../rpc/names.js'
 import { objectResult } from '../rpc/result.js'
@@ -66,6 +69,8 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
   class ObjectExport extends CloudflareObject<Env> {
     #application: Application<T> | undefined
+    /** Read from storage once per wake, because Cloudflare bills each read. */
+    #name: string | undefined
     #constructorFailure: { readonly error: unknown } | undefined
 
     constructor(ctx: DurableObjectState, env: Env) {
@@ -97,7 +102,7 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
       throw outgoing
     }
 
-    #open(): Application<T> {
+    #open(name?: string): Application<T> {
       if (this.#application !== undefined) return this.#application
 
       try {
@@ -111,6 +116,7 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
       const instance = this[objectScope](
         () => new ObjectClass(this.ctx, this.env),
+        name,
       )
 
       if (Object.hasOwn(instance, 'alarm')) {
@@ -124,14 +130,14 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
       return this.#application
     }
 
-    [applicationObject](): T {
+    [applicationObject](name?: string): T {
       if (registered) requireObjectMarker(ObjectClass, this.ctx)
 
       if (this.#constructorFailure !== undefined) {
         this.#failConstructor(this.#constructorFailure.error)
       }
 
-      const application = this.#open()
+      const application = this.#open(name)
 
       if ('error' in application) throw application.error
 
@@ -161,11 +167,23 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
       }
     }
 
-    [objectScope]<Result>(callback: () => Result): Result {
-      return runInCurrentObject({ id: this.ctx.id }, () =>
+    [objectScope]<Result>(callback: () => Result, name?: string): Result {
+      const application = this.#application
+
+      const scope = {
+        id: this.ctx.id,
+        object: ObjectClass,
+        name: (this.#name ??= rememberObjectName(this.ctx, name)),
+        instance:
+          application && 'instance' in application
+            ? application.instance
+            : undefined,
+      }
+
+      return runInCurrentObject(scope, () =>
         tables === undefined
           ? callback()
-          : tables.run(this.ctx.storage, this.ctx.id, callback),
+          : tables.run(this.ctx.storage, scope.id, callback),
       )
     }
 
@@ -199,10 +217,10 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
         env: (wrapper: ObjectExport) => wrapper.env,
         appliedMigrations: (wrapper: ObjectExport) =>
           tables?.appliedMigrations(wrapper.ctx.storage) ?? [],
-        async run(wrapper, callback) {
-          const instance = wrapper[applicationObject]()
+        async run(wrapper, name, callback) {
+          const instance = wrapper[applicationObject](name)
 
-          return wrapper[objectScope](() => callback(instance))
+          return wrapper[objectScope](() => callback(instance), name)
         },
       }
 

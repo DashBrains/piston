@@ -19,6 +19,10 @@ export class RegistryStore extends DurableObject {
 
   readonly #release = Promise.withResolvers<void>()
 
+  currentId(): string {
+    return RegistryStore.current().id
+  }
+
   add(title: string): Promise<RegistryProduct> {
     return RegistryProduct.create({ title })
   }

@@ -106,7 +106,7 @@ function productFormView({
   const input = form.input('title')
   const errors = form.errors('title').join(', ')
 
-  return `FORM name=${input.name} value=${input.value ?? ''} errors=${errors}`
+  return `FORM name=${input.name} value=${input.value ?? ''} errors=${errors} store=${TenantStore.current().id}`
 }
 
 export class ProductsController extends ApplicationController {
@@ -436,8 +436,13 @@ export function drawInsideRoutes(r: RouteBuilder): void {
       (r) => {
         r.use(async (c, next) => {
           traceLog.push('inner:before')
+          const store = Store.current()
           c.header('x-inner-before', '1')
           await next()
+
+          if (Store.current() !== store)
+            throw new Error('The running store changed.')
+
           traceLog.push('inner:after')
           c.header('x-inner-after', '1')
         })

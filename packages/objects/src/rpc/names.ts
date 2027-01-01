@@ -12,6 +12,7 @@ const stubNames = ['name', 'id', 'dup', 'then'] as const
 const internalNames = [
   'constructor',
   'cached',
+  'transaction',
   'laterIn',
   'broadcast',
   'connections',

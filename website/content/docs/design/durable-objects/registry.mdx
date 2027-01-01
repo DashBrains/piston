@@ -31,7 +31,7 @@ Inside the object, `Product` reads and writes that store's database. Piston give
 
 ## Finding and changing objects
 
-Supply exactly the fields in `static lookup` as non-empty strings. The fields together form one unique key per class. Piston compares keys exactly, including capital letters, so save a domain in lower case. Creating or renaming to a key already in use throws `RecordInvalid` with an error for each lookup field.
+Supply exactly the fields in `static lookup` as non-empty strings. The fields together form one unique key per class. Piston compares keys exactly, including capital letters, so save a domain in lower case. Creating or renaming to a key already in use throws `RecordInvalid` with an error for each lookup field. If another object of the same class already uses the key, `create()` and `rename()` report `Already taken` on the lookup fields.
 
 | Call                       | What it does                                                                                                           |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -44,6 +44,8 @@ Supply exactly the fields in `static lookup` as non-empty strings. The fields to
 | `store.destroy()`          | Marks the entry, stops the object, clears its storage and R2 files, and removes the entry.                             |
 
 The handle from `create`, `find`, `findBy`, `all` or `rename` carries the object's methods, `id`, `lookup`, `rename()` and `destroy()`. `get(id)` supplies the methods and `id`. A registered class cannot have its own methods with the names `lookup`, `rename` or `destroy`. In tests, pass the ID to `runInObject(Store, store.id, callback)`.
+
+Inside a registered object, `this.id` and `Store.current().id` return the same ID as the handle without reading D1. Reading `id` on a class without `static lookup` throws.
 
 ## Partial operations
 

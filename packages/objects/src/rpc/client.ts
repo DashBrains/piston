@@ -1,6 +1,7 @@
 import { exports } from 'cloudflare:workers'
 import { type DurableObject, type ObjectClass } from '../durable-object.js'
 import { isRetiredObjectError, registryFor } from '../registry/connection.js'
+import { rejectTransactionSelfCall } from './current-object.js'
 import { restoreObjectError } from './errors.js'
 import { addInsideRequest } from './inside.js'
 import { type ReservedMethod, isHandler, objectMethods } from './names.js'
@@ -43,6 +44,7 @@ export function objectClient<T extends DurableObject<unknown>>(
     send: (stub: DurableObjectStub) => Promise<Result>,
   ): Promise<Result> {
     const current = (stub ??= durableObjectStub(object, name))
+    rejectTransactionSelfCall(current)
 
     try {
       return await send(current)

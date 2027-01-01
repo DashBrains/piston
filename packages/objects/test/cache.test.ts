@@ -78,10 +78,13 @@ test('keeps cache hits across eviction and sweeps stale keys beside application 
   expect(await stub.loads()).toEqual({ arrivals: 0, loads: 0 })
 
   const keys = await runInDurableObject(native, (_instance, state) =>
-    Array.from(state.storage.kv.list(), ([key]) => key),
+    Array.from(
+      state.storage.kv.list({ prefix: '~piston:cache:' }),
+      ([key]) => key,
+    ),
   )
 
-  expect(keys).toEqual(['count', '~piston:cache:kept'])
+  expect(keys).toEqual(['~piston:cache:kept'])
   expect(await stub.add(0)).toBe(7)
 })
 
@@ -98,7 +101,11 @@ test('sweeps changing keys in an object that stays in memory', async () => {
 
     const keys = await runInDurableObject(
       durableObjectStub(Counter, name),
-      (_instance, state) => Array.from(state.storage.kv.list(), ([key]) => key),
+      (_instance, state) =>
+        Array.from(
+          state.storage.kv.list({ prefix: '~piston:cache:' }),
+          ([key]) => key,
+        ),
     )
 
     expect(keys).toEqual(['~piston:cache:new'])

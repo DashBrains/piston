@@ -90,6 +90,6 @@ test('runInObject inspects the shared and named object instances and their stora
 
   expect(namedState).toEqual({
     count: 7,
-    keys: ['count', '~piston:cache:label'],
+    keys: ['count', '~piston:cache:label', '~piston:object-name'],
   })
 })

@@ -1,3 +1,4 @@
+import { evictDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { expect, test } from 'vitest'
 
@@ -70,6 +71,7 @@ test('validates messages, reports errors and broadcasts model JSON to both brows
       error: { code: 'quota_exceeded', message: 'Room quota reached.' },
     })
 
+    await evictDurableObject(exports.Room.getByName('chat'))
     ann.send({ body: 'Hello' })
     const message = await ann.receive()
 

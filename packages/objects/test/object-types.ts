@@ -73,6 +73,15 @@ function calls(): void {
   expectTypeOf(counter.inherited('label')).toEqualTypeOf<Promise<string>>()
   expectTypeOf(counter.add(1)).toEqualTypeOf<Promise<number>>()
   expectTypeOf(Counter.named('x')).toEqualTypeOf<typeof counter>()
+  expectTypeOf(Counter.current()).toEqualTypeOf<Counter>()
+
+  expectTypeOf(Store.current().transaction(() => 1)).toEqualTypeOf<
+    Promise<number>
+  >()
+
+  expectTypeOf(
+    Store.current().transaction(async () => new Date()),
+  ).toEqualTypeOf<Promise<Date>>()
 
   const library = Library.get()
 
@@ -116,6 +125,7 @@ function calls(): void {
       | 'appPrivate'
       | 'appProtected'
       | 'cached'
+      | 'transaction'
       | 'laterIn'
       | 'ctx'
       | 'env'

@@ -29,7 +29,7 @@ export class ProductsController extends ApplicationController {
 }
 ```
 
-`Product.order('id')` reads only this store's products, because the controller runs where they are stored.
+`Product.order('id')` reads only this store's products, because the controller runs where they are stored. Use `Store.current()` to call the instance directly from the controller, middleware, a view or a model. Use `Store.current().transaction()` to [commit several store writes together](/docs/design/models/transactions#transactions-in-a-durable-object).
 
 ### Selecting the object
 
@@ -82,10 +82,10 @@ All requests for one store share one thread. Cloudflare gives an object a [soft 
 
 ## Jobs
 
-A job enqueued during an `r.inside` request runs in the same object, and jobs that it enqueues run there too. A job enqueued from an ordinary RPC method called from outside stays outside, as before.
+Jobs sent with `later`, `laterIn` or `laterAll` from anywhere inside an object run in that object. This includes `r.inside` requests, jobs, RPC methods, timers, channels and `runInObject` in tests.
 
 - The queue message carries an optional `object` field with the class name and object name.
-- `later`, `laterIn` and `laterAll` choose the object by themselves. `enqueueJob` runs a job in an object only when you pass `object`.
+- Use `enqueueJob({ job, args })` with no `object` to run a job outside. Implicit routing throws if the running object has no name that the queue consumer can use.
 - The queue consumer sends the job to the object over `~piston:job`.
 - Retries, delays, schedules, the 128 KB message size limit, error classes and the failed queue keep working.
 - `Job.now()` runs where it is called.
