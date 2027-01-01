@@ -24,10 +24,11 @@ features:
   Cloudflare Queues (`@pistonjs/jobs`, `Job`, `ApplicationJob.args()`, `later`,
   `laterIn`, `laterAll`, `now`, `static retries`, automatic `JOBS` and
   `FAILED_JOBS` bindings and `schedule`) and Durable Objects
-  (`@pistonjs/objects`, `DurableObject`, `get`, `named`, `cached`, `laterIn`,
-  `static readonly location`, automatic SQLite class exports, `static models`,
-  the registry behind `static lookup`, and `r.inside`) work in the repository
-  and have no release yet. Everything else on this page is planned.
+  (`@pistonjs/objects`, `DurableObject`, `Channel`, `get`, `named`, `cached`,
+  `laterIn`, `broadcast`, `connections`, `static readonly location`, automatic
+  SQLite class exports, `static models`, the registry behind `static lookup`,
+  `r.inside` and `r.channel`) work in the repository and have no release yet.
+  Everything else on this page is planned.
 </Callout>
 
 Every class works with only its name and its body. You add an option only when an application needs a different value.
@@ -63,13 +64,14 @@ db/
   schema.json
   objects/store/
 test/
+  channels/room_channel_test.ts
   controllers/posts_controller_test.ts
   factories/post_factory.ts
   models/post_test.ts
   objects/live_scores_test.ts
 ```
 
-`app/controllers/`, `app/models/`, `app/jobs/`, `app/objects/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `config/schedule.ts`, `db/migrate/`, `db/schema.json` and `db/objects/` are built. Channels and services are planned.
+`app/controllers/`, `app/models/`, `app/jobs/`, `app/objects/`, `app/channels/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `config/schedule.ts`, `db/migrate/`, `db/schema.json` and `db/objects/` are built. Services are planned.
 
 For `.ts` files outside `app/views/`, the file name is the class name in snake case, so `posts_controller.ts` holds `PostsController`. Subfolders only group those files and are not part of the class name.
 
@@ -105,7 +107,7 @@ Application code uses its own classes, its views in `app/views/` and Piston's na
 | `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                                      | `Before`, `Form`   |
 | `@pistonjs/database` | `MigrationFailed`, `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates` |
 | `@pistonjs/jobs`     | `Job`, `enqueueJob`, `schedule`                                                                                                                                               | `JobFailure`       |
-| `@pistonjs/objects`  | `DurableObject`, and `RegisteredObject` with `@pistonjs/database`                                                                                                             |                    |
+| `@pistonjs/objects`  | `Channel`, `DurableObject`, and `RegisteredObject` with `@pistonjs/database`                                                                                                  |                    |
 
 Piston also writes `.piston/names.ts`, which lists the names for the editor and `tsc`. Git ignores the `.piston` folder, and running, building or testing the application writes it again. `piston types` writes it without starting anything, and also writes `test/.piston/names.ts` for the tests. The list holds no column or argument types, because TypeScript works those out from the classes and views.
 
@@ -144,7 +146,7 @@ In the table below, the model defaults on D1 (`static tableName`, `posts`, `id`,
 
 ## No decorators
 
-A class names its data in the call that it extends, as in `ApplicationModel.fields({ … })` (built, with runtime Zod validation on save), `ApplicationForm.fields({ … })` (built) and `ApplicationJob.args({ … })` (built). TypeScript reads the types from there. Decorators cannot add types to the class they decorate, so `post.title` would need a second declaration.
+A class names its data in the call that it extends, as in `ApplicationModel.fields({ … })` (built, with runtime Zod validation on save), `ApplicationForm.fields({ … })` (built), `ApplicationJob.args({ … })` (built) and `ApplicationChannel.in({ … }).message({ … })` (built). TypeScript reads the types from there. Decorators cannot add types to the class they decorate, so `post.title` would need a second declaration.
 
 ## Bindings without passing `env`
 

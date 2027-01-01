@@ -67,10 +67,12 @@ const modifiers = new Set([
 
 export function parseFields(
   args: readonly string[],
-  kind: 'model' | 'form' | 'job',
+  kind: 'model' | 'form' | 'job' | 'channel',
 ): ParsedField[] {
   const names = new Set<string>()
-  const reservedNames = kind === 'job' ? objectProperties : reserved
+
+  const reservedNames =
+    kind === 'job' || kind === 'channel' ? objectProperties : reserved
 
   return args.map((argument) => {
     try {
@@ -103,7 +105,7 @@ export function parseFields(
 
 function parseField(
   argument: string,
-  kind: 'model' | 'form' | 'job',
+  kind: 'model' | 'form' | 'job' | 'channel',
 ): ParsedField {
   const [rawName = '', rawType = 'string', ...parts] = splitArgument(argument)
 
@@ -142,6 +144,12 @@ function parseField(
     )
   }
 
+  if (kind === 'channel' && isReference) {
+    throw new Error(
+      `Channels do not accept references. Pass the record's id instead, as in ${name}Id:integer.`,
+    )
+  }
+
   const options = new Map<string, string | undefined>()
 
   for (const part of parts) {
@@ -163,6 +171,10 @@ function parseField(
 
     if (kind === 'job' && (key === 'hidden' || key === 'unique')) {
       throw new Error(`Jobs do not accept the ${key} modifier.`)
+    }
+
+    if (kind === 'channel' && (key === 'hidden' || key === 'unique')) {
+      throw new Error(`Channels do not accept the ${key} modifier.`)
     }
 
     if (isReference && key !== 'required' && key !== 'unique') {

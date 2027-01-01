@@ -65,7 +65,7 @@ An error thrown while selecting the object is handled outside it. `RecordNotFoun
 - A path that the block does not define gets the outer app's 404 without waking the object.
 - For a few minutes after a deploy, an object can still run the previous code. Routes that both versions have keep working. A route that the object does not have yet answers 500.
 - Code inside a store cannot destroy that store, because `destroy()` stops the object. Call it from a route outside `r.inside`, or from a job sent with `enqueueJob({ job, args })`.
-- WebSocket upgrades through `r.inside` answer with a 501 error until channels are built.
+- Register WebSocket channels inside `r.inside` with `r.channel`. Any other WebSocket upgrade on an `r.inside` route fails with an error that names `r.channel`. See [Rooms and channels](/docs/design/durable-objects/rooms).
 
 Requests enter the object over Piston's internal RPC method (`~piston:request`) with the native `Request` and `Response`, not through the object's `fetch` handler. Your own `fetch` method stays separate and visitor requests cannot imitate Piston's transport.
 

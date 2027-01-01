@@ -1,20 +1,29 @@
 ---
 title: Rooms and channels
-description: Planned chat rooms and other shared spaces that code and browsers can both use.
+description: WebSocket channels that connect browsers to Durable Objects.
 features:
-  Rooms with their own data: designed
-  WebSocket channels: designed
-  Broadcasts: designed
-  Join checks: designed
-  Hibernation: designed
+  Rooms with their own data: built
+  WebSocket channels: built
+  Broadcasts: built
+  Join checks: built
+  Hibernation: built
+  Sending to one member by ID: not designed
+  Channels on several objects: not designed
+  Presence and missed messages: not designed
+  Other allowed origins: not designed
 ---
 
-<Callout title="Agreed, not built">
-  Rooms with `static models`, broadcasts and channels with
-  `ApplicationChannel.message(...)` are agreed and not built yet.
+<Callout title="Status">
+  Channels, `r.channel`, `broadcast`, `connections`, hibernation, `piston
+  generate channel` and `request.connect` are built in `@pistonjs/objects`,
+  `@pistonjs/core` and `@pistonjs/cli`. Sending to one member by ID, channels on
+  several objects, presence, missed messages, `pathTo` for channels and allowing
+  other origins are not designed yet.
 </Callout>
 
-A room is an ordinary Durable Object with its own data and methods. A channel is how browsers connect to it. The room works without a channel, so a job or another object can use it when nobody is online.
+A room is an ordinary Durable Object with its own data and methods. A channel is how browsers connect to that object with a WebSocket. The room works without a channel, so a controller, job or another object can call its methods when nobody is online.
+
+Piston has no front-end library for channels. Browsers connect with the standard `WebSocket` API.
 
 ## The room
 
@@ -22,52 +31,176 @@ A room is an ordinary Durable Object with its own data and methods. A channel is
 export class Room extends ApplicationObject {
   static models = [Message]
 
-  async post(userId: number, body: string) {
+  async post(userId: string, body: string) {
     const message = await Message.create({ userId, body })
     this.broadcast(message)
     return message
   }
 
-  history() {
-    return Message.latest().limit(50)
+  online() {
+    return this.connections<RoomChannel>().map(({ member }) => member.userId)
   }
 }
 ```
 
-Any code on the server can call it.
+Any code on the server can call the room directly.
 
 ```ts
-const room = await Room.create({ name: 'general' })
-await room.post(user.id, 'Hello')
-
-const messages = await Room.get(roomId).history()
+await Room.named('general').post('ann', 'Hello')
+const users = await Room.named('general').online()
 ```
 
-`broadcast` sends to every connected browser and does nothing when there are none. `this.connections` lists the open connections with their users.
-
-Piston stops there. Showing who is online and sending missed messages are up to the application, because each chat does them differently. Both fit in a few methods on the room.
+A browser message and a server call both end in `post`, so they follow the same rules.
 
 ## The channel
+
+Put `ApplicationChannel` in `app/channels/application_channel.ts` and each channel class in `app/channels/`. `@pistonjs/objects` exports `Channel`, and Piston autoloads it.
+
+```ts title="app/channels/application_channel.ts"
+export abstract class ApplicationChannel extends Channel {}
+```
 
 ```ts title="app/channels/room_channel.ts"
 import * as z from 'zod'
 
-export class RoomChannel extends ApplicationChannel.message({
-  body: z.string(),
+export class RoomChannel extends ApplicationChannel.in({ room: Room }).message({
+  body: z.string().max(2000),
 }) {
-  authorize() {
-    return this.user.canJoin(this.room.id)
+  async authorize() {
+    const userId = this.c.req.header('x-user')
+    if (userId === undefined) return false
+    return { userId }
   }
 
-  received() {
-    return this.room.post(this.user.id, this.message.body)
+  async received() {
+    await this.room.post(this.member.userId, this.message.body)
   }
 }
 ```
 
-`ApplicationChannel.message(...)` names the data that a browser sends, and Zod checks it before `received` runs. `this.message` holds the result, as `this.args` does in a job. `RoomChannel` connects to `Room` because of its name. A browser message and a server call both end in `post`, so they follow the same rules.
+`ApplicationChannel.in({ room: Room })` takes one key and gives each channel instance that property. Reading `this.room` reaches the live Durable Object instance that its RPC methods use. Piston refuses property names that the channel uses itself.
 
-Piston uses the [WebSocket hibernation API](https://developers.cloudflare.com/durable-objects/best-practices/websockets/), so an idle room leaves memory while its browsers stay connected. One object accepts [at most 32,768 connections](https://developers.cloudflare.com/durable-objects/api/state/), and heavy traffic lowers that number.
+`ApplicationChannel.message(...)` takes a Zod shape or a `z.object(...)` schema, like `Job.args()`. Call `.in(...)` and `.message(...)` in either order, each at most once. `.in(...)` is required. `.message(...)` is optional. Without `.message(...)`, `received()` has no `this.message` and any message from a browser is invalid.
+
+Register the channel with `r.channel` inside an `r.inside` block in `config/routes.ts`.
+
+```ts title="config/routes.ts"
+export default routes((r) => {
+  r.inside(
+    Room,
+    (c) => Room.named(c.req.param('id')),
+    (r) => {
+      r.channel('/rooms/:id/live', RoomChannel)
+    },
+  )
+})
+```
+
+- `r.channel(path, ChannelClass)` exists only inside `r.inside`, and works with `r.scope` inside that block. Outside `r.inside`, TypeScript leaves it out and calling it throws at run time.
+- TypeScript and a runtime check refuse a channel whose `in` class does not match the `r.inside` block's class.
+- `piston routes` lists channel routes.
+- Any other WebSocket upgrade on an `r.inside` route fails with an error that names `r.channel`.
+
+Generate a channel class, `ApplicationChannel` when missing, and a test with `piston generate channel`.
+
+```sh
+piston generate channel Room body:string:required:max=2000
+```
+
+Pass `--object <Name>` when the channel connects to an object with a different name. The generator leaves `authorize()` returning `false` so nobody can connect until you allow them, and prints the `r.inside` block to add to `config/routes.ts` without editing that file.
+
+## Joining and refusing
+
+`authorize()` is abstract. It runs once inside the object before Piston accepts the WebSocket, and it may be async.
+
+- Returning `false` refuses the connection with status 403.
+- Any other return value becomes the member data on `this.member` for the life of the connection. TypeScript infers `this.member` from the return type of `authorize()`, without `false` and without the promise.
+- The member value must be structured-cloneable, because Piston stores it with `serializeAttachment` so it survives hibernation.
+- A request without `Upgrade: websocket` receives status 426.
+- Browsers send cookies with WebSocket requests from any site, and CSRF middleware skips `GET`. Piston refuses any request whose `Origin` header does not match the request's own origin with status 403. A request with no `Origin` header passes, as with form posts.
+- On a registered object, an unknown ID stores nothing and answers as other `r.inside` requests do.
+- A failing object migration or constructor answers the upgrade request like any other request.
+
+Define `connected()` to run code after a connection is accepted, and `disconnected()` to run code after it closes. Both hooks are optional.
+
+## Sessions and middleware
+
+Middleware registered with `r.use`, both outside and inside `r.inside`, runs before `authorize()`, just as it does for other routes. Sessions, headers and values placed on the Hono context by middleware are available on `this.c` inside `authorize()`.
+
+`this.c` exists only while `authorize()` runs. Reading `this.c` in `connected()`, `received()` or `disconnected()` throws an error telling you to return what you need from `authorize()`.
+
+## Messages and errors
+
+Messages are JSON in both directions. When a browser sends a message that Zod accepts, Piston calls `received()` with the parsed value on `this.message`.
+
+`this.connection` exposes `{ member, send(data), close(code?, reason?) }` for the current connection. `send()` and `broadcast()` serialize data with `JSON.stringify`, so a model's `toJSON` leaves out hidden fields.
+
+Channel handlers run in the same scope as a request under `r.inside`. Object models work directly, and a job enqueued from a channel belongs to that object.
+
+- A binary message, a message that is not valid JSON, or a message that Zod refuses receives an error answer on that connection only, in core's invalid-input JSON shape (`{ error: { ... fields } }`). The connection stays open.
+- An error thrown in `received()`, `connected()` or `disconnected()` is logged. For `received()`, Piston also sends the same JSON error body a controller would return on that connection. An `ApplicationError` with a status below 500 includes its message, and any other error sends only the general 500 message. The connection stays open.
+
+## Broadcast and connections
+
+`DurableObject` provides two protected methods for channels.
+
+- `this.broadcast(data)` sends JSON to every open Piston channel connection on that object and does nothing when there are none. A connection that is closing or fails to send does not stop delivery to the others.
+- `this.connections<C extends Channel>()` returns the open connections typed with the member data of `C`. Pass a union of channel classes to get a union of member types. It takes a type argument rather than a class value so the object does not import the channel at run time and form an import cycle.
+
+`broadcast` and `connections` are reserved method names on Durable Objects, like `cached` and `laterIn`.
+
+## Hibernation and deploys
+
+Piston uses Cloudflare's [WebSocket hibernation API](https://developers.cloudflare.com/durable-objects/best-practices/websockets/) (`ctx.acceptWebSocket`, `getWebSockets` and `serializeAttachment`) and keeps no connection in module state or in memory alone. When an idle object hibernates or is evicted, `member`, the channel class and the object's name come back from the WebSocket attachment when the object wakes.
+
+Piston tags its own connections so its wrapper handles `webSocketMessage`, `webSocketClose` and `webSocketError` for channels while forwarding an application's own WebSockets to the object's own handlers.
+
+- If a deploy removes a channel class while connections are still open, Piston logs the missing class and closes those connections with code 1012.
+- Calling `destroy()` on a registered object closes its open connections.
+
+## Limits
+
+- Member data returned from `authorize()` must fit in Cloudflare's [16,384-byte `serializeAttachment` limit](https://developers.cloudflare.com/workers/runtime-apis/websockets/). Exceeding it throws an error naming `authorize()`, the channel class and the limit.
+- One Durable Object accepts [at most 32,768 WebSocket connections](https://developers.cloudflare.com/durable-objects/api/state/), and heavy traffic lowers that number. When Cloudflare refuses another connection, Piston throws an error that names the limit.
+- One Durable Object handles about [1,000 requests per second](https://developers.cloudflare.com/durable-objects/platform/limits/).
+
+## In the browser
+
+Piston ships no front-end library. Open a connection with `WebSocket`, send JSON and parse incoming JSON messages.
+
+```ts
+const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+const socket = new WebSocket(`${protocol}//${location.host}/rooms/general/live`)
+
+socket.addEventListener('message', (event) => {
+  const message = JSON.parse(event.data)
+  console.log(message)
+})
+
+socket.addEventListener('open', () => {
+  socket.send(JSON.stringify({ body: 'Hello' }))
+})
+```
+
+Reconnecting, backoff and catching up on missed messages after a disconnect are up to the application.
+
+## Testing
+
+Use `request.connect` in tests to open a channel connection, send messages, read answers and close the socket.
+
+```ts title="test/channels/room_channel_test.ts"
+import { expect, test } from 'vitest'
+
+test('broadcasts messages to connected browsers', async () => {
+  const browser = await request.connect('/rooms/general/live', {
+    headers: { 'x-user': 'ann' },
+  })
+
+  browser.send({ body: 'Hello' })
+  expect(await browser.receive()).toMatchObject({ body: 'Hello' })
+  await browser.close()
+})
+```
 
 ## Larger spaces
 
@@ -84,3 +217,4 @@ Two objects cannot commit together. When a community deletes a room, it must be 
 
 - [Rails: Action Cable](https://guides.rubyonrails.org/action_cable_overview.html)
 - [Cloudflare: WebSockets](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
+- [Cloudflare: Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/)

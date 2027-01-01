@@ -1,3 +1,4 @@
+export { generateChannelFiles } from './channel.js'
 export { generateControllerFiles } from './controller.js'
 export { generateErrorFiles } from './error.js'
 export { generateFailedJobFiles } from './failed-jobs.js'

@@ -23,6 +23,8 @@ const reservedMethods: ReadonlySet<string> = new Set([
   'constructor',
   'cached',
   'laterIn',
+  'broadcast',
+  'connections',
   'ctx',
   'env',
 ])

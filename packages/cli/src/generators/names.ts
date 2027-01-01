@@ -12,7 +12,8 @@ export interface GeneratorName {
   readonly path: string
 }
 
-type Kind = 'model' | 'form' | 'error' | 'controller' | 'job' | 'object'
+type Kind =
+  'model' | 'form' | 'error' | 'controller' | 'job' | 'object' | 'channel'
 
 export function modelName(input: string, forcePlural = false): GeneratorName {
   const name = generatorName(input, 'model', forcePlural)
@@ -47,12 +48,16 @@ export function generatorName(
     form: () => normalized.replace(/_forms?$/, ''),
     controller: () => normalized.replace(/_controller$/, ''),
     job: () => normalized.replace(/_jobs?$/, ''),
+    channel: () => normalized.replace(/_channels?$/, ''),
     error: () => normalized,
     object: () => normalized,
   }[kind]()
 
   const file =
-    kind === 'form' || kind === 'controller' || kind === 'job'
+    kind === 'form' ||
+    kind === 'controller' ||
+    kind === 'job' ||
+    kind === 'channel'
       ? `${stem}_${kind}`
       : stem
 
@@ -71,7 +76,8 @@ export function generatorName(
     className === 'ApplicationModel' ||
     className === 'ApplicationController' ||
     className === 'ApplicationJob' ||
-    className === 'ApplicationObject'
+    className === 'ApplicationObject' ||
+    className === 'ApplicationChannel'
   ) {
     throw new Error(`${input}: Piston uses ${className} as a base class.`)
   }
