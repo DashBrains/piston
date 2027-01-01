@@ -1,23 +1,41 @@
 import path from 'node:path'
+import { runningLocalServer } from '../local-server.js'
 import { applyMigrations } from '../migrations/apply.js'
 import { readMigrations } from '../migrations/read.js'
+import { clearDurableObjects, durableObjectClasses } from './durable-objects.js'
 import { emptyDatabase } from './empty-database.js'
 import { openDatabase } from './open-database.js'
 import { hasSeedFile, runSeeds, seedFile } from './seed.js'
 import { databaseWorkerConfig } from './worker-config.js'
 
 /**
- * Empties the local database, applies every migration and runs `db/seeds.ts`
- * when present. Leaves other local storage (KV, R2, Durable Objects) intact.
+ * Empties the local database, clears this Worker's local Durable Objects,
+ * applies every migration and runs `db/seeds.ts` when present. Leaves other
+ * local storage (KV, R2, cache, queues and other Workers) intact.
  */
 export async function reset(root: string): Promise<void> {
   const migrations = await readMigrations(root)
   const { worker, binding } = await databaseWorkerConfig(root)
+  const objects = durableObjectClasses(root, worker)
+  const hasObjects = objects.length > 0
+  const folder = path.join(root, '.cloudflare/state/v3')
+
+  if (hasObjects) {
+    const server = runningLocalServer(root)
+
+    if (server !== undefined) {
+      throw new Error(
+        `Stop the local development server (process ${server}) before running piston db reset, because this application has Durable Objects.`,
+      )
+    }
+
+    clearDurableObjects(folder, worker.name, objects)
+  }
 
   const { database, close } = await openDatabase({
     worker,
     id: binding.id,
-    folder: path.join(root, '.cloudflare/state/v3'),
+    folder,
   })
 
   let applied = 0
@@ -32,7 +50,7 @@ export async function reset(root: string): Promise<void> {
         })
       } catch (cause) {
         throw new Error(
-          `${formatFailure(cause)}\n${migrationFailureState(applied, migrations.length)}`,
+          `${formatFailure(cause)}\n${failureState(applied, migrations.length, hasObjects)}.`,
           { cause },
         )
       }
@@ -48,13 +66,13 @@ export async function reset(root: string): Promise<void> {
       await runSeeds(root)
     } catch (cause) {
       throw new Error(
-        `${formatFailure(cause)}\n${seedFailureState(migrations.length)}`,
+        `${formatFailure(cause)}\n${failureState(migrations.length, migrations.length, hasObjects)}, but ${seedFile} did not finish.`,
         { cause },
       )
     }
   }
 
-  process.stdout.write(`${summary(migrations.length, seeded)}\n`)
+  process.stdout.write(`${summary(migrations.length, seeded, hasObjects)}\n`)
 }
 
 function formatFailure(cause: unknown): string {
@@ -63,28 +81,46 @@ function formatFailure(cause: unknown): string {
   return message.trimEnd()
 }
 
-function migrationFailureState(applied: number, total: number): string {
-  const noun = total === 1 ? 'migration' : 'migrations'
+/** Says what the local state holds after a step failed. */
+function failureState(
+  applied: number,
+  total: number,
+  hasObjects: boolean,
+): string {
+  const done = ['the database was emptied']
 
-  return `The database was emptied and ${applied} of ${total} ${noun} ran.`
-}
+  if (hasObjects) done.push('Durable Objects were cleared')
 
-function seedFailureState(migrations: number): string {
-  if (migrations === 0) {
-    return `The database was emptied, but ${seedFile} did not finish.`
+  if (total > 0) {
+    const count = applied === total ? total : `${applied} of ${total}`
+    done.push(`${count} ${total === 1 ? 'migration' : 'migrations'} ran`)
   }
 
-  const noun = migrations === 1 ? 'migration' : 'migrations'
-
-  return `The database was emptied and ${migrations} ${noun} ran, but ${seedFile} did not finish.`
+  return sentence(done)
 }
 
-function summary(migrations: number, seeded: boolean): string {
-  const noun = migrations === 1 ? 'migration' : 'migrations'
+function summary(
+  migrations: number,
+  seeded: boolean,
+  hasObjects: boolean,
+): string {
+  const done = ['reset database']
 
-  if (migrations === 0 && !seeded) return 'Reset database.'
-  if (migrations === 0) return `Reset database and seeded from ${seedFile}.`
-  if (!seeded) return `Reset database and applied ${migrations} ${noun}.`
+  if (hasObjects) done.push('cleared Durable Objects')
 
-  return `Reset database, applied ${migrations} ${noun} and seeded from ${seedFile}.`
+  if (migrations > 0) {
+    done.push(
+      `applied ${migrations} ${migrations === 1 ? 'migration' : 'migrations'}`,
+    )
+  }
+
+  if (seeded) done.push(`seeded from ${seedFile}`)
+
+  return `${sentence(done)}.`
+}
+
+function sentence(parts: readonly string[]): string {
+  const text = new Intl.ListFormat('en-GB').format(parts)
+
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }

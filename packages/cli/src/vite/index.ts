@@ -16,6 +16,7 @@ import {
 } from '../autoload/objects.js'
 import { withDatabase } from '../database/binding.js'
 import { configureJobQueues } from '../jobs/queues.js'
+import { trackLocalServer } from '../local-server.js'
 import { objectsMigrationsDirectory } from '../migrations/directory.js'
 import {
   type ScheduleConfig,
@@ -89,6 +90,8 @@ export function piston(): PluginOption[] {
       const { root } = server.config
       const app = `${root}/app/`
 
+      trackLocalServer(root, server)
+
       const files = new Set([
         `${root}/${scheduleFile}`,
         ...(schedule?.files ?? []),
@@ -111,6 +114,9 @@ export function piston(): PluginOption[] {
           (file.startsWith(`${root}/${objectsDirectory}`) &&
             objectsMayHaveChanged(root, objects)),
       )
+    },
+    configurePreviewServer(server) {
+      trackLocalServer(server.config.root, server)
     },
   }
 

@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { Miniflare } from 'miniflare'
 import { type ViteDevServer, createServer } from 'vite'
@@ -291,4 +291,74 @@ test('db seed and db reset work while vite dev runs on the same local state', as
   expect(url).toBeDefined()
   const deleted = await fetch(new URL('/?id=2', url))
   expect(deleted.status).toBe(404)
+})
+
+test('db reset stops with a clear message while vite dev runs on an app with Durable Objects, and succeeds after it stops', async () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(root, 'package.json'), 'utf8'),
+  ) as { dependencies: Record<string, string> }
+
+  manifest.dependencies['@pistonjs/objects'] = 'workspace:*'
+  write('package.json', `${JSON.stringify(manifest, null, 2)}\n`)
+
+  write(
+    'app/objects/application_object.ts',
+    'export class ApplicationObject extends DurableObject {}\n',
+  )
+
+  write(
+    'app/objects/counter.ts',
+    `export class Counter extends ApplicationObject {
+  increment(): number {
+    const next = (this.ctx.storage.kv.get<number>('count') ?? 0) + 1
+    this.ctx.storage.kv.put('count', next)
+
+    return next
+  }
+
+  read(): number {
+    return this.ctx.storage.kv.get<number>('count') ?? 0
+  }
+}
+`,
+  )
+
+  write(
+    'config/routes.ts',
+    `export default routes((r) => {
+  r.get('/inc', async (c) => c.json({ count: await Counter.get().increment() }))
+  r.get('/read', async (c) => c.json({ count: await Counter.get().read() }))
+})
+`,
+  )
+
+  await generateAndMigrate()
+  write('db/seeds.ts', 'await Counter.get().increment()\n')
+
+  await develop()
+  expect(await request('/inc')).toEqual({ count: 1 })
+  expect(await request('/inc')).toEqual({ count: 2 })
+
+  const blocked = await run('db', 'reset')
+  expect(blocked.status).toBe(1)
+  expect(blocked.stdout).toBe('')
+  expect(blocked.stderr).toContain('Stop the local development server')
+
+  // Nothing was changed while the dev server was running.
+  expect(await request('/read')).toEqual({ count: 2 })
+
+  await server?.close()
+  server = undefined
+
+  const cleared = await run('db', 'reset')
+
+  expect(cleared).toEqual({
+    status: 0,
+    stdout:
+      'Reset database, cleared Durable Objects, applied 1 migration and seeded from db/seeds.ts.',
+    stderr: '',
+  })
+
+  await develop()
+  expect(await request('/read')).toEqual({ count: 1 })
 })

@@ -3,7 +3,9 @@ import { type Command } from './command.js'
 
 export const dbReset: Command = {
   name: 'db reset',
-  usage: [['', 'Empty, migrate and seed the local database']],
+  usage: [
+    ['', 'Empty the local database and Durable Objects, migrate and seed'],
+  ],
   requires: databasePackage,
   read(args) {
     if (args.length > 0) return undefined
