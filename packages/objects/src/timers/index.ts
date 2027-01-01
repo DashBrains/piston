@@ -2,7 +2,7 @@ import { type ObjectClass } from '../durable-object.js'
 import { type Duration, parseDuration } from '../duration.js'
 import { isHandler, isReservedMethod } from '../rpc/names.js'
 import { runAllTimers, runDueTimers } from './runner.js'
-import { ensureEarlierAlarm, storeTimer } from './storage.js'
+import { storeTimer } from './storage.js'
 
 // Cloudflare stores an alarm as 64-bit nanoseconds, which end in the year 2262.
 const latestAlarm = 9_223_372_036_854
@@ -80,19 +80,7 @@ export async function scheduleTimer(
     )
   }
 
-  const key = storeTimer(storage.kv, className, {
-    method,
-    args,
-    dueAt,
-    attempt: 1,
-  })
-
-  try {
-    await ensureEarlierAlarm(storage)
-  } catch (error) {
-    storage.kv.delete(key)
-    throw error
-  }
+  await storeTimer(storage, className, { method, args, dueAt, attempt: 1 })
 }
 
 interface TimerAlarmExport<Wrapper> {

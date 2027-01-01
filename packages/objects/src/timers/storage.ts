@@ -44,16 +44,17 @@ export function firstTimer(kv: SyncKvStorage): TimerRecord | undefined {
   return undefined
 }
 
-export function storeTimer(
-  kv: SyncKvStorage,
+/** Stores a timer with its alarm, and waits until both are on disk. */
+export async function storeTimer(
+  storage: DurableObjectStorage,
   className: string,
   timer: StoredTimer,
-): string {
+): Promise<void> {
+  const { kv } = storage
   rejectModelRecords(timer.args, className, timer.method)
-  const key = nextTimerKey(kv, timer.dueAt)
 
   try {
-    kv.put(key, timer)
+    kv.put(nextTimerKey(kv, timer.dueAt), timer)
   } catch (error) {
     const detail = error instanceof Error ? ` ${error.message}` : ''
 
@@ -63,25 +64,10 @@ export function storeTimer(
     )
   }
 
-  return key
-}
-
-/**
- * Moves the alarm earlier when needed without delaying an existing one, and
- * waits until the timer and the alarm are on disk.
- */
-export async function ensureEarlierAlarm(
-  storage: DurableObjectStorage,
-): Promise<void> {
-  const current = await storage.getAlarm()
-  const earliest = firstTimer(storage.kv)?.timer.dueAt
-
-  if (earliest === undefined) return
-
-  if (current === null || earliest < current) {
-    await storage.setAlarm(earliest)
-  }
-
+  // Cloudflare commits writes without an await between them as one. Reading the
+  // current alarm here first could leave a timer on disk without an alarm.
+  const earliest = firstTimer(kv)?.timer.dueAt ?? timer.dueAt
+  await storage.setAlarm(earliest)
   await storage.sync()
 }
 
