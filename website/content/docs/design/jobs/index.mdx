@@ -84,12 +84,12 @@ Cloudflare Queues delivers messages at least once, so `perform` must be safe to 
 
 When `@pistonjs/jobs` is in `package.json`, Piston adds two queue bindings and a consumer to the Worker configuration.
 
-- `JOBS` points to `<worker-name>-jobs`, where `<worker-name>` is the Worker name. Cloudflare allows 63 characters in a queue name, so the Worker name can have at most 51.
-- `FAILED_JOBS` points to `<worker-name>-jobs-failed`. Cloudflare moves an original message there without an error record only when every one of its 101 deliveries fails. When the application defines `FailedJob`, Piston adds a consumer for this queue and calls `FailedJob.record`.
+- `JOBS` points to `<worker-name>-jobs` by default, where `<worker-name>` is the Worker name.
+- `FAILED_JOBS` points to `<worker-name>-jobs-failed` by default. Cloudflare moves an original message there without an error record only when every one of its 101 deliveries fails. When the application defines `FailedJob`, Piston adds a consumer for this queue and calls `FailedJob.record`.
 
-An application cannot use these two names for its own bindings, or add its own consumer for these two queues.
+An application can [choose both queue names](/docs/design/foundations/generated-config#configure-resources) and set options such as `maxConcurrency` in `cloudflare.config.ts`. Cloudflare allows 63 characters in a queue name, so a Worker name longer than 51 characters needs its own queue names.
 
-All jobs share the single `<worker-name>-jobs` queue for now. Named queues (`static queue`) and per-queue concurrency (`static concurrency`) are planned.
+All jobs share the one `JOBS` queue for now. Named queues (`static queue`) and per-queue concurrency (`static concurrency`) are planned.
 
 ```ts
 export class GenerateArticleJob extends ApplicationJob {

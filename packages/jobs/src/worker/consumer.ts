@@ -29,12 +29,13 @@ type QueueHandler = (batch: MessageBatch, env: JobBindings) => Promise<void>
 
 export function createJobConsumer(
   classes: LoadedClasses,
+  failedQueueName: string | undefined,
   random: () => number = Math.random,
 ): QueueHandler {
   validateFailedJob(classes)
 
   return async (batch, { FAILED_JOBS }) => {
-    if (batch.queue.endsWith('-jobs-failed')) {
+    if (batch.queue === failedQueueName) {
       await consumeFailedBatch(batch, classes, random)
 
       return

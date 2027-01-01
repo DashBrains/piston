@@ -35,7 +35,13 @@ class NeverJob extends Job.args({ secret: z.string() }) {
 
 class OtherClass {}
 
-const consume = createJobConsumer({ RunJob, OtherClass, NeverJob }, () => 0.5)
+const failedQueueName = 'test-failures'
+
+const consume = createJobConsumer(
+  { RunJob, OtherClass, NeverJob },
+  failedQueueName,
+  () => 0.5,
+)
 
 function message(job: string, args: unknown, attempts = 1) {
   return {
@@ -123,10 +129,11 @@ test('drops a missing record and allows 16 retries', async () => {
     .mockRejectedValueOnce(recordError)
     .mockRejectedValueOnce(new Error('later'))
 
-  await createJobConsumer({ RunJob, LongJob }, () => 0.99)(
-    batch(missing, late),
-    { FAILED_JOBS: failed },
-  )
+  await createJobConsumer(
+    { RunJob, LongJob },
+    failedQueueName,
+    () => 0.99,
+  )(batch(missing, late), { FAILED_JOBS: failed })
 
   expect(missing.ack).toHaveBeenCalledOnce()
   expect(missing.retry).not.toHaveBeenCalled()
@@ -279,7 +286,10 @@ test('runs a queued job whose arguments were removed since', async () => {
 
   const item = message('PlainJob', { feedId: 1 })
   const failed = failedQueue()
-  await createJobConsumer({ PlainJob })(batch(item), { FAILED_JOBS: failed })
+
+  await createJobConsumer({ PlainJob }, failedQueueName)(batch(item), {
+    FAILED_JOBS: failed,
+  })
 
   expect(run).toHaveBeenCalledOnce()
   expect(failed.send).not.toHaveBeenCalled()
@@ -318,14 +328,14 @@ function failedMessage(
 function failedBatch(...messages: Message[]): MessageBatch {
   return {
     ...batch(...messages),
-    queue: 'test-jobs-failed',
+    queue: failedQueueName,
   }
 }
 
 test('rejects a FailedJob class without a static record method', () => {
   class FailedJob {}
 
-  expect(() => createJobConsumer({ FailedJob })).toThrow(
+  expect(() => createJobConsumer({ FailedJob }, failedQueueName)).toThrow(
     'FailedJob must define a static record(failure) method.',
   )
 })
@@ -337,7 +347,12 @@ test('records failures from Piston, Cloudflare dead-letter delivery and non-job 
     static record = record
   }
 
-  const consumer = createJobConsumer({ RunJob, FailedJob }, () => 0.5)
+  const consumer = createJobConsumer(
+    { RunJob, FailedJob },
+    failedQueueName,
+    () => 0.5,
+  )
+
   const timestamp = new Date('2026-01-02T03:04:05.000Z')
 
   const recorded = failedMessage(
@@ -431,7 +446,7 @@ test('retries with job waits and logs without arguments when FailedJob.record th
     }
   }
 
-  const consumer = createJobConsumer({ FailedJob }, () => 0.5)
+  const consumer = createJobConsumer({ FailedJob }, failedQueueName, () => 0.5)
 
   const item = failedMessage(
     'msg-retry',
@@ -498,7 +513,12 @@ test('checks the arguments of an object job in the object and fails it at once',
       },
     }
 
-    const consumer = createJobConsumer({ ReadsObjectJob }, () => 0.5)
+    const consumer = createJobConsumer(
+      { ReadsObjectJob },
+      failedQueueName,
+      () => 0.5,
+    )
+
     await consumer(batch(item), { FAILED_JOBS: failed })
 
     expect(dispatch).toHaveBeenCalledWith('acme', 'ReadsObjectJob', { id: 7 })
@@ -540,6 +560,7 @@ test('dispatches object jobs, preserves object in failures, drops missing object
 
     const consumer = createJobConsumer(
       { RunJob, OtherClass, FailedJob },
+      failedQueueName,
       () => 0.5,
     )
 
