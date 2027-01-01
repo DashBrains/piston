@@ -1,4 +1,4 @@
-import { type Dirent, readdirSync, rmSync } from 'node:fs'
+import { type Dirent, existsSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import type * as Sqlite from 'node:sqlite'
 
@@ -17,13 +17,11 @@ export async function clearDurableObjects(
 
   if (folders.length === 0) return false
 
-  const databases = folders.flatMap((folder) =>
-    readdirSync(folder)
-      .filter((file) => file.endsWith('.sqlite'))
-      .map((file) => path.join(folder, file)),
+  await requireUnused(
+    folders
+      .map((folder) => path.join(folder, 'metadata.sqlite'))
+      .filter((file) => existsSync(file)),
   )
-
-  await requireUnused(databases)
 
   for (const folder of folders) rmSync(folder, { recursive: true })
 

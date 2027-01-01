@@ -43,7 +43,7 @@ piston db reset  # clears the local database and Durable Objects, migrates and s
 
 `piston db reset` works only on your machine and never reaches a remote database. It deletes the data of this Worker's local Durable Objects in `.cloudflare/state/v3/do`, drops the user tables, views and triggers in the local D1 database, applies every migration in `db/migrate/` and runs `db/seeds.ts` when the file exists. Other local storage in `.cloudflare/state/v3`, including KV, R2, cache, queues and Durable Objects that belong to other Workers, stays intact. Files uploaded to local R2 by records inside cleared Durable Objects also stay in R2. If a migration or `db/seeds.ts` fails during a reset, the command prints the error and one sentence saying what the local state holds.
 
-`piston db seed` works while `piston dev` runs. `piston db reset` does too, unless the application has used Durable Objects on your machine. A running server keeps their files open, so the command then stops before it changes anything and asks you to stop the server.
+`piston db seed` works while `piston dev` runs. `piston db reset` does too, unless the application has used Durable Objects on your machine. A running server, preview or seed keeps their files open, even before its first request. The command then stops before it deletes anything and asks you to stop that process.
 
 ## Seeding a deployed database
 
