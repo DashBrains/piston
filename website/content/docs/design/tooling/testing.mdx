@@ -105,7 +105,7 @@ const report = sampleFile('text/csv', 'report.csv')
 
 The generated `test/tsconfig.json` extends the application config. It includes the tests, Piston's declarations for the application and tests, `lib/`, and the application's own `.d.ts` files. The application config also includes `lib/` and its own declarations. Running the tests or `piston types` writes Piston's declarations.
 
-The test Worker reads declared text and JSON values, KV namespaces and R2 buckets from `cloudflare.config.ts`. Local KV and R2 bindings ignore namespace IDs, bucket names and remote development options so tests never touch remote resources. See [Configuration and secrets](/docs/design/foundations/configuration#test-settings-and-secrets) for how to supply a fake secret.
+The test Worker reads declared text and JSON values, KV namespaces and R2 buckets from `cloudflare.config.ts`. Local KV and R2 bindings ignore namespace IDs, bucket names and remote development options so tests never touch remote resources. Each binding gets its own store in tests, so two bindings for the same bucket or namespace do not share data. When Vitest starts, it names any declared bindings that tests cannot provide, such as secrets or service bindings. See [Configuration and secrets](/docs/design/foundations/configuration#test-settings-and-secrets) for how to supply a fake secret.
 
 ## A clean start
 

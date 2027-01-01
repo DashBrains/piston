@@ -60,6 +60,6 @@ const response = await app.fetch(new Request('https://app.test/checkout'), {
 })
 ```
 
-`piston test --watch` reads `cloudflare.config.ts` when it starts, so restart it after you change the file.
+`piston test --watch` starts again when you change `cloudflare.config.ts` or a file that it imports.
 
 Piston has no design for values per environment, a `piston secrets` command or Secrets Store integration.

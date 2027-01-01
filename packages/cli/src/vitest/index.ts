@@ -27,8 +27,12 @@ import {
 import { scheduleFile } from '../schedules/read.js'
 import { storageBinding } from '../storage/binding.js'
 import { restartOnChange } from '../vite/restart.js'
-import { workerSettings } from '../worker-settings.js'
-import { readTestBindings } from './bindings.js'
+import { cloudflareConfigFile, workerSettings } from '../worker-settings.js'
+import {
+  formatUnsupportedBindings,
+  normalizeFilePath,
+  readTestBindings,
+} from './bindings.js'
 import { storageSetup, writeStorageSetup } from './storage-setup.js'
 
 /** Runs a Piston application's tests inside the Workers runtime. */
@@ -52,19 +56,17 @@ export function pistonTest(): PluginOption[] {
         objects = dependencies.has(objectsPackage)
         storage = dependencies.has(storagePackage)
 
-        objectClasses = findObjectClasses(
-          root,
-          findAppClasses(root),
-          dependencies,
-        )
+        const classes = findAppClasses(root)
+        const failedJobs = jobs && classes.has('FailedJob')
+        objectClasses = findObjectClasses(root, classes, dependencies)
 
-        const reserved = new Set([
-          ...(database ? [databaseBinding] : []),
-          ...(storage ? [storageBinding] : []),
-          ...(jobs ? ['JOBS', 'FAILED_JOBS'] : []),
-        ])
+        testBindings = await readTestBindings(root, mode, {
+          database,
+          jobs,
+          failedJobs,
+          storage,
+        })
 
-        testBindings = await readTestBindings(root, mode, reserved)
         await writeStorageSetup(root, { database, jobs, objects })
 
         return {
@@ -79,7 +81,14 @@ export function pistonTest(): PluginOption[] {
           },
         }
       },
-      configureVitest({ project }) {
+      configResolved(resolvedConfig) {
+        for (const file of testBindings?.files ?? []) {
+          if (!resolvedConfig.configFileDependencies.includes(file)) {
+            resolvedConfig.configFileDependencies.push(file)
+          }
+        }
+      },
+      configureVitest({ project, vitest }) {
         // Concurrent tests in one file share the same storage.
         project.config.maxConcurrency = 1
 
@@ -91,6 +100,28 @@ export function pistonTest(): PluginOption[] {
           setup,
           ...project.config.setupFiles.filter((file) => file !== setup),
         ]
+
+        if (testBindings !== undefined && testBindings.unsupported.length > 0) {
+          vitest.logger.warn(
+            formatUnsupportedBindings(testBindings.unsupported),
+          )
+        }
+
+        if (vitest.config.watch) {
+          const config = path.posix.join(root, cloudflareConfigFile)
+          const loaded = new Set(testBindings?.files)
+          vitest.vite.watcher.add([config, ...loaded])
+
+          // Vitest restarts by itself only for its own config file.
+          restartOnChange(vitest.vite, (event, changed) => {
+            const file = normalizeFilePath(changed)
+
+            // The watcher also reports files that exist as added.
+            return loaded.has(file)
+              ? event !== 'add'
+              : file === config && event !== 'unlink'
+          })
+        }
       },
       configureServer(server) {
         const migrations = path.posix.join(root, migrationsDirectory)
