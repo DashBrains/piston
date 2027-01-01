@@ -14,28 +14,7 @@ interface CurrentObject {
   readonly inTransaction?: boolean
 }
 
-const nameKey = '~piston:object-name'
 const current = new AsyncLocalStorage<CurrentObject>()
-
-/** Saves the address for events that wake the object with only its ID. */
-export function rememberObjectName(
-  { id, storage }: DurableObjectState,
-  forwarded?: string,
-): string | undefined {
-  const saved = storage.kv.get<string>(nameKey)
-  const name = id.name ?? saved ?? forwarded
-
-  if (name !== undefined && saved === undefined) storage.kv.put(nameKey, name)
-
-  return name
-}
-
-export function objectName({
-  id,
-  storage,
-}: DurableObjectState): string | undefined {
-  return id.name ?? storage.kv.get<string>(nameKey)
-}
 
 /** Remembers which object the code runs in. */
 export function runInCurrentObject<Result>(
@@ -45,8 +24,20 @@ export function runInCurrentObject<Result>(
   return current.run(object, callback)
 }
 
-/** The address of the running object, if any. */
-export function currentJobObject(): ObjectReference | undefined {
+/** The name that Piston forwarded when Cloudflare supplies none. */
+export function runningObjectName(id: DurableObjectId): string | undefined {
+  const scope = current.getStore()
+
+  return scope?.id.equals(id) ? scope.name : undefined
+}
+
+/** The object that code runs in, if any, with the ID that its name must have. */
+export function currentJobObject():
+  | (ObjectReference & {
+      readonly id: DurableObjectId
+      readonly object: ObjectClass
+    })
+  | undefined {
   const scope = current.getStore()
 
   if (scope === undefined) return undefined
@@ -57,7 +48,12 @@ export function currentJobObject(): ObjectReference | undefined {
     )
   }
 
-  return { class: scope.object.name, name: scope.name }
+  return {
+    class: scope.object.name,
+    name: scope.name,
+    id: scope.id,
+    object: scope.object,
+  }
 }
 
 export function currentObject<T extends DurableObject<unknown>>(
@@ -95,6 +91,10 @@ export async function runInObjectTransaction<Result>(
   } finally {
     transactionScope.inTransaction = false
   }
+}
+
+export function inObjectTransaction(): boolean {
+  return current.getStore()?.inTransaction === true
 }
 
 export function rejectTransactionSelfCall(stub: DurableObjectStub): void {

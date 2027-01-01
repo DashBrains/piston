@@ -68,7 +68,23 @@ export function jobObjects(...exported: readonly ObjectClass[]): {
   const classes = new Map(exported.map((object) => [object.name, object]))
 
   return {
-    current: currentJobObject,
+    current() {
+      const running = currentJobObject()
+
+      if (running === undefined) return undefined
+
+      const { class: className, name, id, object } = running
+
+      // The name leads to another object when the running one was opened in a
+      // jurisdiction or by a raw ID with the wrong name.
+      if (!objectStubForName(object, name).id.equals(id)) {
+        throw new Error(
+          `Cannot enqueue a job in ${className} because ${className}.named('${name}') opens a different object. Call enqueueJob({ job, args }) to run the job outside it.`,
+        )
+      }
+
+      return { class: className, name }
+    },
     runnerFor(className) {
       const object = classes.get(className)
 

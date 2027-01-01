@@ -79,9 +79,9 @@ For delays longer than 24 hours, a [scheduled job](/docs/design/jobs/schedules) 
 
 ## Jobs inside Durable Objects
 
-When code inside a named Durable Object calls `later`, `laterIn` or `laterAll`, the job runs in the same object. The queue consumer uses the class and name to reach it. If Piston cannot recover the name, enqueueing throws an error. Use `enqueueJob({ job, args })` without `object` to send a job that runs outside the object.
+When code inside a named Durable Object calls `later`, `laterIn` or `laterAll`, the job runs in the same object. The queue consumer uses the class and name to reach it. If the object has no name, enqueueing throws an error. Use `enqueueJob({ job, args })` without `object` to send a job that runs outside the object.
 
-Piston saves the name when it can read it, so a later alarm can still route jobs after the object wakes. Channel handlers can recover the name from the socket. Cloudflare can omit the name from native calls, including calls made with a raw ID or a name longer than 1,024 bytes. Use a shorter name when relying on native RPC to supply it. See [Cloudflare's Durable Object ID reference](https://developers.cloudflare.com/durable-objects/api/id/#name).
+Objects opened through Piston have a name, also when a timer or a channel message wakes them. Cloudflare leaves the name out for an object opened with a raw ID, for a name longer than 1,024 bytes and for alarms created before 15 March 2026. See [Cloudflare's Durable Object ID reference](https://developers.cloudflare.com/durable-objects/api/id/#name).
 
 The job can use the object's models and call `Store.current()` to reach its instance. Jobs sent during a transaction survive a rollback. For a job that depends on a write, send it after the transaction commits. See [Jobs in an object](/docs/design/durable-objects/tenants#jobs).
 

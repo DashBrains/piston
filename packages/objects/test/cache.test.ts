@@ -64,6 +64,17 @@ test.each([false, true])(
   },
 )
 
+test('a transaction does not wait for the refresh of another request', async () => {
+  const stub = Counter.named('transaction-refresh')
+
+  const values = await Promise.all([
+    stub.slowValue(),
+    stub.slowValueInTransaction(),
+  ])
+
+  expect(values).toEqual(['slow', 'slow'])
+}, 10_000)
+
 test('keeps cache hits across eviction and sweeps stale keys beside application data', async () => {
   const name = 'eviction'
   const native = durableObjectStub(Counter, name)
@@ -78,13 +89,10 @@ test('keeps cache hits across eviction and sweeps stale keys beside application 
   expect(await stub.loads()).toEqual({ arrivals: 0, loads: 0 })
 
   const keys = await runInDurableObject(native, (_instance, state) =>
-    Array.from(
-      state.storage.kv.list({ prefix: '~piston:cache:' }),
-      ([key]) => key,
-    ),
+    Array.from(state.storage.kv.list(), ([key]) => key),
   )
 
-  expect(keys).toEqual(['~piston:cache:kept'])
+  expect(keys).toEqual(['count', '~piston:cache:kept'])
   expect(await stub.add(0)).toBe(7)
 })
 
@@ -101,11 +109,7 @@ test('sweeps changing keys in an object that stays in memory', async () => {
 
     const keys = await runInDurableObject(
       durableObjectStub(Counter, name),
-      (_instance, state) =>
-        Array.from(
-          state.storage.kv.list({ prefix: '~piston:cache:' }),
-          ([key]) => key,
-        ),
+      (_instance, state) => Array.from(state.storage.kv.list(), ([key]) => key),
     )
 
     expect(keys).toEqual(['~piston:cache:new'])

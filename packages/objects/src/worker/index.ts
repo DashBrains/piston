@@ -6,10 +6,7 @@ import {
   requireObjectMarker,
 } from '../registry/object-storage.js'
 import { type ObjectMethods } from '../rpc/client.js'
-import {
-  rememberObjectName,
-  runInCurrentObject,
-} from '../rpc/current-object.js'
+import { runInCurrentObject } from '../rpc/current-object.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { isHandler, objectMethods } from '../rpc/names.js'
 import { objectResult } from '../rpc/result.js'
@@ -69,7 +66,7 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
 
   class ObjectExport extends CloudflareObject<Env> {
     #application: Application<T> | undefined
-    /** Read from storage once per wake, because Cloudflare bills each read. */
+    /** Kept while awake, because a socket event can arrive without the name. */
     #name: string | undefined
     #constructorFailure: { readonly error: unknown } | undefined
 
@@ -173,7 +170,7 @@ export function exportDurableObject<Env, T extends DurableObject<Env>>(
       const scope = {
         id: this.ctx.id,
         object: ObjectClass,
-        name: (this.#name ??= rememberObjectName(this.ctx, name)),
+        name: (this.#name ??= this.ctx.id.name ?? name),
         instance:
           application && 'instance' in application
             ? application.instance

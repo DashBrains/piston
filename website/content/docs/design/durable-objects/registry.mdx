@@ -31,7 +31,7 @@ Inside the object, `Product` reads and writes that store's database. Piston give
 
 ## Finding and changing objects
 
-Supply exactly the fields in `static lookup` as non-empty strings. The fields together form one unique key per class. Piston compares keys exactly, including capital letters, so save a domain in lower case. Creating or renaming to a key already in use throws `RecordInvalid` with an error for each lookup field. If another object of the same class already uses the key, `create()` and `rename()` report `Already taken` on the lookup fields.
+Supply exactly the fields in `static lookup` as non-empty strings. The fields together form one unique key per class. Piston compares keys exactly, including capital letters, so save a domain in lower case. `create()` and `rename()` throw `RecordInvalid` with `Already taken` on each lookup field when another object of the class uses the key.
 
 | Call                       | What it does                                                                                                           |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |

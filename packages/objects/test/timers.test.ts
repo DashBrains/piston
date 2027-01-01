@@ -5,7 +5,7 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from 'cloudflare:test'
-import { env, exports } from 'cloudflare:workers'
+import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Counter } from './counter.js'
 import { expectEmpty, resetRegistry } from './registry-storage.js'
@@ -125,37 +125,6 @@ test('runs several timers in due order with one alarm and supports models, rich 
   expect(events.slice(3)).toEqual([
     'one-hour',
     { label: 'two-days', extra: payload },
-  ])
-})
-
-test('recovers the object name when an alarm wakes it by opaque ID', async () => {
-  const name = 'alarm-without-name'
-  const namespace = exports.TimerStore
-  const id = String(namespace.idFromName(name))
-  const opaque = namespace.get(namespace.idFromString(id))
-  const start = futureStart()
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
-
-  // Seed the saved address without supplying the name to Cloudflare.
-  await runInDurableObject(opaque, (_wrapper, state) => {
-    state.storage.kv.put('~piston:object-name', name)
-  })
-
-  await opaque.scheduleJobContextCheck('10 seconds', 'job-ctx')
-  await evictDurableObject(opaque)
-
-  clock.mockReturnValue(start + 10_000)
-  expect(await runDurableObjectAlarm(opaque)).toBe(true)
-
-  expect(await opaque.events()).toEqual([
-    {
-      label: 'job-ctx',
-      extra: {
-        insideObject: { class: 'TimerStore', name },
-        nativeName: null,
-        sameInstance: true,
-      },
-    },
   ])
 })
 

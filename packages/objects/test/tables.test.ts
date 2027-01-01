@@ -260,9 +260,5 @@ test('keeps cached results beside tables and the migration record after eviction
     await runInDurableObject(native, (_entrypoint, { storage }) =>
       Array.from(storage.kv.list(), ([key]) => key),
     ),
-  ).toEqual([
-    '~piston:cache:products',
-    '~piston:migrations',
-    '~piston:object-name',
-  ])
+  ).toEqual(['~piston:cache:products', '~piston:migrations'])
 })

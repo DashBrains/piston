@@ -82,7 +82,7 @@ All requests for one store share one thread. Cloudflare gives an object a [soft 
 
 ## Jobs
 
-Jobs sent with `later`, `laterIn` or `laterAll` from anywhere inside an object run in that object. This includes `r.inside` requests, jobs, RPC methods, timers, channels and `runInObject` in tests.
+A job sent with `later`, `laterIn` or `laterAll` from code that runs inside an object runs in that object. This covers `r.inside` requests, jobs, RPC methods, timers, channels and `runInObject` in tests. Callbacks that Cloudflare calls later on its own, such as a listener you add to a raw WebSocket or to an `AbortSignal`, run outside that context. Jobs sent there run outside the object, and `Store.current()` throws.
 
 - The queue message carries an optional `object` field with the class name and object name.
 - Use `enqueueJob({ job, args })` with no `object` to run a job outside. Implicit routing throws if the running object has no name that the queue consumer can use.

@@ -425,6 +425,40 @@ test('gives jobs the name of an object that an ID opened first', async () => {
   expect(await response.json()).toEqual({ class: 'Store', name: 'by-id' })
 })
 
+test('refuses a job when the forwarded name opens another object', async () => {
+  routes((r) => {
+    r.inside(
+      Store,
+      () => Store.named('unused'),
+      (r) => {
+        r.get('/forged-job', (c) => {
+          try {
+            return c.json(jobObjects(Store).current())
+          } catch (error) {
+            return c.text(String(error))
+          }
+        })
+      },
+    )
+  })
+
+  const namespace = exports.Store
+  const stub = namespace.get(namespace.newUniqueId())
+
+  const response = (await Reflect.apply(
+    Reflect.get(stub, '~piston:request'),
+    stub,
+    [
+      { route: 'GET /forged-job', name: 'victim' },
+      new Request('https://app.test/forged-job'),
+    ],
+  )) as Response
+
+  expect(await response.text()).toContain(
+    "Store.named('victim') opens a different object",
+  )
+})
+
 test('streams request bodies into the object without buffering', async () => {
   const encoder = new TextEncoder()
   const { readable, writable } = new TransformStream<Uint8Array>()

@@ -27,7 +27,7 @@ import {
 import { type ObjectStub, objectClient } from './rpc/client.js'
 import {
   currentObject,
-  objectName,
+  runningObjectName,
   runInObjectTransaction,
 } from './rpc/current-object.js'
 import { type ObjectResult } from './rpc/result.js'
@@ -80,7 +80,7 @@ export class DurableObject<Env = Cloudflare.Env> extends CloudflareObject<Env> {
       )
     }
 
-    const id = objectName(this.ctx)
+    const id = this.ctx.id.name ?? runningObjectName(this.ctx.id)
 
     if (id === undefined) {
       throw new Error(
