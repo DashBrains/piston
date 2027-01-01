@@ -9,8 +9,8 @@ import {
 } from './binding.js'
 
 /**
- * Reads the settings that Cloudflare's Vite plugin works out, because its
- * local database is named after the Worker.
+ * Reads the configured D1 ID. Without one, Miniflare derives the local ID
+ * from the binding and Worker names.
  */
 export async function databaseWorkerConfig(root: string): Promise<{
   worker: WorkerConfig

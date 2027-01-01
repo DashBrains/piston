@@ -2,6 +2,7 @@
   "extends": "../../../../../examples/blog/tsconfig.json",
   "compilerOptions": {
     "paths": {
+      "@pistonjs/cli/config": ["../../../dist/config/index.d.ts"],
       "@pistonjs/cli/testing": ["../../../dist/testing/index.d.ts"]
     }
   },

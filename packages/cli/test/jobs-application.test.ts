@@ -49,6 +49,14 @@ function settings() {
   }
 }
 
+function configureWorker(options: string, name = 'own'): void {
+  writeFileSync(
+    path.join(root, 'cloudflare.config.ts'),
+    `import { bindings, defineWorker } from '../../../dist/config/index.js'
+export default { worker: defineWorker({ name: '${name}', ${options} }) }`,
+  )
+}
+
 async function expectRetriedJob(): Promise<void> {
   const url = server?.resolvedUrls?.local[0]
 
@@ -86,14 +94,16 @@ test.each([false, true])(
   'the built Worker delivers and retries a job (custom name: %s)',
   async (custom) => {
     if (custom) {
-      writeFileSync(
-        path.join(root, 'cloudflare.config.ts'),
-        `export default { worker: {
-        name: 'custom-jobs-worker',
-        compatibilityDate: '2026-12-16',
-        env: { LABEL: { type: 'json', value: 'jobs test' } },
+      configureWorker(
+        `
+        env: {
+          LABEL: bindings.json('jobs test'),
+          JOBS: bindings.queue({ deliveryDelay: 1 }),
+          FAILED_JOBS: bindings.queue({ deliveryDelay: 2 }),
+        },
         triggers: [{ type: 'scheduled', schedule: '0 * * * *' }],
-      } }`,
+      `,
+        'custom-jobs-worker',
       )
     } else {
       rmSync(path.join(root, 'config/schedule.ts'))
@@ -118,8 +128,16 @@ test.each([false, true])(
       name,
       env: {
         DB: { type: 'd1' },
-        JOBS: { type: 'queue', name: `${name}-jobs` },
-        FAILED_JOBS: { type: 'queue', name: `${name}-jobs-failed` },
+        JOBS: {
+          type: 'queue',
+          name: `${name}-jobs`,
+          ...(custom && { deliveryDelay: 1 }),
+        },
+        FAILED_JOBS: {
+          type: 'queue',
+          name: `${name}-jobs-failed`,
+          ...(custom && { deliveryDelay: 2 }),
+        },
         ...(custom && { LABEL: { type: 'json', value: 'jobs test' } }),
       },
       triggers: [
@@ -197,46 +215,102 @@ test('the built preview sends its deployed cron through the queue', async () => 
   )
 })
 
-test('refuses a second consumer for its own queues', async () => {
-  writeFileSync(
-    path.join(root, 'cloudflare.config.ts'),
-    `export default { worker: {
-      name: 'own',
-      compatibilityDate: '2026-12-16',
-      triggers: [{ type: 'queue', name: 'own-jobs-failed' }],
-    } }`,
-  )
+test.each(['JOBS', 'FAILED_JOBS'])(
+  'rejects duplicate triggers for %s',
+  async (binding) => {
+    configureWorker(`env: { ${binding}: bindings.queue({ name: 'work' }) },
+    triggers: [{ type: 'queue', name: 'work' }, { type: 'queue', name: 'work' }]`)
 
-  await expect(createServer(settings())).rejects.toThrow(
-    'Piston sets the consumer of the queue own-jobs-failed',
+    await expect(createBuilder(settings())).rejects.toThrow(
+      'The queue work has more than one consumer trigger',
+    )
+  },
+)
+
+test.each(['JOBS', 'FAILED_JOBS'])(
+  'requires a queue binding for %s',
+  async (binding) => {
+    configureWorker(`env: { ${binding}: bindings.kv() }`)
+
+    await expect(createBuilder(settings())).rejects.toThrow(
+      `The Worker binding ${binding} must be a queue.`,
+    )
+  },
+)
+
+test('requires different names for the two queue bindings', async () => {
+  configureWorker(`env: { JOBS: bindings.queue({ name: 'own-jobs-failed' }) }`)
+
+  await expect(createBuilder(settings())).rejects.toThrow(
+    'The Worker bindings JOBS and FAILED_JOBS must use different queues.',
   )
 })
 
-test('refuses a binding that Piston sets itself', async () => {
-  writeFileSync(
-    path.join(root, 'cloudflare.config.ts'),
-    `export default { worker: {
-      name: 'own',
-      compatibilityDate: '2026-12-16',
-      env: { JOBS: { type: 'queue', name: 'mine' } },
-    } }`,
-  )
+test('requires a FailedJob class for a failed queue trigger', async () => {
+  configureWorker(`triggers: [{ type: 'queue', name: 'own-jobs-failed' }]`)
 
-  await expect(createServer(settings())).rejects.toThrow(
-    'Piston sets the JOBS binding',
+  await expect(createBuilder(settings())).rejects.toThrow(
+    'The queue own-jobs-failed has a trigger in cloudflare.config.ts, but no FailedJob class reads it.',
   )
 })
 
-test('names the limit when the Worker name is too long for its queues', async () => {
-  writeFileSync(
-    path.join(root, 'cloudflare.config.ts'),
-    `export default { worker: {
-      name: '${'a'.repeat(52)}',
-      compatibilityDate: '2026-12-16',
-    } }`,
-  )
+test('rejects a trigger for a queue that holds no jobs', async () => {
+  configureWorker(`triggers: [{ type: 'queue', name: 'webhooks' }]`)
 
-  await expect(createServer(settings())).rejects.toThrow(
+  await expect(createBuilder(settings())).rejects.toThrow(
+    'The queue webhooks has a trigger in cloudflare.config.ts',
+  )
+})
+
+test('rejects an empty queue name', async () => {
+  configureWorker(`env: { JOBS: bindings.queue({ name: '' }) }`)
+
+  await expect(createBuilder(settings())).rejects.toThrow(
+    'The queue name of JOBS in cloudflare.config.ts is empty.',
+  )
+})
+
+test.each([
+  ['own-jobs', 'maxRetries', 99],
+  ['own-jobs', 'maxBatchSize', 2],
+  ['own-jobs', 'deadLetterQueue', 'other'],
+  ['own-jobs-failed', 'maxRetries', 99],
+  ['own-jobs-failed', 'maxBatchSize', 2],
+  ['own-jobs-failed', 'deadLetterQueue', 'other'],
+])(
+  'rejects an override of %s consumer setting %s',
+  async (name, setting, value) => {
+    writeFileSync(
+      path.join(root, 'app/jobs/failed_job.ts'),
+      'export class FailedJob { static record(): void {} }\n',
+    )
+
+    configureWorker(
+      `triggers: [{ type: 'queue', name: '${name}', ${setting}: ${JSON.stringify(value)} }]`,
+    )
+
+    await expect(createBuilder(settings())).rejects.toThrow(
+      `The queue ${name} cannot override ${setting}.`,
+    )
+  },
+)
+
+test.each([
+  ['default failed queue', '', 'a'.repeat(52)],
+  [
+    'declared JOBS',
+    `env: { JOBS: bindings.queue({ name: '${'a'.repeat(64)}' }) }`,
+    'own',
+  ],
+  [
+    'declared FAILED_JOBS',
+    `env: { FAILED_JOBS: bindings.queue({ name: '${'a'.repeat(64)}' }) }`,
+    'own',
+  ],
+])('enforces the name limit on the %s', async (_, options, worker) => {
+  configureWorker(options, worker)
+
+  await expect(createBuilder(settings())).rejects.toThrow(
     'has 64 characters. Cloudflare allows 63',
   )
 })
@@ -388,7 +462,24 @@ test('the dev server records a failed job through the queue and retries it', asy
   await expectFailedJobRecordedAndRetried()
 }, 30_000)
 
-test('the built Worker records a failed job through the queue and retries it', async () => {
+test('the built Worker merges custom consumers, records failed jobs and retries them', async () => {
+  const jobs = `${'a'.repeat(51)}-jobs-failed`
+  const failed = 'shop-failures'
+
+  configureWorker(
+    `
+    env: {
+      JOBS: bindings.queue({ name: '${jobs}', deliveryDelay: 1 }),
+      FAILED_JOBS: bindings.queue({ name: '${failed}', deliveryDelay: 2 }),
+    },
+    triggers: [
+      { type: 'queue', name: '${jobs}', maxConcurrency: 3, retryDelay: 0, maxBatchTimeout: 1, maxRetries: 100, maxBatchSize: 1, deadLetterQueue: '${failed}' },
+      { type: 'queue', name: '${failed}', maxConcurrency: 4, retryDelay: 2, maxBatchTimeout: 3 },
+    ],
+  `,
+    'a'.repeat(52),
+  )
+
   await setupFailedJobsApp()
 
   const builder = await createBuilder(settings())
@@ -402,25 +493,34 @@ test('the built Worker records a failed job through the queue and retries it', a
       ),
       'utf8',
     ),
-  )
+  ) as { env: object; triggers: { type: string }[] }
 
-  expect(config).toMatchObject({
-    triggers: expect.arrayContaining([
-      {
-        type: 'queue',
-        name: 'jobs-fixture-jobs',
-        maxRetries: 100,
-        maxBatchSize: 1,
-        deadLetterQueue: 'jobs-fixture-jobs-failed',
-      },
-      {
-        type: 'queue',
-        name: 'jobs-fixture-jobs-failed',
-        maxRetries: 100,
-        maxBatchSize: 1,
-      },
-    ]),
+  expect(config.env).toMatchObject({
+    JOBS: { type: 'queue', name: jobs, deliveryDelay: 1 },
+    FAILED_JOBS: { type: 'queue', name: failed, deliveryDelay: 2 },
   })
+
+  expect(config.triggers.filter(({ type }) => type === 'queue')).toEqual([
+    {
+      type: 'queue',
+      name: jobs,
+      maxRetries: 100,
+      maxBatchSize: 1,
+      deadLetterQueue: failed,
+      maxConcurrency: 3,
+      retryDelay: 0,
+      maxBatchTimeout: 1,
+    },
+    {
+      type: 'queue',
+      name: failed,
+      maxRetries: 100,
+      maxBatchSize: 1,
+      maxConcurrency: 4,
+      retryDelay: 2,
+      maxBatchTimeout: 3,
+    },
+  ])
 
   server = await preview({ ...settings(), preview: { port: 0 } })
   await expectFailedJobRecordedAndRetried()

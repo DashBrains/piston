@@ -16,6 +16,7 @@ import { piston } from '../src/vite/index.js'
 import { bin, fixtures, runPiston } from './support/models-fixture.js'
 
 const pluginPath = path.join(import.meta.dirname, '../dist/vite/index.js')
+const databaseId = '99ee0e75-d94f-4acd-a4de-2417a8079f55'
 
 let root = ''
 let server: PreviewServer | undefined
@@ -168,6 +169,7 @@ test.each([false, true])(
     name: 'custom-storage-worker',
     compatibilityDate: '2026-12-16',
     env: {
+      DB: { type: 'd1', name: 'shop-data', id: '${databaseId}' },
       BUCKET: { type: 'r2', name: 'existing-bucket' },
     },
   },
@@ -181,7 +183,13 @@ test.each([false, true])(
 
     const config = JSON.parse(
       read('.cloudflare/output/v1/workers/default/worker.config.json'),
-    ) as { env: { BUCKET: unknown } }
+    ) as { env: { DB: unknown; BUCKET: unknown } }
+
+    expect(config.env.DB).toEqual(
+      configured
+        ? { type: 'd1', name: 'shop-data', id: databaseId }
+        : { type: 'd1' },
+    )
 
     expect(config.env.BUCKET).toEqual(
       configured ? { type: 'r2', name: 'existing-bucket' } : { type: 'r2' },
@@ -251,6 +259,102 @@ test('db seed runs in the local worker with the BUCKET binding', async () => {
     key: 'seeded.txt',
     body: 'from seed',
   })
+})
+
+test('db migrate, db seed and piston dev share the configured D1 and R2 state', async () => {
+  const manifest = JSON.parse(read('package.json')) as {
+    dependencies: Record<string, string>
+  }
+
+  manifest.dependencies['@pistonjs/jobs'] = 'workspace:*'
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify(manifest))
+
+  function configureResources(worker: string, database: string): void {
+    writeFileSync(
+      path.join(root, 'cloudflare.config.ts'),
+      `
+import { bindings, defineWorker } from '../../../dist/config/index.js'
+
+export default { worker: defineWorker({
+  name: '${worker}',
+  env: {
+    DB: bindings.d1({ name: '${database}', id: '${databaseId}' }),
+    BUCKET: bindings.r2({ name: 'shop-files' }),
+    JOBS: bindings.queue({ name: 'shop-work' }),
+    FAILED_JOBS: bindings.queue({ name: 'shop-failures' }),
+  },
+}) }
+`,
+    )
+  }
+
+  mkdirSync(path.join(root, 'db/migrate'), { recursive: true })
+
+  writeFileSync(
+    path.join(root, 'db/migrate/20261231000000_create_products.sql'),
+    'CREATE TABLE products (name TEXT NOT NULL);',
+  )
+
+  writeFileSync(
+    path.join(root, 'db/seeds.ts'),
+    `
+import { env } from 'cloudflare:workers'
+
+await env.DB.prepare("INSERT INTO products VALUES ('Pencil')").run()
+await bucket().put('seeded.txt', 'shop inventory')
+`,
+  )
+
+  writeFileSync(
+    path.join(root, 'config/routes.ts'),
+    `
+export default routes((r) => {
+  r.get('/blobs/:key', BlobsController, 'show')
+  r.get('/products', async (c) => {
+    const { results } = await c.env.DB.prepare('SELECT name FROM products').all()
+    return c.json(results)
+  })
+})
+`,
+  )
+
+  configureResources('shop-migrations', 'shop-original-data')
+
+  expect(await runPiston(root, ['db', 'migrate'])).toEqual({
+    status: 0,
+    stdout: 'Applied 20261231000000_create_products.sql',
+    stderr: '',
+  })
+
+  configureResources('shop', 'shop-data')
+
+  expect(await runPiston(root, ['db', 'seed'])).toEqual({
+    status: 0,
+    stdout: 'Seeded database from db/seeds.ts.',
+    stderr: '',
+  })
+
+  expect(await runPiston(root, ['db', 'migrate'])).toEqual({
+    status: 0,
+    stdout: 'No pending migrations.',
+    stderr: '',
+  })
+
+  configureResources('shop-dev', 'shop-data')
+  const dev = await startDevProcess(root)
+
+  try {
+    const products = await fetch(new URL('/products', dev.url))
+    expect(products.status).toBe(200)
+    expect(await products.json()).toEqual([{ name: 'Pencil' }])
+
+    expect(await getBlob(dev.url, 'seeded.txt')).toEqual({
+      key: 'seeded.txt',
+      body: 'shop inventory',
+    })
+  } finally {
+    await dev.stop()
+  }
 })
 
 test('storage without database autoloads bucket without file or StoredFile', async () => {

@@ -38,6 +38,10 @@ async function jobTypes(): Promise<void> {
   assertNotEnqueued(WriteJob, { id: '1' })
   // @ts-expect-error LoopJob has no arguments.
   assertEnqueued(LoopJob, {})
+  // @ts-expect-error A configured producer still requires a job message.
+  await env.JOBS.send({ job: 'WriteJob' })
+  // @ts-expect-error A configured failed producer still requires a failure message.
+  await env.FAILED_JOBS.send({ job: 'WriteJob', args: { id: 1 } })
 }
 
 void jobTypes

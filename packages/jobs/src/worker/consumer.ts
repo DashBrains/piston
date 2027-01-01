@@ -29,12 +29,20 @@ type QueueHandler = (batch: MessageBatch, env: JobBindings) => Promise<void>
 
 export function createJobConsumer(
   classes: LoadedClasses,
+  failedQueueName: string | undefined,
   random: () => number = Math.random,
 ): QueueHandler {
   validateFailedJob(classes)
 
   return async (batch, { FAILED_JOBS }) => {
-    if (batch.queue.endsWith('-jobs-failed')) {
+    // Without the name, a failed job would run again as a new one.
+    if (failedQueueName === undefined) {
+      throw new Error(
+        'This Worker does not know its failed queue. Build it with piston() in vite.config.ts.',
+      )
+    }
+
+    if (batch.queue === failedQueueName) {
       await consumeFailedBatch(batch, classes, random)
 
       return
