@@ -53,7 +53,7 @@ One object handles about [1,000 requests per second](https://developers.cloudfla
 
 Use `Store.current()` when code already runs inside a `Store`. It returns the running `Store` instance, so methods run directly and retain their return types. Use it in object methods, timers, channels, jobs running in the object, controllers, middleware and views under `r.inside`, and models called from any of them. It also works inside `runInObject` in tests.
 
-Calling `Store.current()` outside a running `Store` throws an error that tells you where to call it. For a registered class, `Store.current().id` gives the same ID as `Store.find(id)` without reading the registry. Read more about [registered IDs](/docs/design/durable-objects/registry) and [transactions](/docs/design/models/transactions#transactions-in-a-durable-object).
+A base class works too, so code shared by several objects can call `ApplicationObject.current()`. Calling `Store.current()` outside a running `Store` throws an error that tells you where to call it. In a constructor, use `this`. For a registered class, `Store.current().id` gives the same ID as `Store.find(id)` without reading the registry. Read more about [registered IDs](/docs/design/durable-objects/registry) and [transactions](/docs/design/models/transactions#transactions-in-a-durable-object).
 
 ## Private methods
 

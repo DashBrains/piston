@@ -67,13 +67,19 @@ export function currentObject<T extends DurableObject<unknown>>(
     )
   }
 
-  if (scope.object !== object || scope.instance === undefined) {
+  if (scope.instance === undefined) {
     throw new Error(
-      `${object.name}.current() has no running ${object.name} instance in ${scope.object.name}. Call it after ${object.name} has been constructed and while running inside it.`,
+      `${object.name}.current() was called while ${scope.object.name} is being constructed. Use this inside a constructor.`,
     )
   }
 
-  // The wrapper supplies the instance created by this class.
+  // A base class accepts an instance of any class that extends it.
+  if (!Object.prototype.isPrototypeOf.call(object.prototype, scope.instance)) {
+    throw new Error(
+      `${object.name}.current() was called inside ${scope.object.name}. Use an object handle to call the methods of ${object.name}.`,
+    )
+  }
+
   return scope.instance as T
 }
 

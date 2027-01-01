@@ -1,12 +1,16 @@
 import { RecordInvalid } from '@pistonjs/database'
 import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { expect, test } from 'vitest'
 import { Counter } from './counter.js'
 import { Product, Store } from './store.js'
 import {
   durableObjectStub,
+  exportDurableObject,
+  jobObjects,
   runWithObjectInstance,
 } from '@pistonjs/objects/worker'
+import { DurableObject } from '@pistonjs/objects'
 
 function inStore<T>(
   name: string,
@@ -24,7 +28,12 @@ test('commits model writes together and returns the callback value', async () =>
 
   const returned = await inStore(name, async (store) => {
     expect(Store.current()).toBe(store)
-    expect(() => Counter.current()).toThrow(/Counter\.current\(\).*in Store/)
+    expect(DurableObject.current()).toBe(store)
+
+    expect(() => Counter.current()).toThrow(
+      'Counter.current() was called inside Store',
+    )
+
     expect(() => store.id).toThrow(/Store\.id.*registered/)
 
     const original = await Product.find(id)
@@ -129,4 +138,31 @@ test('rejects self-RPC inside a transaction and allows calls to another instance
   expect(await Store.named(other).products()).toMatchObject([
     { title: 'Remote' },
   ])
+})
+
+test('current() names the mistake when a constructor calls it', async () => {
+  class EarlyStore extends DurableObject {
+    readonly early = EarlyStore.current()
+  }
+
+  const Early = exportDurableObject(EarlyStore)
+
+  await runInDurableObject(
+    durableObjectStub(Store, 'early'),
+    (_entry, state) => {
+      expect(() => new Early(state, env)).toThrow(
+        'EarlyStore.current() was called while EarlyStore is being constructed',
+      )
+    },
+  )
+})
+
+test('keeps the address of the shared object for its jobs', async () => {
+  const stub = durableObjectStub(Store)
+
+  const address = await runInDurableObject(stub, (entry) =>
+    runWithObjectInstance(Store, entry, () => jobObjects(Store).current()),
+  )
+
+  expect(address).toEqual({ class: 'Store', name: '~piston:shared' })
 })

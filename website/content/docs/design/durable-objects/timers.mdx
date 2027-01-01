@@ -50,7 +50,7 @@ export class Cart extends ApplicationObject {
 
 ## Running and repeated runs
 
-When the alarm fires, Piston runs every due timer in order of its due time, one after another. Each timer runs inside its object. The object's models and `Store.current()` are available, and jobs sent with `later`, `laterIn` or `laterAll` run in the same object.
+When the alarm fires, Piston runs every due timer in order of its due time, one after another. Each timer runs inside its object. The object's models and `Cart.current()` are available, and jobs sent with `later`, `laterIn` or `laterAll` run in the same object.
 
 Cloudflare stops an alarm [after 15 minutes](https://developers.cloudflare.com/durable-objects/platform/limits/). When an alarm has run for one minute, Piston moves the timers that still wait to a new alarm, so a slow timer does not use up the time of the others. One timer must finish within 14 minutes. Split longer work into several timers or jobs.
 

@@ -27,13 +27,14 @@ features:
   (`@pistonjs/jobs`, `Job`, `ApplicationJob.args()`, `later`, `laterIn`,
   `laterAll`, `now`, `static retries`, automatic `JOBS` and `FAILED_JOBS`
   bindings and `schedule`) and Durable Objects (`@pistonjs/objects`,
-  `DurableObject`, `Channel`, `get`, `named`, `cached`, `laterIn`, `broadcast`,
-  `connections`, `static readonly location`, automatic SQLite class exports,
-  `static models`, the registry behind `static lookup`, `r.inside` and
-  `r.channel`) and storage (`@pistonjs/storage`, `bucket`, `publicFiles`,
-  `file`, `temporaryUrl`, `removeUnusedFiles`, `cached`, `uncache`, automatic
-  `BUCKET` binding and optional `CACHE` KV binding) work in the repository and
-  have no release yet. Everything else on this page is planned.
+  `DurableObject`, `Channel`, `get`, `named`, `current`, `transaction`,
+  `cached`, `laterIn`, `broadcast`, `connections`, `static readonly location`,
+  automatic SQLite class exports, `static models`, the registry behind `static
+  lookup`, `r.inside` and `r.channel`) and storage (`@pistonjs/storage`,
+  `bucket`, `publicFiles`, `file`, `temporaryUrl`, `removeUnusedFiles`,
+  `cached`, `uncache`, automatic `BUCKET` binding and optional `CACHE` KV
+  binding) work in the repository and have no release yet. Everything else on
+  this page is planned.
 </Callout>
 
 Every class works with only its name and its body. You add an option only when an application needs a different value.
