@@ -53,7 +53,7 @@ The command refuses a change that would lose something, and says what to do inst
 - A view, or a trigger on another table, uses a column that the change removes.
 - The type of a column changes, such as text to integer, which would turn `007` into `7`.
 - A new field in an existing table is unique and has a default, so every record would get the same value.
-- A new required field in an existing table has no default. Either give the field a default that is not a function, or add the field as optional, fill the existing rows and then require it.
+- A new required field in an existing table has no default. Either give the field a default that is not a function, or add the field as optional, fill the existing rows and then require it. A `file()` field has no default, so add it as optional, fill the existing rows and then make it required.
 
 `piston db migrate` applies pending files to the local D1 database and records them in `d1_migrations`, the table that Wrangler uses. Tests apply pending migrations on their own before each test file runs.
 

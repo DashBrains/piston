@@ -12,6 +12,7 @@ features:
   piston generate form and error: built
   piston generate job: built
   piston generate failed-jobs: built
+  piston generate file-cleanup: built
   piston generate object: built
   piston generate channel: built
   piston generate controller: built
@@ -53,6 +54,7 @@ npm create piston@latest blog
 | `piston generate error <name>`                                 | [Creates an application error and test](/docs/design/tooling/generators)                                            |
 | `piston generate job <name> [field ...]`                       | [Creates a job class and test](/docs/design/tooling/generators)                                                     |
 | `piston generate failed-jobs`                                  | [Creates the `FailedJob` model, test, factory and migration](/docs/design/jobs/failed-jobs)                         |
+| `piston generate file-cleanup`                                 | [Creates `CleanUpFilesJob`, its test and daily schedule](/docs/design/storage/attachments#clean-up-of-unused-files) |
 | `piston generate object <name> [method ...]`                   | [Creates a Durable Object class and test](/docs/design/tooling/generators)                                          |
 | `piston generate channel <name> [field ...] [--object <name>]` | [Creates a WebSocket channel class and test](/docs/design/tooling/generators)                                       |
 | `piston jobs failed [--json]`                                  | [Lists local failed job records](/docs/design/jobs/failed-jobs)                                                     |

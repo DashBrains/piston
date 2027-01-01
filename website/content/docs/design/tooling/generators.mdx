@@ -10,6 +10,7 @@ features:
   Scaffold generator: built
   Job generator: built
   Failed jobs generator: built
+  File cleanup generator: built
   Object generator: built
   Channel generator: built
   Protecting changed files: built
@@ -57,6 +58,7 @@ piston generate form Login email:string:required password:string:required:min=8
 piston generate error PlanLimitReached --status 402
 piston generate job FetchFeed feedId:integer url:string:max=500
 piston generate failed-jobs
+piston generate file-cleanup
 piston generate object LiveScores today refresh
 piston generate channel Room body:string:required:max=2000
 ```
@@ -70,6 +72,8 @@ The form command creates `app/forms/login_form.ts` and a test. The error command
 The job command requires `@pistonjs/jobs` in `package.json`. It creates `app/jobs/fetch_feed_job.ts`, `test/jobs/fetch_feed_job_test.ts`, and `app/jobs/application_job.ts` when it is missing. `FetchFeed` and `FetchFeedJob` name the same class. The generated job has an empty `perform()` method, and its test enqueues sample arguments with `later`, checks them with `assertEnqueued` and runs `runJobs()`.
 
 The failed-jobs command requires `@pistonjs/database` and `@pistonjs/jobs` in `package.json`. It writes `app/models/failed_job.ts`, its migration, `test/factories/failed_job_factory.ts` and `test/models/failed_job_test.ts`. It supports `--no-migration`, `--force`, `--skip` and `--dry-run`. Run `piston db migrate` to apply the migration. See [Failed jobs](/docs/design/jobs/failed-jobs).
+
+The file-cleanup command requires `@pistonjs/database`, `@pistonjs/jobs` and `@pistonjs/storage` in `package.json`. It scans `app/models/` for D1 models with file fields (excluding models in a Durable Object's `static models`), writes `app/jobs/clean_up_files_job.ts` with one `removeUnusedFiles(...)` call per model, `test/jobs/clean_up_files_job_test.ts` and `app/jobs/application_job.ts` when missing, and adds `every.day({ at: '03:00' }).run(CleanUpFilesJob)` to `config/schedule.ts` (or prints the line when `config/schedule.ts` has a custom shape). It supports `--force`, `--skip` and `--dry-run`, and writes nothing when no D1 model has a file field. See [Clean-up of unused files](/docs/design/storage/attachments#clean-up-of-unused-files).
 
 The object command requires `@pistonjs/objects` in `package.json`. It creates `app/objects/live_scores.ts` with the named async methods, `test/objects/live_scores_test.ts`, and `app/objects/application_object.ts` when it is missing. The generated test passes as written. It refuses Cloudflare handler names (`fetch`, `connect`, `alarm`, `webSocketMessage`, `webSocketClose`, `webSocketError`) and reserved names (`name`, `id`, `dup`, `then`, `constructor`, `cached`, `laterIn`, `broadcast`, `connections`, `ctx`, `env`).
 
@@ -89,6 +93,8 @@ The controller command writes `app/controllers/dashboard_controller.ts`, its tes
 
 The resource command writes the model files, a JSON controller and its test. It registers `index`, `show`, `create`, `update` and `destroy` with `r.resources`. The scaffold command registers all seven resource actions, adds HTML pages and a shared form, and writes tests for the CRUD flow. An invalid form submission returns the form with field errors. Hidden fields appear in the form and stay out of the list and detail pages. The list links and detail headings use the first visible string field, with a fallback such as `Post #1` when that field is null or absent.
 
+When a resource or scaffold includes `file` fields, the model test and factory use `sampleFile()` with the first listed MIME type. A resource sends multipart requests in its tests and returns the record's JSON with each file's plain details. A scaffold adds `encType="multipart/form-data"` and `?_method=PATCH` to the edit form, adds a checkbox (`remove_<field>`) to clear each optional file, shows an `<img>` for public image fields with non-SVG image MIME types or a link for other files, writes a download action and `GET` route for each visible private file field, and adds `r.use(publicFiles())` as the first line of `config/routes.ts` when any field is `public` and it is not already there. Its tests cover uploads, blank file inputs on edit, removing optional files and private downloads.
+
 Both commands accept the model generator's field syntax, `--no-migration` and `--force-plural`. Run `piston db migrate` to apply the generated SQL. When the generator cannot edit a custom `config/routes.ts`, it prints the registration to add.
 
 ## Fields
@@ -103,9 +109,14 @@ Each field is a separate argument of the form `name:type:modifier`. A bare name 
 | `float`                      | `float()`                 | `z.number()`  | `z.number()`       | `z.number()`       |
 | `boolean`                    | `boolean()`               | `z.boolean()` | `z.boolean()`      | `z.boolean()`      |
 | `datetime`                   | `datetime()`              | `z.date()`    | `z.iso.datetime()` | `z.iso.datetime()` |
+| `file`                       | `file()`                  | `z.file()`    |                    |                    |
 | `references` or `belongs_to` | `belongsTo(() => Parent)` |               |                    |                    |
 
 Use `author:references=User` to refer to the existing `User` model through `author` and its `authorId` field. `post:references` takes the parent name from the field. Forms, jobs and channels refuse references. For a job or channel, pass the record's ID instead, such as `feedId:integer`.
+
+Model, resource and scaffold generators require `@pistonjs/storage` in `package.json` when you pass a `file` field. Form generators write `z.file()` and do not need `@pistonjs/storage`. Jobs and channels refuse `file` fields because you should store the file first and pass the record ID or bucket key instead.
+
+Model `file` fields accept `required`, `hidden`, `public`, `max=<size>` (bytes, `kb` or `mb`, as in `max=10mb`) and `mime=<types>` (comma-separated `type/subtype` values, as in `mime=image/png,image/jpeg`). Form `file` fields accept `required`, `max=<size>` and `mime=<types>`, and refuse `hidden` and `public`. File fields refuse `unique`, `min` and `default`, and only file fields accept `public` and `mime`.
 
 Use `required` for a field that cannot be left out. `min=<number>` and `max=<number>` constrain numbers and text lengths. For `string` and `text`, the maximum length must be at least 1. `default=<value>` sets a default and can stand on its own. On a model, you can combine `required` and `default`, as in `status:string:required:default=draft`. The default fills an omitted value, and a blank status fails validation. Put a text default with spaces in quotes, as in `'title:string:default=Draft post'`. Models also accept `unique` and `hidden`. Forms, jobs and channels refuse `unique` and `hidden`. References accept `required` and `unique`.
 

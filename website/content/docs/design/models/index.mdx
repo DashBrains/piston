@@ -61,7 +61,7 @@ Six field types are built for D1.
 
 Fields support `required()`, `unique()`, `default(value)` or `default(() => value)`, `min()`, `max()`, `check()` with Zod and `hidden()`, plus `belongsTo()` for parent foreign keys. See [Validations](/docs/design/models/validations) for field rules and `RecordInvalid`, and [Associations](/docs/design/models/associations) for `belongsTo()`, `hasMany()` and `include()`.
 
-With `@pistonjs/storage` installed, `file()` stores a file in R2 and its metadata as JSON in a `text` column, with `mime()`, `max()`, `required()` and `hidden()`. See [Attachments](/docs/design/storage/attachments).
+With `@pistonjs/storage` installed, `file()` stores a file in R2 and its metadata as JSON in a `text` column, with `mime()`, `max()`, `required()`, `hidden()` and `public()`. See [Attachments](/docs/design/storage/attachments).
 
 `hidden()` leaves a field out when a record becomes JSON through `toJSON()`, including on included associations. The field still saves, updates, queries and keeps its TypeScript type, and a server-rendered view can still print it.
 
