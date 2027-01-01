@@ -21,7 +21,11 @@ export default {
       {
         test: {
           name: 'tools',
-          include: ['test/*.test.ts', 'test/generators/*.test.ts'],
+          include: [
+            'test/*.test.ts',
+            'test/generators/*.test.ts',
+            'test/deploy/*.test.ts',
+          ],
           exclude: devServerTests,
           // One test can build an application and run ten commands, which takes
           // about 60 seconds on a slow CI machine.

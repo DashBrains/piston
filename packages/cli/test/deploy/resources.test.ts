@@ -1,0 +1,367 @@
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import {
+  Application,
+  account,
+  firstMigration,
+  nextMigration,
+  publish,
+  version,
+  whoami,
+  workersList,
+} from './application.js'
+
+let app: Application
+
+beforeEach(() => {
+  app = new Application()
+})
+
+afterEach(() => app.close())
+
+test('creates resources in order, migrates and publishes, then reads existing resources on redeploy', async () => {
+  app.useDatabase()
+  app.prepare({ d1: [] })
+
+  app.build(
+    {
+      DB: { type: 'd1' },
+      BUCKET: { type: 'r2' },
+      CACHE: { type: 'kv' },
+      JOBS: { type: 'queue', name: 'blog-jobs' },
+      TOKEN: { type: 'secret' },
+      LABEL: { type: 'text', value: 'hello' },
+    },
+    {
+      exports: { Store: { type: 'durable-object', storage: 'sqlite' } },
+    },
+  )
+
+  const original = app.read('worker.json')
+  app.write('secrets.json', { TOKEN: 'synthetic-test-value' })
+
+  const first = await app.deploy({
+    args: ['--create-resources', '--secrets-file', 'secrets.json'],
+  })
+
+  expect(first).toEqual({
+    status: 0,
+    stdout: [
+      'Building the production Worker.',
+      'Checking the deployment.',
+      'Looking up the Cloudflare resources.',
+      'Cloudflare resources to create:',
+      '  D1 database blog-db',
+      '  R2 bucket blog-bucket',
+      '  KV namespace blog-cache',
+      '  queue blog-jobs',
+      'Applying the database migrations:',
+      `  ${firstMigration}`,
+      `  ${nextMigration}`,
+      'Publishing the Worker.',
+      'https://blog.example.workers.dev',
+    ].join('\n'),
+    stderr: '',
+  })
+
+  const created = app.state()
+  const uuid = created.d1[0]?.uuid
+
+  expect(created.applied).toEqual([firstMigration, nextMigration])
+
+  expect(created.published).toMatchObject({
+    env: {
+      DB: { id: uuid },
+      BUCKET: { name: 'blog-bucket' },
+      CACHE: { id: 'namespace-1' },
+      JOBS: { name: 'blog-jobs' },
+      TOKEN: { type: 'secret' },
+      LABEL: { type: 'text', value: 'hello' },
+    },
+    exports: { Store: { type: 'durable-object', storage: 'sqlite' } },
+  })
+
+  expect(app.read('worker.json')).toBe(original)
+
+  expect(app.calls()).toEqual([
+    whoami,
+    workersList,
+    ['d1', 'list', '--name', 'blog-db', '--page', '1'],
+    ['r2', 'buckets', 'list', '--name-contains', 'blog-bucket'],
+    ['kv', 'namespaces', 'list', '--page', '1'],
+    ['queues', 'list', '--name', 'blog-jobs', '--page', '1'],
+    ['d1', 'create', '--name', 'blog-db'],
+    ['r2', 'buckets', 'create', '--name', 'blog-bucket'],
+    ['kv', 'namespaces', 'create', '--title', 'blog-cache'],
+    ['queues', 'create', '--queue-name', 'blog-jobs'],
+    [
+      'd1',
+      'query',
+      uuid,
+      '--sql',
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'd1_migrations'",
+    ],
+    ['d1', 'migrations', 'apply', uuid, '--dir', 'db/migrate'],
+    [...publish, '--secrets-file', 'secrets.json'],
+  ])
+
+  expect(created.calls.slice(1).map((call) => call.account)).toEqual(
+    Array(12).fill(account.id),
+  )
+
+  app.prepare({ calls: [], secrets: ['TOKEN'] })
+  const second = await app.deploy()
+
+  expect(second).toEqual({
+    status: 0,
+    stdout: [
+      'Building the production Worker.',
+      'Checking the deployment.',
+      'Looking up the Cloudflare resources.',
+      'Publishing the Worker.',
+      'https://blog.example.workers.dev',
+    ].join('\n'),
+    stderr: '',
+  })
+
+  expect(app.calls()).toEqual([
+    whoami,
+    workersList,
+    ['workers', 'versions', 'get', created.live?.id, '--worker', 'blog'],
+    ['workers', 'secrets', 'list', '--worker', 'blog'],
+    ['queues', 'list', '--name', 'blog-jobs', '--page', '1'],
+    [
+      'd1',
+      'query',
+      uuid,
+      '--sql',
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'd1_migrations'",
+    ],
+    ['d1', 'query', uuid, '--sql', 'SELECT name FROM d1_migrations'],
+    publish,
+  ])
+})
+
+test('asks once for all missing resources and creates none when refused', async () => {
+  app.build({ DB: { type: 'd1' }, BUCKET: { type: 'r2' } })
+
+  const refused = await app.deploy({
+    answers: { 'Create these resources? [y/N] ': 'no' },
+  })
+
+  expect(refused.status).toBe(1)
+
+  expect(refused.stdout).toContain(
+    'Cloudflare resources to create:\n  D1 database blog-db\n  R2 bucket blog-bucket',
+  )
+
+  expect(refused.stdout.match(/Create these resources\?/g)).toHaveLength(1)
+
+  expect(refused.stderr).toBe(
+    'Deployment cancelled. No resources were created.',
+  )
+
+  expect(app.state()).toMatchObject({ d1: [], r2: [] })
+
+  const accepted = await app.deploy({
+    answers: { 'Create these resources? [y/N] ': 'yes' },
+  })
+
+  expect(accepted.status).toBe(0)
+
+  expect(app.state()).toMatchObject({
+    d1: [{ name: 'blog-db' }],
+    r2: [{ name: 'blog-bucket' }],
+  })
+})
+
+test('requires explicit permission for missing resources in CI', async () => {
+  app.build({ CACHE: { type: 'kv' } })
+  const result = await app.deploy()
+
+  expect(result.status).toBe(1)
+
+  expect(result.stderr).toBe(
+    'Cloudflare resources to create:\n  KV namespace blog-cache\nPass --create-resources to create these resources.',
+  )
+
+  expect(app.state().kv).toEqual([])
+})
+
+test('asks once before reusing inferred names even with --create-resources', async () => {
+  app.build({
+    DB: { type: 'd1' },
+    BUCKET: { type: 'r2' },
+    CACHE: { type: 'kv' },
+  })
+
+  app.prepare({
+    r2: [{ name: 'blog-bucket' }],
+    kv: [
+      { title: 'unrelated', id: 'one' },
+      { title: 'blog-cache', id: 'two' },
+    ],
+  })
+
+  const existing = [
+    'These resources already exist on the account, and this Worker does not use them yet:',
+    '  R2 bucket blog-bucket for BUCKET',
+    '  KV namespace blog-cache for CACHE',
+  ].join('\n')
+
+  const unattended = await app.deploy({ args: ['--create-resources'] })
+  expect(unattended.status).toBe(1)
+
+  expect(unattended.stderr).toBe(
+    `${existing}\nIf they belong to this application, run piston deploy once in a terminal and confirm, or set these bindings in cloudflare.config.ts: BUCKET (name), CACHE (id).`,
+  )
+
+  expect(app.state().d1).toEqual([])
+
+  expect(app.calls()).toContainEqual([
+    'kv',
+    'namespaces',
+    'list',
+    '--page',
+    '2',
+  ])
+
+  const prompt = 'Use them for this application? [y/N] '
+
+  const refused = await app.deploy({
+    args: ['--create-resources'],
+    answers: { [prompt]: 'no' },
+  })
+
+  expect(refused.stdout).toContain(existing)
+
+  expect(refused.stderr).toBe(
+    'Deployment cancelled. No resources were created.',
+  )
+
+  expect(app.state().d1).toEqual([])
+
+  const allowed = await app.deploy({
+    args: ['--create-resources'],
+    answers: { [prompt]: 'yes' },
+  })
+
+  expect(allowed.status).toBe(0)
+
+  expect(app.state().published).toMatchObject({
+    env: { BUCKET: { name: 'blog-bucket' }, CACHE: { id: 'two' } },
+  })
+})
+
+test('looks up declared names exactly before considering the live resource', async () => {
+  app.build({
+    DB: { type: 'd1', name: 'shared-db' },
+    BUCKET: { type: 'r2', name: 'shared-bucket' },
+  })
+
+  app.prepare({
+    d1: [
+      { name: 'shared-db-other', uuid: 'wrong' },
+      { name: 'shared-db', uuid: 'right' },
+    ],
+    r2: [{ name: 'another-shared-bucket' }, { name: 'shared-bucket' }],
+    live: {
+      ...version,
+      bindings: [{ name: 'DB', type: 'd1', database_id: 'previous-id' }],
+    },
+  })
+
+  expect((await app.deploy()).status).toBe(0)
+
+  expect(app.calls()).toContainEqual([
+    'd1',
+    'list',
+    '--name',
+    'shared-db',
+    '--page',
+    '2',
+  ])
+
+  expect(app.calls()).toContainEqual([
+    'r2',
+    'buckets',
+    'list',
+    '--name-contains',
+    'shared-bucket',
+    '--cursor',
+    '1',
+  ])
+
+  expect(app.state().published).toMatchObject({
+    env: { DB: { id: 'right' }, BUCKET: { name: 'shared-bucket' } },
+  })
+})
+
+test('does not migrate or publish after resource creation fails', async () => {
+  app.build({ DB: { type: 'd1' }, BUCKET: { type: 'r2' } })
+  app.prepare({ createFailure: true })
+  const result = await app.deploy({ args: ['--create-resources'] })
+
+  expect(result.status).toBe(1)
+
+  expect(result.stderr).toBe(
+    "cf d1 create failed. Database with name: 'blog-db' already exists",
+  )
+
+  expect(app.calls().at(-1)).toEqual(['d1', 'create', '--name', 'blog-db'])
+  expect(app.state().r2).toEqual([])
+})
+
+test('asks about a queue that Piston named, and not about a declared or a live one', async () => {
+  app.usePistonBuild()
+
+  app.prepare({
+    live: {
+      ...version,
+      bindings: [{ name: 'DB', type: 'd1', id: 'current-database' }],
+    },
+    queues: [
+      { queue_name: 'blog-jobs', queue_id: 'declared' },
+      { queue_name: 'blog-jobs-failed', queue_id: 'inferred' },
+    ],
+  })
+
+  const unattended = await app.deploy()
+  expect(unattended.status).toBe(1)
+
+  expect(unattended.stderr).toContain(
+    'does not use them yet:\n  queue blog-jobs-failed for FAILED_JOBS\n',
+  )
+
+  app.prepare({
+    live: {
+      ...version,
+      bindings: [
+        { name: 'DB', type: 'd1', id: 'current-database' },
+        { name: 'JOBS', type: 'queue', queue_name: 'old-jobs' },
+        { name: 'FAILED_JOBS', type: 'queue', queue_name: 'blog-jobs-failed' },
+      ],
+    },
+  })
+
+  const result = await app.deploy()
+
+  expect(result.stderr).toBe('')
+  expect(result.status).toBe(0)
+
+  expect(app.state().published).toMatchObject({
+    env: {
+      DB: { id: 'current-database' },
+      JOBS: { name: 'blog-jobs' },
+      FAILED_JOBS: { name: 'blog-jobs-failed' },
+    },
+    triggers: expect.arrayContaining([
+      {
+        type: 'queue',
+        name: 'blog-jobs',
+        maxBatchSize: 1,
+        maxRetries: 100,
+        deadLetterQueue: 'blog-jobs-failed',
+      },
+    ]),
+  })
+})

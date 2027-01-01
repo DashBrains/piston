@@ -52,7 +52,8 @@
     "drizzle-kit": "0.31.11",
     "magic-string": "1.5.3",
     "miniflare": "5.20261217.1",
-    "oxc-walker": "1.1.1"
+    "oxc-walker": "1.1.1",
+    "zod": "4.6.7"
   },
   "peerDependencies": {
     "@pistonjs/core": "workspace:*",
@@ -72,7 +73,6 @@
     "hono": "5.0.5",
     "typescript": "6.0.3",
     "vite": "8.4.5",
-    "vitest": "5.1.2",
-    "zod": "4.6.7"
+    "vitest": "5.1.2"
   }
 }

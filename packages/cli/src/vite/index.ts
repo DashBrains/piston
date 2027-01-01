@@ -24,6 +24,11 @@ import {
 } from '../schedules/read.js'
 import { withStorage } from '../storage/binding.js'
 import { cloudflareConfigFile, workerSettings } from '../worker-settings.js'
+import {
+  type SettingsPluginApi,
+  queuesWithoutName,
+  settingsPlugin,
+} from './default-queues.js'
 import { withObjects } from './object-exports.js'
 import { restartOnChange } from './restart.js'
 
@@ -33,12 +38,14 @@ export function piston(): PluginOption[] {
   let jobs = false
   let failedJobs = false
   let failedQueueName: string | undefined
+  let defaultQueues: readonly string[] = []
   let storage = false
   let objects: AppClasses = new Map()
   let schedule: ScheduleConfig | undefined
 
-  const packages: Plugin = {
-    name: 'piston:packages',
+  const packages: Plugin<SettingsPluginApi> = {
+    name: settingsPlugin,
+    api: { defaultQueues: () => defaultQueues },
     async config(config, { command, isPreview, mode }) {
       const root = normalizePath(realpathSync(config.root ?? process.cwd()))
       const dependencies = applicationPackages(root)
@@ -114,7 +121,10 @@ export function piston(): PluginOption[] {
         if (database) worker.env = withDatabase(worker.env)
         if (storage) worker.env = withStorage(worker.env)
 
-        if (jobs) failedQueueName = configureJobQueues(worker, failedJobs)
+        if (jobs) {
+          defaultQueues = queuesWithoutName(worker.env)
+          failedQueueName = configureJobQueues(worker, failedJobs)
+        }
 
         if (schedule !== undefined && schedule.crons.length > 0) {
           const { cronKey, crons } = schedule
