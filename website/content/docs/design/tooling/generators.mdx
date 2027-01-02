@@ -39,7 +39,7 @@ npm create piston@latest my-app
 | `--no-git`                    | Skips running `git init`                                  |
 | `-y`, `--yes`                 | Skips prompts and uses the defaults (`my-app`, no ESLint) |
 
-In an interactive terminal without `--eslint` or `--yes`, `create-piston` asks `Add ESLint?` with no as the default. Choosing ESLint adds `@eslint/js`, `eslint`, `typescript-eslint`, a `lint` script and `eslint.config.mjs` with `no-undef` off for autoloaded application files.
+In an interactive terminal without `--eslint` or `--yes`, `create-piston` asks `Add ESLint?` with no as the default. Choosing ESLint adds `@eslint/js`, `eslint`, `typescript-eslint`, a `lint` script and `eslint.config.mjs` with `no-undef` off for autoloaded application files and `@typescript-eslint/no-floating-promises` on. The script runs `piston types` first, because that rule needs to know the autoloaded names.
 
 Inside an existing Git repository, `create-piston` skips `git init` and notes why in one line. Stopping installation with Ctrl+C reports where the application files are and how to resume installation, then exits with status 130.
 

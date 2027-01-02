@@ -157,3 +157,26 @@ test('more than one User association generates rules that deny by default', asyn
   expect(read(testPath)).toContain('BlogPostFactory.create()')
   expect(read(testPath)).toContain('expect(policy.create()).toBe(false)')
 })
+
+test('a user who belongs to another user is not owned by that user', async () => {
+  expect(
+    await run('generate', 'model', 'User', '--no-migration'),
+  ).toMatchObject({ status: 0 })
+
+  write(
+    'app/models/user.ts',
+    `export class User extends ApplicationModel.fields({
+  invitedBy: belongsTo((): typeof Model => User),
+}) {}
+`,
+  )
+
+  expect(await run('generate', 'policy', 'User')).toMatchObject({
+    status: 0,
+    stderr: '',
+  })
+
+  expect(
+    read('app/policies/user_policy.ts').match(/return false/g),
+  ).toHaveLength(3)
+})

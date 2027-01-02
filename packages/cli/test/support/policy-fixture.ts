@@ -13,6 +13,10 @@ export function writePolicyFixture(root: string): void {
   hidden(): never {
     throw new RouteNotFound()
   }
+
+  truthy(): boolean {
+    return JSON.parse('"yes"')
+  }
 }
 `,
   )
@@ -32,7 +36,11 @@ export function writePolicyFixture(root: string): void {
   }
 
   async hidden() {
-    await this.authorize(NoteAccessPolicy, 'hidden')
+    await this.allows(NoteAccessPolicy, 'hidden')
+  }
+
+  async truthy() {
+    await this.authorize(NoteAccessPolicy, 'truthy')
   }
 }
 `,
@@ -71,6 +79,8 @@ test('policy rules run for the signed-in user and wait for a database query', as
   const editability = await visitor.json.get('/editability/' + note.id)
   expect(editability.status).toBe(200)
   expect(await editability.json()).toEqual({ canEdit: false })
+
+  expect((await visitor.json.get('/truthy-rule')).status).toBe(403)
 
   const hidden = await visitor.json.get('/hidden-note')
   expect(hidden.status).toBe(404)

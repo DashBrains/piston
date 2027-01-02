@@ -32,7 +32,7 @@ type ControllerContext = Context<{ Bindings: Cloudflare.Env }>
 type RuleResult = boolean | Promise<boolean>
 
 type PolicyCall<P> = {
-  [K in Exclude<keyof P, 'user'>]-?: P[K] extends (
+  [K in Exclude<keyof P, 'user'>]: P[K] extends (
     ...args: infer Args
   ) => RuleResult
     ? [rule: K, ...args: Args]

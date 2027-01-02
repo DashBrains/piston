@@ -45,14 +45,6 @@ export async function generatePolicyFiles(
     new Map([...classes, ...factories]),
   )
 
-  // Read the models even if --force needs to replace a broken policy file.
-  const draft = {
-    path: name.path,
-    content: renderPolicy(name.className, model),
-  }
-
-  const key = await ownershipKey(root, model, [...base, draft])
-
   for (const factory of new Set(['UserFactory', `${model}Factory`])) {
     if (!factories.has(factory)) {
       throw new Error(
@@ -60,6 +52,14 @@ export async function generatePolicyFiles(
       )
     }
   }
+
+  // Read the models even if --force needs to replace a broken policy file.
+  const draft = {
+    path: name.path,
+    content: renderPolicy(name.className, model),
+  }
+
+  const key = await ownershipKey(root, model, [...base, draft])
 
   const plan = new FilePlan(root, options)
 
@@ -95,6 +95,10 @@ function ownershipKey(
     if (!isModelWithFields(model)) {
       throw new Error(`${name} must be a model defined with fields().`)
     }
+
+    // A user who belongs to another user, such as who invited them, is not
+    // owned by that user.
+    if (model === user) return undefined
 
     const keys = foreignKeysTo(model, user)
 

@@ -119,7 +119,7 @@ describe('name, version, template and Windows helpers', () => {
       dependencies: Record<string, string>
     }
 
-    expect(manifest.scripts.lint).toBe('eslint .')
+    expect(manifest.scripts.lint).toBe('piston types && eslint .')
     expect(manifest.dependencies['@pistonjs/core']).toBe('^0.2.0')
     expect(manifest.dependencies['@pistonjs/jobs']).toBe('^0.2.0')
     expect(manifest.dependencies['@pistonjs/objects']).toBe('^0.2.0')

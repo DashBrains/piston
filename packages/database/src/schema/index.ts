@@ -1,4 +1,5 @@
 import { type SQLiteTable, getTableConfig } from 'drizzle-orm/sqlite-core'
+import { parentNames } from '../associations/index.js'
 import { Model } from '../models/index.js'
 import { foreignKeyOf } from '../records/index.js'
 
@@ -181,9 +182,7 @@ export function foreignKeysTo(
   model: typeof Model,
   parent: typeof Model,
 ): string[] {
-  return Object.entries(model.definedParents ?? {})
-    .filter(([, association]) => association.model() === parent)
-    .map(([name]) => foreignKeyOf(name))
+  return parentNames(model, parent).map(foreignKeyOf)
 }
 
 function formatList(names: readonly string[]): string {

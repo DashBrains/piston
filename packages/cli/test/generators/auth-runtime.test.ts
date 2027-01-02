@@ -87,7 +87,7 @@ test('auth, a scaffold and policies run in workerd, typecheck and build', async 
       routesFile,
       routes.replace(
         "r.root(HomeController, 'index')",
-        "$&\n  r.get('/welcome', HomeController, 'welcome')\n  r.get('/check-note/:id', NoteAccessController, 'show')\n  r.get('/editability/:id', NoteAccessController, 'editability')\n  r.get('/hidden-note', NoteAccessController, 'hidden')",
+        "$&\n  r.get('/welcome', HomeController, 'welcome')\n  r.get('/check-note/:id', NoteAccessController, 'show')\n  r.get('/editability/:id', NoteAccessController, 'editability')\n  r.get('/hidden-note', NoteAccessController, 'hidden')\n  r.get('/truthy-rule', NoteAccessController, 'truthy')",
       ),
     )
 

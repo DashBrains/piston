@@ -7,7 +7,7 @@ features:
   Policy generator: built
 ---
 
-A policy holds the rules for what a user may do. Each rule is a method that takes the arguments it needs. It can query the database and return a promise. Only `true` grants permission.
+A policy holds the rules for what a user may do. Each rule is a method that takes the arguments it needs. It can query the database and return a promise. A rule returns `boolean` or `Promise<boolean>`, or throws. Only `true` grants permission.
 
 ```ts title="app/policies/post_policy.ts"
 export class PostPolicy extends ApplicationPolicy {
@@ -29,11 +29,14 @@ export class PostPolicy extends ApplicationPolicy {
 
 Call and await `authorize` before changing a record. Piston waits for the rule and throws `NotAllowed` if it denies permission. Browsers get a 403 page. Other clients get a 403 JSON response.
 
+Without `await`, the action continues even when the rule denies it. TypeScript does not report this. The ESLint config that `create-piston --eslint` writes does, through [`no-floating-promises`](https://typescript-eslint.io/rules/no-floating-promises/). Turn that rule on if you use your own config.
+
 ```ts
 async update() {
   const post = await Post.find(this.params.id)
   await this.authorize(PostPolicy, 'update', post)
-  return post.update(await this.params.permit(Post, 'title'))
+  await post.update(await this.params.permit(post, 'title'))
+  return post
 }
 ```
 
@@ -52,7 +55,7 @@ const user = await this.findUser()
 const canEdit = user === null ? false : await new PostPolicy(user).update(post)
 ```
 
-A policy that handles signed-out visitors can extend `Policy<User | null>` and decide what a null user may do.
+A policy that handles signed-out visitors can extend `Policy<User | null>` and decide what a null user may do. Construct it with `await this.findUser()` as well. `authorize` and `allows` read `this.user`, which throws `NotSignedIn` for a signed-out visitor.
 
 ## Generate a policy
 
@@ -62,7 +65,7 @@ piston generate policy Post
 
 The command writes `app/policies/post_policy.ts`, its test in `test/policies/` and an `ApplicationPolicy extends Policy<User>` base class the first time. It looks up the existing `Post` and `User` models and uses their factories in the test. Run `piston generate auth` if you need a `User` model.
 
-When the model belongs to `User` through exactly one association, the generated class allows creation and lets the owner update and delete the record. The test checks those rules with the owner and another user. With zero or several associations to `User`, all three rules deny permission until you edit them.
+When the model belongs to `User` through exactly one association, the generated class allows creation and lets the owner update and delete the record. The test checks those rules with the owner and another user. With zero or several associations to `User`, and for `User` itself, all three rules deny permission until you edit them. Check the generated rule when the association does not mean ownership, such as the person whom a report is about.
 
 Piston autoloads classes in `app/policies/` in application code and tests. You can also import `Policy` and `NotAllowed` from `@pistonjs/core`.
 
@@ -80,7 +83,7 @@ Store roles in an ordinary model field if you need them. A policy can read that 
 
 The application chooses where to check permissions. A check that runs after an action can find a missing authorization call only after the action has already saved the change. Test that a user who lacks permission gets a denial and that the record stays unchanged.
 
-You can also write permission checks in a controller's `static before` hook or in Hono middleware. [Before actions](/docs/design/controllers#before-actions)
+You can also write permission checks in a controller's `static before` hook or in Hono middleware. A hook stops a request by throwing or by returning a `Response`, so call `authorize` there and not `allows`. [Before actions](/docs/design/controllers#before-actions)
 
 ## References
 
