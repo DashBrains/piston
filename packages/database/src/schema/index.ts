@@ -1,5 +1,7 @@
 import { type SQLiteTable, getTableConfig } from 'drizzle-orm/sqlite-core'
+import { parentNames } from '../associations/index.js'
 import { Model } from '../models/index.js'
+import { foreignKeyOf } from '../records/index.js'
 
 export interface Schemas {
   readonly database: Record<string, SQLiteTable>
@@ -167,12 +169,20 @@ function collectTables(
   return Object.fromEntries(tables)
 }
 
-function isModelWithFields(value: unknown): value is typeof Model {
+export function isModelWithFields(value: unknown): value is typeof Model {
   return (
     typeof value === 'function' &&
     value.prototype instanceof Model &&
     (value as typeof Model).definedFields !== undefined
   )
+}
+
+/** Returns the JavaScript fields that hold IDs for this parent model. */
+export function foreignKeysTo(
+  model: typeof Model,
+  parent: typeof Model,
+): string[] {
+  return parentNames(model, parent).map(foreignKeyOf)
 }
 
 function formatList(names: readonly string[]): string {

@@ -5,11 +5,12 @@ import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { copyAuthFixture, writeAuthFixture } from '../support/auth-fixture.js'
 import { runPiston } from '../support/models-fixture.js'
+import { writePolicyFixture } from '../support/policy-fixture.js'
 
 const exec = promisify(execFile)
 const cli = path.resolve(import.meta.dirname, '../..')
 
-test('auth and a later scaffold run in workerd, typecheck and build', async () => {
+test('auth, a scaffold and policies run in workerd, typecheck and build', async () => {
   const root = copyAuthFixture()
 
   async function run(...args: string[]): Promise<string> {
@@ -44,7 +45,19 @@ test('auth and a later scaffold run in workerd, typecheck and build', async () =
     symlinkSync(cli, path.join(root, 'node_modules/@pistonjs/cli'), 'dir')
 
     await run('generate', 'auth', '--sign-up')
-    await run('generate', 'scaffold', 'Note', 'body:string:required')
+
+    await run(
+      'generate',
+      'scaffold',
+      'Note',
+      'body:string:required',
+      'author:references=User:required',
+    )
+
+    await run('generate', 'policy', 'Note')
+    await run('generate', 'model', 'Draft')
+    await run('generate', 'policy', 'Draft')
+    writePolicyFixture(root)
 
     writeAuthFixture(
       root,
@@ -74,7 +87,7 @@ test('auth and a later scaffold run in workerd, typecheck and build', async () =
       routesFile,
       routes.replace(
         "r.root(HomeController, 'index')",
-        "$&\n  r.get('/welcome', HomeController, 'welcome')",
+        "$&\n  r.get('/welcome', HomeController, 'welcome')\n  r.get('/check-note/:id', NoteAccessController, 'show')\n  r.get('/editability/:id', NoteAccessController, 'editability')\n  r.get('/hidden-note', NoteAccessController, 'hidden')\n  r.get('/truthy-rule', NoteAccessController, 'truthy')",
       ),
     )
 
@@ -203,8 +216,10 @@ export default { plugins: [piston()] }
     )
 
     await run('db', 'migrate')
-    const tested = await run('test', '--maxWorkers=3')
-    expect(tested).toMatch(/Test Files\s+8 passed \(8\)/)
+    const tested = await run('test', '--maxWorkers=2', '--reporter=verbose')
+    expect(tested).toContain('test/policies/note_policy_test.ts')
+    expect(tested).toContain('test/policies/draft_policy_test.ts')
+    expect(tested).toMatch(/Test Files\s+12 passed \(12\)/)
 
     await check('typescript/bin/tsc', '--noEmit', '-p', root)
     await check('typescript/bin/tsc', '--noEmit', '-p', path.join(root, 'test'))

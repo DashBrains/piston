@@ -1,5 +1,12 @@
 import { type Source, foreignKeyOf } from '../records/index.js'
 
+/** The names under which a child belongs to this parent. */
+export function parentNames(child: Source, parent: Source): string[] {
+  return Object.entries(child.definedParents ?? {})
+    .filter(([, { model }]) => model() === parent)
+    .map(([name]) => name)
+}
+
 /**
  * Finds the child's field that holds the ID of this parent. `by` chooses one
  * when the child belongs to the parent under several names.
@@ -9,9 +16,7 @@ export function foreignKeyTo(
   child: Source,
   by: string | undefined,
 ): string {
-  const names = Object.entries(child.definedParents ?? {})
-    .filter(([, { model }]) => model() === parent)
-    .map(([name]) => name)
+  const names = parentNames(child, parent)
 
   if (by !== undefined) {
     if (names.includes(by)) return foreignKeyOf(by)

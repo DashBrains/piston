@@ -5,6 +5,8 @@ export const namesByPackage: Readonly<Record<string, readonly string[]>> = {
     'ApplicationForm',
     'Controller',
     'InvalidInput',
+    'NotAllowed',
+    'Policy',
     'RouteNotFound',
     'pathTo',
     'routes',

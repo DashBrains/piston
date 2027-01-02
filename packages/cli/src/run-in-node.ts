@@ -11,6 +11,7 @@ import {
   objectsPackage,
 } from './application-packages.js'
 import { type StagedClass, autoload } from './autoload/index.js'
+import { classesFile, loadedClassesFile } from './autoload/generated-files.js'
 
 export interface NodeRunOptions {
   readonly routes: boolean
@@ -98,6 +99,19 @@ export async function runInNode<T>(
   } finally {
     hooks.deregister()
   }
+}
+
+/** Exports the application's classes once all of them have loaded. */
+export async function loadApplicationClasses(
+  server: ViteDevServer,
+): Promise<Readonly<Record<string, unknown>>> {
+  try {
+    await server.ssrLoadModule(`/${classesFile}`, { fixStacktrace: true })
+  } catch (cause) {
+    throw new Error(explainLoadError(cause, server.config.root), { cause })
+  }
+
+  return server.ssrLoadModule(`/${loadedClassesFile}`)
 }
 
 /** Names the application file that failed, which some messages already do. */

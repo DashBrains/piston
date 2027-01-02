@@ -57,6 +57,14 @@ export async function runHooks(
     ran?.add(hook)
 
     if (response instanceof Response) return response
+
+    // TypeScript misses this in some lists, and an ignored false lets the
+    // request through.
+    if (response !== undefined) {
+      throw new TypeError(
+        'A before hook must return a Response or nothing. Call authorize() or throw an error to stop a request.',
+      )
+    }
   }
 }
 

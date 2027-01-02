@@ -155,3 +155,33 @@ export function types(): void {
 
   void [invalid, BadSkipController, privateBefore]
 }
+
+test('a hook that returns false stops the request with an error', async () => {
+  const note = (): void => {}
+  let ran = false
+
+  class DeniedController extends Controller {
+    static before: Before<DeniedController> = [
+      [note],
+      // @ts-expect-error TypeScript reports this list, but misses some others.
+      [(controller) => controller.denied()],
+    ]
+
+    async denied(): Promise<boolean> {
+      return false
+    }
+
+    index() {
+      ran = true
+
+      return 'index'
+    }
+  }
+
+  const app = routes((r) => {
+    r.root(DeniedController, 'index')
+  })
+
+  expect((await app.request('/')).status).toBe(500)
+  expect(ran).toBe(false)
+})

@@ -1,4 +1,4 @@
-import { singularName, snakeCase } from '@pistonjs/core/names'
+import { pluralName, singularName, snakeCase } from '@pistonjs/core/names'
 import {
   appNameOf,
   isFactoryFile,
@@ -13,7 +13,14 @@ export interface GeneratorName {
 }
 
 type Kind =
-  'model' | 'form' | 'error' | 'controller' | 'job' | 'object' | 'channel'
+  | 'model'
+  | 'form'
+  | 'error'
+  | 'controller'
+  | 'job'
+  | 'object'
+  | 'channel'
+  | 'policy'
 
 export function modelName(input: string, forcePlural = false): GeneratorName {
   const name = generatorName(input, 'model', forcePlural)
@@ -51,17 +58,19 @@ export function generatorName(
     channel: () => normalized.replace(/_channels?$/, ''),
     error: () => normalized,
     object: () => normalized,
+    policy: () => normalized,
   }[kind]()
 
   const file =
     kind === 'form' ||
     kind === 'controller' ||
     kind === 'job' ||
-    kind === 'channel'
+    kind === 'channel' ||
+    kind === 'policy'
       ? `${stem}_${kind}`
       : stem
 
-  const path = `app/${kind}s/${file}.ts`
+  const path = `app/${pluralName(kind)}/${file}.ts`
   const className = appNameOf(path)
 
   const owner = ownerOf(className)
@@ -77,7 +86,8 @@ export function generatorName(
     className === 'ApplicationController' ||
     className === 'ApplicationJob' ||
     className === 'ApplicationObject' ||
-    className === 'ApplicationChannel'
+    className === 'ApplicationChannel' ||
+    className === 'ApplicationPolicy'
   ) {
     throw new Error(`${input}: Piston uses ${className} as a base class.`)
   }

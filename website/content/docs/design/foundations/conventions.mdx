@@ -18,8 +18,9 @@ features:
   `r.resources`, `r.use`, `pathTo`), safe response headers, controller responses
   (`render`, `redirect`, `json`, `this.cookies`, `this.cookies.signed`,
   `this.form()`, `rescue`, `static errorPage`, JSON and HTML error answers),
-  `this.params`, `ApplicationForm`, `ApplicationError`, `RouteNotFound`, `static
-  before` and `static skipBefore`, models on D1 (with queries, associations, Zod
+  `this.params`, `ApplicationForm`, `ApplicationError`, `RouteNotFound`,
+  `Policy`, `NotAllowed`, `this.authorize()`, `this.allows()`, `static before`
+  and `static skipBefore`, models on D1 (with queries, associations, Zod
   validations, short validation messages, `hidden()`, `password()`,
   `authenticateBy()`, `signedToken()` and `findBySignedToken()`), automatic `DB`
   binding, table and column names with `static tableName`, `Post.table`, `db()`,
@@ -59,6 +60,9 @@ app/
     application_channel.ts
     room_channel.ts
   forms/login_form.ts
+  policies/
+    application_policy.ts
+    post_policy.ts
   errors/plan_limit_reached.ts
   services/publishing.ts
   views/posts/index.tsx
@@ -75,15 +79,16 @@ test/
   factories/post_factory.ts
   models/post_test.ts
   objects/live_scores_test.ts
+  policies/post_policy_test.ts
 ```
 
-`app/controllers/`, `app/models/`, `app/jobs/`, `app/objects/`, `app/channels/`, `app/forms/`, `app/errors/`, `app/views/`, `config/routes.ts`, `config/schedule.ts`, `db/migrate/`, `db/schema.json` and `db/objects/` are built. Services are planned.
+`app/controllers/`, `app/models/`, `app/jobs/`, `app/objects/`, `app/channels/`, `app/forms/`, `app/policies/`, `app/errors/`, `app/views/`, `config/routes.ts`, `config/schedule.ts`, `db/migrate/`, `db/schema.json` and `db/objects/` are built. Services are planned.
 
 For `.ts` files outside `app/views/`, the file name is the class name in snake case, so `posts_controller.ts` holds `PostsController`. Subfolders only group those files and are not part of the class name.
 
 For `.tsx` files inside `app/views/`, both the folder names under `app/views/` and the file name must use snake case, and Piston joins them in PascalCase to form the view component name. For example, `app/views/application_layout.tsx` exports `ApplicationLayout`, `app/views/posts/index.tsx` exports `PostsIndex`, and `app/views/posts/form.tsx` exports `PostsForm`. Each view file must use a named export matching that component name, not a default export. The build fails when the file path and export name do not match.
 
-A new application gets a base class for each folder, such as `ApplicationController`, `ApplicationModel`, `ApplicationJob` and `ApplicationObject`. Put behavior there when every class of that kind needs it.
+A new application gets base classes such as `ApplicationController`, `ApplicationModel`, `ApplicationJob` and `ApplicationObject`. The policy generator adds `ApplicationPolicy` when you create your first policy. Put behavior in a base class when every class of that kind needs it.
 
 Piston works out the default Worker configuration from these files and installed packages. A new application includes `cloudflare.config.ts` at the application root declaring its Worker name and `SECRET_KEY`, where you can add other [application settings and bindings](/docs/design/foundations/configuration).
 
@@ -110,7 +115,7 @@ Application code uses its own classes, its views in `app/views/` and Piston's na
 
 | Package              | Autoloaded values                                                                                                                                                                         | Autoloaded types                                           |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `RouteNotFound`, `pathTo`, `routes`                                                                                  | `Before`, `Cookies`, `Form`                                |
+| `@pistonjs/core`     | `ApplicationError`, `ApplicationForm`, `Controller`, `InvalidInput`, `NotAllowed`, `Policy`, `RouteNotFound`, `pathTo`, `routes`                                                          | `Before`, `Cookies`, `Form`                                |
 | `@pistonjs/database` | `MigrationFailed`, `Model`, `RecordHasChildren`, `RecordInvalid`, `RecordNotFound`, `db`, `string`, `text`, `integer`, `password`, `float`, `boolean`, `datetime`, `belongsTo`, `hasMany` | `Query`, `Updates`                                         |
 | `@pistonjs/jobs`     | `Job`, `enqueueJob`, `schedule`                                                                                                                                                           | `JobFailure`                                               |
 | `@pistonjs/objects`  | `Channel`, `DurableObject`, and `RegisteredObject` with `@pistonjs/database`                                                                                                              |                                                            |

@@ -4,7 +4,7 @@ import {
   type RedirectStatusCode,
 } from 'hono/utils/http-status'
 import { Cookies } from '../cookies/index.js'
-import { type ErrorPage, answerError } from '../errors/index.js'
+import { type ErrorPage, NotAllowed, answerError } from '../errors/index.js'
 import {
   type Form,
   type FormSubject,
@@ -15,6 +15,7 @@ import {
 } from '../forms/index.js'
 import { snakeCase } from '../names/index.js'
 import { type Params, paramsOf } from '../params/index.js'
+import { type Policy } from '../policies/index.js'
 import {
   type Layout,
   type RenderOptions,
@@ -27,6 +28,16 @@ import { type Before } from './before.js'
 import { visitorNetwork } from './visitor-network.js'
 
 type ControllerContext = Context<{ Bindings: Cloudflare.Env }>
+
+type RuleResult = boolean | Promise<boolean>
+
+type PolicyCall<P> = {
+  [K in Exclude<keyof P, 'user'>]: P[K] extends (
+    ...args: infer Args
+  ) => RuleResult
+    ? [rule: K, ...args: Args]
+    : never
+}[Exclude<keyof P, 'user'>]
 
 export const submissions = Symbol('submissions')
 export const showForm = Symbol('showForm')
@@ -141,6 +152,28 @@ export class Controller {
 
   json(data: unknown, status?: ContentfulStatusCode): Response {
     return json(this.c, data, status)
+  }
+
+  /** Runs a rule for the controller's user and throws if it denies the action. */
+  async authorize<User, P extends Policy<User>>(
+    this: Controller & { readonly user: NoInfer<User> },
+    policy: new (user: User) => P,
+    ...call: PolicyCall<NoInfer<P>>
+  ): Promise<void> {
+    if (!(await this.allows<User, P>(policy, ...call))) throw new NotAllowed()
+  }
+
+  /** Runs a rule for the controller's user. Only true grants permission. */
+  async allows<User, P extends Policy<User>>(
+    this: Controller & { readonly user: NoInfer<User> },
+    policy: new (user: User) => P,
+    ...[rule, ...args]: PolicyCall<NoInfer<P>>
+  ): Promise<boolean> {
+    const instance = new policy(this.user)
+    // PolicyCall ties each rule name to its own arguments and result type.
+    const check = instance[rule] as (...args: unknown[]) => RuleResult
+
+    return (await check.apply(instance, args)) === true
   }
 
   /**
