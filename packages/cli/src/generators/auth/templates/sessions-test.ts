@@ -50,10 +50,12 @@ test('sign-in accepts a different email case and keeps the destination', async (
 })
 
 test.each([
-  'https://example.com/password',
-  '//example.com',
-  '/\\\\example.com',
+  'https://evil.example/password',
+  '//evil.example',
+  '/\\\\evil.example',
   'javascript:alert(1)',
+  'https://app.test@evil.example',
+  'https://app.test//evil.example',
   '',
 ])('sign-in does not lead to "%s"', async (returnTo) => {
   const user = await UserFactory.create()

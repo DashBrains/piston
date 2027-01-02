@@ -101,9 +101,26 @@ test.each([false, true])(
       routes.includes("r.post('/sign-up', SignUpsController, 'create')"),
     ).toBe(signUp)
 
-    expect(read('app/views/sign_in_page.tsx').includes('href="/sign-up"')).toBe(
-      signUp,
+    const signInPage = read('app/views/sign_in_page.tsx')
+    expect(signInPage.includes('/sign-up')).toBe(signUp)
+    expect(signInPage.includes('returnTo')).toBe(signUp)
+
+    const sessions = read('app/controllers/sessions_controller.ts')
+    expect(sessions).toContain('this.redirect(this.returnTo)')
+    expect(sessions).not.toContain('URL.parse')
+    expect(sessions.includes('returnTo: this.returnTo')).toBe(signUp)
+
+    expect(read('app/controllers/authenticated_controller.ts')).toContain(
+      'protected get returnTo(): string',
     )
+
+    if (signUp) {
+      const signUps = read('app/controllers/sign_ups_controller.ts')
+      expect(signUps).toContain('this.redirect(this.returnTo)')
+      expect(signUps).toContain('returnTo: this.returnTo')
+      expect(signUps).not.toContain('URL.parse')
+      expect(read('app/views/sign_up_page.tsx')).toContain('returnTo')
+    }
 
     for (const file of [
       'app/controllers/sign_ups_controller.ts',
@@ -166,7 +183,7 @@ test('honors the normal conflict rules for an existing User', async () => {
   const forced = await auth('--force', '--no-migration')
   expect(forced).toMatchObject({ status: 0, stderr: '' })
   expect(forced.stdout).toContain('overwrite  app/models/user.ts')
-  expect(read(user)).toContain('z.email().toLowerCase()')
+  expect(read(user)).toContain('z.email().max(254).toLowerCase()')
 })
 
 test('adds sign-up later without touching an edited sign-in page', async () => {
@@ -180,7 +197,14 @@ test('adds sign-up later without touching an edited sign-in page', async () => {
 
   expect(result).toMatchObject({ status: 0, stderr: '' })
   expect(result.stdout).toContain(`Add a link to the sign-up page in ${page}.`)
+  expect(result.stdout).toContain('returnTo: this.returnTo')
+  expect(result.stdout).toContain('return_to')
   expect(read(page)).toBe(edited)
+
+  expect(read('app/controllers/sessions_controller.ts')).not.toContain(
+    'returnTo: this.returnTo',
+  )
+
   expect(read('app/views/sign_up_page.tsx')).toContain('SignUpPage')
   expect(read('config/routes.ts')).toContain("r.get('/sign-up'")
 })

@@ -151,7 +151,7 @@ Password reset pages wait for `@pistonjs/mail` and are still planned.
 import * as z from 'zod'
 
 export class User extends ApplicationModel.fields({
-  email: string().required().unique().check(z.email().toLowerCase()),
+  email: string().required().unique().check(z.email().max(254).toLowerCase()),
   password: password().required(),
 }) {
   sessions = hasMany(() => Session, { onDelete: 'delete' })
@@ -225,13 +225,7 @@ export class SessionsController extends ApplicationController {
 
     await Session.start(user, this.cookies)
 
-    // The destination comes from the address, so it must stay on this site.
-    const { url } = this.c.req
-    const target = URL.parse(this.c.req.query('return_to') || '/', url)
-
-    return this.redirect(
-      target?.origin === new URL(url).origin ? target.href : '/',
-    )
+    return this.redirect(this.returnTo)
   }
 
   async destroy() {
@@ -246,7 +240,7 @@ export class SessionsController extends ApplicationController {
 
 Every controller that extends `ApplicationController` requires sign-in through `AuthenticatedController.requireUser`. To make a page public, list `AuthenticatedController.requireUser` in [`static skipBefore`](/docs/design/controllers#before-actions), as `SessionsController` does above.
 
-`this.user` returns the signed-in `User` and throws `NotSignedIn` when nobody is signed in. `AuthenticatedController.rescue` sends signed-out HTML requests to `/sign-in`, keeping `return_to` for `GET` requests, and returns 401 JSON for non-HTML clients. On pages where sign-in is optional, call `await this.findUser()` to get the signed-in `User` or `null`.
+`this.user` returns the signed-in `User` and throws `NotSignedIn` when nobody is signed in. `AuthenticatedController.rescue` sends signed-out HTML requests to `/sign-in`, keeping `return_to` for `GET` requests, and returns 401 JSON for non-HTML clients. `this.returnTo` is the address in `return_to`, or `/` when it is missing or leads to another site. Signing in and signing up both open it, and the links between the two pages keep it. On pages where sign-in is optional, call `await this.findUser()` to get the signed-in `User` or `null`.
 
 ### Sessions and rate limits
 

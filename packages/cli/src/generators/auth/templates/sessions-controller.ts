@@ -1,8 +1,20 @@
 import { type GeneratedFile } from '../../writer.js'
 
-export const sessionsController: GeneratedFile = {
-  path: 'app/controllers/sessions_controller.ts',
-  content: `export class SessionsController extends ApplicationController {
+export function sessionsController(signUp: boolean): GeneratedFile {
+  const newAction = signUp
+    ? `  new() {
+    return this.render(SignInPage, {
+      form: this.form(SignInForm),
+      returnTo: this.returnTo,
+    })
+  }`
+    : `  new() {
+    return this.render(SignInPage, { form: this.form(SignInForm) })
+  }`
+
+  return {
+    path: 'app/controllers/sessions_controller.ts',
+    content: `export class SessionsController extends ApplicationController {
   static skipBefore: Before<SessionsController> = [
     [AuthenticatedController.requireUser, { only: ['new', 'create'] }],
   ]
@@ -11,9 +23,7 @@ export const sessionsController: GeneratedFile = {
     [AuthenticatedController.limitAttempts, { only: ['create'] }],
   ]
 
-  new() {
-    return this.render(SignInPage, { form: this.form(SignInForm) })
-  }
+${newAction}
 
   async create() {
     const { email, password } = await this.params.parse(SignInForm)
@@ -24,13 +34,7 @@ export const sessionsController: GeneratedFile = {
 
     await Session.start(user, this.cookies)
 
-    // The destination comes from the address, so it must stay on this site.
-    const { url } = this.c.req
-    const target = URL.parse(this.c.req.query('return_to') || '/', url)
-
-    return this.redirect(
-      target?.origin === new URL(url).origin ? target.href : '/',
-    )
+    return this.redirect(this.returnTo)
   }
 
   async destroy() {
@@ -40,4 +44,5 @@ export const sessionsController: GeneratedFile = {
   }
 }
 `,
+  }
 }

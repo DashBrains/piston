@@ -5,7 +5,7 @@ export const user: GeneratedFile = {
   content: `import * as z from 'zod'
 
 export class User extends ApplicationModel.fields({
-  email: string().required().unique().check(z.email().toLowerCase()),
+  email: string().required().unique().check(z.email().max(254).toLowerCase()),
   password: password().required(),
 }) {
   sessions = hasMany(() => Session, { onDelete: 'delete' })
