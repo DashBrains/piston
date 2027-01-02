@@ -5,6 +5,7 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import {
   type DevEnvironment,
   type Plugin,
+  createLogger,
   createServer,
   normalizePath,
 } from 'vite'
@@ -18,6 +19,11 @@ import { findAppClasses } from './autoload/app-classes.js'
 import { classesFile, objectsFile } from './autoload/generated-files.js'
 import { findObjectClasses } from './autoload/objects.js'
 import { withDatabase } from './database/binding.js'
+import {
+  type DeployedSeedConfig,
+  deployedSeedBindings,
+  deployedSeedConfig,
+} from './database/deployed-seed-config.js'
 import { loadViteOptions } from './run-in-node.js'
 import { withStorage } from './storage/binding.js'
 import { withObjects } from './vite/object-exports.js'
@@ -37,6 +43,7 @@ export interface LocalWorkerOptions {
   readonly cacheName: string
   readonly render: (loadRoutes: string) => string
   readonly warmup?: readonly string[]
+  readonly deployedSeed?: DeployedSeedConfig
 }
 
 /** Starts an ephemeral workerd server against the application's local state. */
@@ -55,32 +62,41 @@ export async function startLocalWorker(
   return openLocalWorker(root, options)
 }
 
+function writeError(message: string): void {
+  process.stderr.write(`${message}\n`)
+}
+
 async function openLocalWorker(
   root: string,
   options: LocalWorkerOptions,
 ): Promise<LocalWorker & { readonly preparedPackages: boolean }> {
   const resolvedRoot = normalizePath(realpathSync(root))
-  const viteOptions = await loadViteOptions(root)
+  const deployed = options.deployedSeed
+  const viteOptions = await loadViteOptions(root, deployed?.environment)
   const packages = applicationPackages(resolvedRoot)
   const storage = packages.has(storagePackage)
 
-  const objects = findObjectClasses(
-    resolvedRoot,
-    findAppClasses(resolvedRoot),
-    packages,
-  )
+  const objects =
+    deployed === undefined
+      ? findObjectClasses(resolvedRoot, findAppClasses(resolvedRoot), packages)
+      : new Map<string, string>()
 
   // Seeds and retried jobs can use public file URLs without serving HTTP routes.
   const routes = '/config/routes.ts'
-  const hasRoutes = storage && existsSync(`${resolvedRoot}${routes}`)
+
+  const hasRoutes =
+    deployed === undefined && storage && existsSync(`${resolvedRoot}${routes}`)
+
   const loadRoutes = hasRoutes ? `await import(${JSON.stringify(routes)})` : ''
 
   const imports = [
-    ...(packages.has(objectsPackage)
+    ...(deployed === undefined && packages.has(objectsPackage)
       ? [`export * from ${JSON.stringify(`/${objectsFile}`)}`]
       : []),
   ]
 
+  let refused: Record<string, string> = {}
+  let ready = false
   const render = () => [...imports, options.render(loadRoutes)].join('\n')
 
   // A cache of its own keeps CLI runs from replacing the dev server's packages.
@@ -95,22 +111,52 @@ async function openLocalWorker(
   const server = await createServer({
     root,
     configFile: false,
-    logLevel: 'silent',
     cacheDir,
     ...viteOptions,
+    ...(deployed !== undefined && { mode: deployed.environment }),
+    // Output of the application arrives through Vite's logger.
+    customLogger: {
+      ...createLogger('silent'),
+      // Vite reports its own work before the application's code starts.
+      info(message) {
+        if (ready) process.stdout.write(`${message}\n`)
+      },
+      warn: writeError,
+      warnOnce: writeError,
+      error: writeError,
+    },
     server: { host: '127.0.0.1', port: 0, watch: null, ws: false },
     plugins: [
+      ...(deployed === undefined ? [] : [deployedSeedBindings(() => refused)]),
       autoload({ routes: false }),
       localWorkerPlugin(resolvedRoot, options.entry, render),
       cloudflare({
         types: { generate: false },
         // Avoid port 9229 conflicts with a running dev server or parallel tests.
         inspectorPort: false,
-        remoteBindings: false,
+        remoteBindings: deployed?.remoteBindings ?? false,
+        ...(deployed !== undefined && { persistState: false }),
         containers: false,
         config(config) {
           const worker = { ...config.worker }
           delete worker.assets
+
+          if (deployed !== undefined) {
+            const seed = deployedSeedConfig(
+              config,
+              {
+                ...workerSettings,
+                ...worker,
+                entrypoint: options.entry,
+              },
+              deployed,
+              packages,
+            )
+
+            refused = seed.refused
+
+            return seed.config
+          }
 
           return {
             ...config,
@@ -154,6 +200,8 @@ async function openLocalWorker(
     if (url === undefined) {
       throw new Error('The local worker did not start.')
     }
+
+    ready = true
 
     return {
       url,

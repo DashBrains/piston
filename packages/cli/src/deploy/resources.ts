@@ -47,7 +47,10 @@ export async function connectResources({
 
     terminal.write(heading)
 
-    if (!createResources && !(await yes('Create these resources? [y/N] '))) {
+    if (
+      !createResources &&
+      !(await terminal.confirm('Create these resources?'))
+    ) {
       throw new Error('Deployment cancelled. No resources were created.')
     }
   }
@@ -128,15 +131,11 @@ export async function confirmExisting(
 
   terminal.write(heading)
 
-  if (!(await yes('Use them for this application? [y/N] '))) {
+  if (!(await terminal.confirm('Use them for this application?'))) {
     throw new Error('Deployment cancelled. No resources were created.')
   }
 }
 
 function describe({ kind, name }: Resource): string {
   return `${labels[kind]} ${name}`
-}
-
-async function yes(message: string): Promise<boolean> {
-  return /^y(?:es)?$/i.test(await terminal.ask(message))
 }

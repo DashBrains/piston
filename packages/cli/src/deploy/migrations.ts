@@ -45,18 +45,14 @@ export async function planDatabaseMigrations({
   worker,
   id,
 }: PlanOptions): Promise<DatabaseMigrations | undefined> {
-  const migrations = await readMigrations(root)
-
-  if (migrations.length === 0) return undefined
-
-  const applied = id === undefined ? [] : await readLedger(cf, id)
-  const appliedNames = new Set(applied)
-  const names = migrations.map(({ name }) => name)
-  const pending = names.filter((name) => !appliedNames.has(name))
+  const { pending, applied } = await readMigrationStatus({
+    cf,
+    root,
+    worker,
+    id,
+  })
 
   if (pending.length === 0) return undefined
-
-  requireAppliedFiles(worker, applied, names)
 
   const changes =
     applied.length === 0
@@ -64,6 +60,29 @@ export async function planDatabaseMigrations({
       : await destructiveMigrations(root, databaseTarget, applied)
 
   return { pending, changes }
+}
+
+export async function readMigrationStatus({
+  cf,
+  root,
+  worker,
+  id,
+}: PlanOptions): Promise<{
+  readonly pending: string[]
+  readonly applied: string[]
+}> {
+  const migrations = await readMigrations(root)
+
+  if (migrations.length === 0) return { pending: [], applied: [] }
+
+  const applied = id === undefined ? [] : await readLedger(cf, id)
+  const appliedNames = new Set(applied)
+  const names = migrations.map(({ name }) => name)
+  const pending = names.filter((name) => !appliedNames.has(name))
+
+  if (pending.length > 0) requireAppliedFiles(worker, applied, names)
+
+  return { pending, applied }
 }
 
 interface MigrationOptions {
@@ -140,7 +159,7 @@ function requireAppliedFiles(
   if (unknown.length === 0) return
 
   throw new Error(
-    `The database of the Worker ${worker} has migrations that are not in ${migrationsDirectory}: ${unknown.join(', ')}. Nothing was migrated.\nRestore these files if they belong to this application. If another project uses the name ${worker}, set another Worker name in ${cloudflareConfigFile}.`,
+    `The database of the Worker ${worker} has migrations that are not in ${migrationsDirectory}: ${unknown.join(', ')}. Nothing was changed.\nRestore these files if they belong to this application. If another project uses the name ${worker}, set another Worker name in ${cloudflareConfigFile}.`,
   )
 }
 

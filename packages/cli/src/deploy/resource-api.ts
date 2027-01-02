@@ -59,6 +59,12 @@ export async function databaseJurisdiction(
   return jurisdiction ?? undefined
 }
 
+export async function databaseName(cf: Cf, database: string): Promise<string> {
+  const { name } = await cf.read('d1 get', [database], d1)
+
+  return name
+}
+
 async function findOnPages<T>(
   cf: Cf,
   command: string,

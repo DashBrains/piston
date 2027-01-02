@@ -21,6 +21,7 @@ import {
 export interface DeployedApplication {
   readonly cf: Cf
   readonly environment: string
+  readonly account: string
   readonly worker: string
   readonly live: LiveWorker
 }
@@ -45,7 +46,7 @@ export async function deployedApplication(
     )
   }
 
-  return { cf, environment: mode, worker: target.name, live }
+  return { cf, environment: mode, account, worker: target.name, live }
 }
 
 /** The ID of the live Worker's D1 database, from its DB binding. */
@@ -102,7 +103,7 @@ async function resolveWorkerTarget(
   await resolveConfig(
     {
       // The account can come from the environment's .env file.
-      ...(await loadViteOptions(root)),
+      ...(await loadViteOptions(root, mode)),
       root,
       mode,
       configFile: false,

@@ -11,6 +11,9 @@ export const terminal = {
   write(message: string): void {
     process.stdout.write(`${message}\n`)
   },
+  async confirm(message: string): Promise<boolean> {
+    return /^y(?:es)?$/i.test(await terminal.ask(`${message} [y/N] `))
+  },
   async ask(message: string): Promise<string> {
     const prompt = createInterface({
       input: process.stdin,

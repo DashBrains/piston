@@ -1,5 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
+import { request } from 'node:http'
 import path from 'node:path'
+import { json, text } from 'node:stream/consumers'
 import { applicationPackages, jobsPackage } from '../application-packages.js'
 import { classesFile, loadedClassesFile } from '../autoload/generated-files.js'
 import {
@@ -10,9 +13,11 @@ import {
   startLocalWorker,
 } from '../local-worker.js'
 import { pendingMigrations } from '../migrations/pending.js'
+import { type DeployedSeedTarget } from './deployed-seed-config.js'
 
 export const seedFile = 'db/seeds.ts'
-export const seedEndpoint = '/__piston_seed__'
+/** Unique for each run, so that no web page can guess it. */
+export const seedEndpoint = `/__piston_seed__/${randomUUID()}`
 const seedEntry = '.piston/seed-worker.js'
 
 type SeedResponse =
@@ -54,33 +59,40 @@ export async function seed(root: string): Promise<void> {
 }
 
 /** Starts the ephemeral workerd server that runs `db/seeds.ts` once. */
-export function startSeedServer(root: string): Promise<LocalWorker> {
-  const withJobs = applicationPackages(root).has(jobsPackage)
+export function startSeedServer(
+  root: string,
+  target?: DeployedSeedTarget,
+  remoteBindings = true,
+): Promise<LocalWorker> {
+  const withJobs =
+    target === undefined && applicationPackages(root).has(jobsPackage)
 
   return startLocalWorker(root, {
     entry: seedEntry,
-    cacheName: 'piston-seeds',
+    cacheName: target === undefined ? 'piston-seeds' : 'piston-deployed-seeds',
     render: (loadRoutes) =>
       renderSeedWorker(`/${seedFile}`, withJobs, loadRoutes),
     warmup: [`/${seedFile}`],
+    ...(target !== undefined && {
+      deployedSeed: {
+        ...target,
+        name: `piston-seed-${randomUUID()}`,
+        remoteBindings,
+      },
+    }),
   })
 }
 
 /** Executes `db/seeds.ts` in workerd without checking for migrations. */
-export async function runSeeds(root: string): Promise<void> {
-  const { url, resolvedRoot, close } = await startSeedServer(root)
+export async function runSeeds(
+  root: string,
+  target?: DeployedSeedTarget,
+  start = startSeedServer,
+): Promise<void> {
+  const { url, resolvedRoot, close } = await start(root, target)
 
   try {
-    const response = await fetch(new URL(seedEndpoint, url), {
-      method: 'POST',
-    })
-
-    if (!response.ok) {
-      const text = await response.text()
-      throw new Error(formatWorkerError(text, undefined, resolvedRoot))
-    }
-
-    const result = (await response.json()) as SeedResponse
+    const result = await requestSeed(new URL(seedEndpoint, url), resolvedRoot)
 
     if (result.status === 'error') {
       throw new Error(
@@ -92,7 +104,26 @@ export async function runSeeds(root: string): Promise<void> {
   }
 }
 
-/** Runs `db/seeds.ts` once on `POST /__piston_seed__` and runs enqueued jobs. */
+/** Waits as long as the seed runs. `fetch` in Node gives up after 5 minutes. */
+function requestSeed(url: URL, root: string): Promise<SeedResponse> {
+  return new Promise((resolve, reject) => {
+    request(url, { method: 'POST' }, (response) => {
+      if (response.statusCode === 200) {
+        // The seed Worker below writes this response.
+        resolve(json(response) as Promise<SeedResponse>)
+      } else {
+        text(response).then(
+          (body) => reject(new Error(formatWorkerError(body, undefined, root))),
+          reject,
+        )
+      }
+    })
+      .on('error', reject)
+      .end()
+  })
+}
+
+/** Runs `db/seeds.ts` once on `POST` to its endpoint and runs enqueued jobs. */
 function renderSeedWorker(
   seedPath: string,
   withJobs: boolean,

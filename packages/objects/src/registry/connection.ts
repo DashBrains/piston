@@ -1,3 +1,4 @@
+import { exports } from 'cloudflare:workers'
 import { type ObjectClass } from '../durable-object.js'
 
 export interface RegistryEntry {
@@ -40,6 +41,9 @@ export function registryFor(object: ObjectClass): ObjectRegistry {
   const registry = registries.get(object)
 
   if (registry === undefined) {
+    // A deployed seed has no objects, and reading one names that limit.
+    Reflect.get(exports, object.name)
+
     throw new Error(
       `${object.name} uses static lookup. Add @pistonjs/database and load the object through piston() or pistonTest().`,
     )

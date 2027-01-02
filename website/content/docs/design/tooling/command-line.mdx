@@ -31,10 +31,10 @@ features:
 
 <Callout title="Draft">
   `piston console` and `piston add` are planned. `piston deploy`, `piston db
-  migrate`, `piston jobs failed`, `piston jobs retry` and `piston objects
-  migrate` work against deployed environments such as `production` and
-  `staging`. The other commands are built for the local machine. `create-piston`
-  runs from a checkout of this repository.
+  migrate`, `piston db seed`, `piston jobs failed`, `piston jobs retry` and
+  `piston objects migrate` work against deployed environments such as
+  `production` and `staging`. The other commands are built for the local
+  machine. `create-piston` runs from a checkout of this repository.
 </Callout>
 
 ```sh
@@ -71,7 +71,7 @@ npm create piston@latest blog
 | `piston objects migrate <Class> <environment>`                                                   | [Queues migrations for registered Durable Objects in a deployed environment](/docs/design/durable-objects/migrations#migrating-every-object-ahead-of-time) |
 | `piston add mail`                                                                                | Installs an optional package                                                                                                                               |
 | `piston db migrate [environment] [--allow-destructive]`                                          | [Applies pending migrations to the local or a deployed database and records them in `d1_migrations`](/docs/design/models/migrations)                       |
-| `piston db seed`                                                                                 | Runs `db/seeds.ts` and any jobs it enqueues                                                                                                                |
+| `piston db seed [environment] [--yes]`                                                           | [Runs `db/seeds.ts` against the local or a deployed database](/docs/design/models/seeds)                                                                   |
 | `piston db reset`                                                                                | Empties the local database, then migrates and seeds it                                                                                                     |
 | `piston deploy [environment] [--create-resources] [--secrets-file <file>] [--allow-destructive]` | [Builds, checks, creates resources, migrates D1 and publishes the Worker, for production by default](/docs/design/operations/deployment)                   |
 
@@ -87,20 +87,21 @@ npm create piston@latest blog
 
 `piston deploy` reaches Cloudflare and targets production by default, or another [environment](/docs/design/operations/environments) such as `piston deploy staging`.
 
-Four other commands reach a deployed environment when you pass its name, such as `production` or `staging`:
+Five other commands reach a deployed environment when you pass its name, such as `production` or `staging`:
 
 ```sh
 piston db migrate production
+piston db seed production
 piston jobs failed production
 piston jobs retry production 12
 piston objects migrate Store staging
 ```
 
-Without an environment, `piston db migrate`, `piston jobs failed` and `piston jobs retry` work against your local database. `piston objects migrate` always requires an environment name.
+Without an environment, `piston db migrate`, `piston db seed`, `piston jobs failed` and `piston jobs retry` work against your local database. `piston objects migrate` always requires an environment name.
 
-These deployed commands do not build or publish the Worker. They look up the live Worker on Cloudflare through `cf`, sign you in or ask which account to use when needed (or read `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`), and use the live Worker's bindings. If the Worker is not deployed yet, they stop and tell you to run `piston deploy` first.
+These deployed commands do not build or publish the Worker. They look up the live Worker on Cloudflare through `cf`, sign you in or ask which account to use when needed (or read `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`), and use the live Worker's bindings. `piston db seed` uses only its `DB` binding. If the Worker is not deployed yet, they stop and tell you to run `piston deploy` first.
 
-`piston db seed` and `piston db reset` work only on your machine and never reach a remote database. See [Configuration and secrets](/docs/design/foundations/configuration) for how to set secrets.
+Deployed seeds ask for confirmation. Pass `--yes` to accept without a prompt. Local seeds also run any jobs they enqueue. `piston db reset` works only on your machine. See [Seeds](/docs/design/models/seeds).
 
 ## Open questions
 
