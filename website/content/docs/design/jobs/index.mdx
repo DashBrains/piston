@@ -4,6 +4,7 @@ description: Background jobs on Cloudflare Queues, with typed arguments, retries
 features:
   Typed arguments: built
   Run now, later or in bulk: built
+  Jobs routed to the current Durable Object: built
   Retries with growing waits: built
   Shared job queue: built
   Named queues and concurrency: designed
@@ -75,6 +76,14 @@ await FetchFeedJob.now({ feedId: feed.id })
 These calls throw when Cloudflare does not accept the message. A record that the action saved just before stays saved, so catch the error when the job matters less than the record.
 
 For delays longer than 24 hours, a [scheduled job](/docs/design/jobs/schedules) can check a date column.
+
+## Jobs inside Durable Objects
+
+When code inside a named Durable Object calls `later`, `laterIn` or `laterAll`, the job runs in the same object. The queue consumer uses the class and name to reach it. If the object has no name, enqueueing throws an error. Use `enqueueJob({ job, args })` without `object` to send a job that runs outside the object.
+
+Objects opened through Piston have a name, also when a timer or a channel message wakes them. Cloudflare leaves the name out for an object opened with a raw ID, for a name longer than 1,024 bytes and for alarms created before 15 March 2026. See [Cloudflare's Durable Object ID reference](https://developers.cloudflare.com/durable-objects/api/id/#name).
+
+The job can use the object's models and call `Store.current()` to reach its instance. Jobs sent during a transaction survive a rollback. For a job that depends on a write, send it after the transaction commits. See [Jobs in an object](/docs/design/durable-objects/tenants#jobs).
 
 ## Delivery
 

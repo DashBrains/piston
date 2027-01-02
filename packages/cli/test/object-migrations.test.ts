@@ -449,8 +449,8 @@ test('renaming a column or table inside an object refuses without a terminal and
   write(
     'app/models/product.ts',
     read('app/models/product.ts').replace(
-      '}) {}',
-      "}) {\n  static override readonly tableName = 'goods'\n}",
+      '}) {',
+      "}) {\n  static override readonly tableName = 'goods'\n",
     ),
   )
 

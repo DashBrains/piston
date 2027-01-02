@@ -56,7 +56,7 @@ function futureStart(): number {
   return Date.now() + 86_400_000
 }
 
-test('runs several timers in due order with one alarm, supports models, rich values, >24h delays and outside jobs', async () => {
+test('runs several timers in due order with one alarm and supports models, rich values and >24h delays', async () => {
   const name = 'order'
   const stub = TimerStore.named(name)
   const native = durableObjectStub(TimerStore, name)
@@ -96,7 +96,14 @@ test('runs several timers in due order with one alarm, supports models, rich val
   expect(await stub.events()).toEqual([
     'item:first-item',
     'tie-second',
-    { label: 'job-ctx', extra: { insideObject: null } },
+    {
+      label: 'job-ctx',
+      extra: {
+        insideObject: { class: 'TimerStore', name },
+        nativeName: name,
+        sameInstance: true,
+      },
+    },
   ])
 
   expect(await stub.items()).toEqual(['first-item'])

@@ -4,7 +4,6 @@ import { callerError, objectStubForName } from '../rpc/client.js'
 import {
   type ObjectReference,
   currentJobObject,
-  runInCurrentObject,
 } from '../rpc/current-object.js'
 import { outgoingObjectError } from '../rpc/errors.js'
 import { type ForwardedRequest } from '../rpc/inside.js'
@@ -69,7 +68,23 @@ export function jobObjects(...exported: readonly ObjectClass[]): {
   const classes = new Map(exported.map((object) => [object.name, object]))
 
   return {
-    current: currentJobObject,
+    current() {
+      const running = currentJobObject()
+
+      if (running === undefined) return undefined
+
+      const { class: className, name, id, object } = running
+
+      // The name leads to another object when the running one was opened in a
+      // jurisdiction or by a raw ID with the wrong name.
+      if (!objectStubForName(object, name).id.equals(id)) {
+        throw new Error(
+          `Cannot enqueue a job in ${className} because ${className}.named('${name}') opens a different object. Call enqueueJob({ job, args }) to run the job outside it.`,
+        )
+      }
+
+      return { class: className, name }
+    },
     runnerFor(className) {
       const object = classes.get(className)
 
@@ -98,23 +113,9 @@ export interface InsideExport<Wrapper> {
   /** Runs code in the scope of the application's instance, once it exists. */
   readonly run: <Result>(
     wrapper: Wrapper,
+    name: string,
     callback: (instance: DurableObject<unknown>) => Promise<Result>,
   ) => Promise<Result>
-}
-
-/** Opens the instance and gives requests, jobs and channels its address. */
-export function runInNamedObject<Wrapper, Result>(
-  { object, state, run }: InsideExport<Wrapper>,
-  wrapper: Wrapper,
-  name: string,
-  callback: (instance: DurableObject<unknown>) => Promise<Result>,
-): Promise<Result> {
-  const { id } = state(wrapper)
-  const jobObject = { class: object.name, name }
-
-  return run(wrapper, (instance) =>
-    runInCurrentObject({ id, jobObject }, () => callback(instance)),
-  )
 }
 
 /** Adds the entrypoints for requests and jobs that run inside the object. */
@@ -130,7 +131,7 @@ export function addInsideMethods<Wrapper extends object>(
     callback: () => Promise<Result>,
   ): Promise<Result> {
     try {
-      return await runInNamedObject(entry, wrapper, name, callback)
+      return await entry.run(wrapper, name, callback)
     } catch (error) {
       throw outgoingObjectError(error)
     }

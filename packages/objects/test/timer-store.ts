@@ -205,7 +205,12 @@ export class TimerStore extends DurableObject {
 
   checkJobContext(label: string): void {
     const current = jobObjects(TimerStore).current()
-    this.record(label, { insideObject: current ?? null })
+
+    this.record(label, {
+      insideObject: current,
+      nativeName: this.ctx.id.name ?? null,
+      sameInstance: TimerStore.current() === this,
+    })
   }
 
   events(): unknown[] {

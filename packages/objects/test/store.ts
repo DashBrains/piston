@@ -110,6 +110,14 @@ abstract class StoreObject extends DurableObject {
     return Product.create({ title, secret: 'hidden' })
   }
 
+  appendTitle(id: number, suffix: string): Promise<void> {
+    return this.transaction(async () => {
+      const product = await Product.find(id)
+      await scheduler.wait(5)
+      await product.update({ title: product.title + suffix })
+    })
+  }
+
   change(id: number, title: string): Promise<void> {
     return Product.find(id).then((record) => record.update({ title }))
   }

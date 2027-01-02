@@ -1,6 +1,7 @@
 {
   "extends": "../../../../../examples/blog/tsconfig.json",
   "compilerOptions": {
+    "types": ["@cloudflare/vitest-plugin/types"],
     "paths": {
       "@pistonjs/cli/testing": ["../../../dist/testing/index.d.ts"]
     }

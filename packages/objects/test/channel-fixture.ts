@@ -57,6 +57,9 @@ export class EchoChannel extends Channel.message(
   }),
 ).in({ room: ChannelRoom }) {
   override authorize() {
+    if (ChannelRoom.current() !== this.room)
+      throw new Error('Wrong room in authorize().')
+
     const name = this.c.req.header('x-user')
 
     // What authorize() writes, it also reads back.
@@ -70,7 +73,7 @@ export class EchoChannel extends Channel.message(
   }
 
   override connected(): void {
-    this.connection.send({ connected: this.room.generation })
+    this.connection.send({ connected: ChannelRoom.current().generation })
   }
 
   override received(): void {
@@ -97,12 +100,14 @@ export class EchoChannel extends Channel.message(
       user: this.member.user,
       year: this.member.joinedAt.getUTCFullYear(),
       object: currentJobObject(),
-      generation: this.room.generation,
+      generation: ChannelRoom.current().generation,
     })
   }
 
   override disconnected(): void {
-    this.room.recordClose(`${this.member.user}:${currentJobObject()?.name}`)
+    ChannelRoom.current().recordClose(
+      `${this.member.user}:${currentJobObject()?.name}`,
+    )
   }
 }
 

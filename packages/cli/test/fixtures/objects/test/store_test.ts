@@ -1,3 +1,6 @@
+import { runInDurableObject } from 'cloudflare:test'
+import { exports } from 'cloudflare:workers'
+import { runWithObjectInstance } from '@pistonjs/objects/worker'
 import { expect, test } from 'vitest'
 
 test('Store migrates its tables on wake and isolates rows per instance', async () => {
@@ -88,7 +91,7 @@ test('r.inside runs resources inside the selected Store and supports hostnames',
   expect(await afterDelete.json()).toEqual([])
 })
 
-test('jobs enqueued inside r.inside run in the same object and chain, while RPC method jobs stay outside', async () => {
+test('routes and RPC methods enqueue jobs in the same object and enqueueJob can send them outside', async () => {
   const created = await request.json.post('/stores/acme/products', {
     name: 'Rope',
     price: 10,
@@ -133,11 +136,13 @@ test('jobs enqueued inside r.inside run in the same object and chain, while RPC 
   expect(immediate.status).toBe(200)
   expect(await immediate.json()).toMatchObject({ price: 22 })
 
-  // A job enqueued from an ordinary RPC method stays outside and writes to D1.
-  await Store.named('acme').queueOutsideAudit('rpc-audit')
+  const store = Store.named('acme')
+  await store.queueRestock(rope.id, 3)
+  await store.queueOutsideAudit('rpc-audit')
   assertEnqueued(AuditItemJob, { name: 'rpc-audit' })
   await runJobs()
 
+  expect(await store.products()).toMatchObject([{ id: rope.id, price: 25 }])
   const items = await Item.order('id')
   expect(items.map(({ name }) => name)).toEqual(['rpc-audit'])
 })
@@ -163,19 +168,48 @@ test('object jobs preserve error classes and drop RecordNotFound', async () => {
   await expect(runJobs()).rejects.toBeInstanceOf(QuotaExceeded)
 })
 
-test('runTimers runs a scheduled timer that updates an object model', async () => {
-  const store = Store.named('timers')
-  const category = await store.addCategory('Camping')
+test('an unnamed object rejects implicit job routing', async () => {
+  const namespace = exports.Store
+  const store = namespace.get(namespace.newUniqueId())
 
-  const lantern = await store.addProduct({
-    name: 'Lantern',
-    price: 15,
-    categoryId: category.id,
+  await runInDurableObject(store, (entry) =>
+    runWithObjectInstance(Store, entry, async (instance) => {
+      await expect(instance.queueRestock(1, 1)).rejects.toThrow(
+        /Store.*has no name.*enqueueJob/,
+      )
+
+      await instance.queueOutsideAudit('unnamed')
+    }),
+  )
+
+  assertNotEnqueued(RestockProductJob)
+
+  await runJobs()
+  expect(await Item.order('id')).toMatchObject([{ name: 'unnamed' }])
+})
+
+test('runInObject and timers enqueue jobs in the same object', async () => {
+  const store = Store.named('timers')
+
+  const lanternId = await runInObject(Store, 'timers', async (instance) => {
+    expect(Store.current()).toBe(instance)
+    const { id: categoryId } = await Category.create({ name: 'Camping' })
+
+    const lantern = await Product.create({
+      name: 'Lantern',
+      price: 15,
+      categoryId,
+    })
+
+    await RestockProductJob.laterAll([{ productId: lantern.id, add: 2 }])
+
+    return lantern.id
   })
 
-  await store.scheduleRestock(lantern.id, 10)
+  await store.scheduleRestock(lanternId, 10)
   await runTimers(Store, 'timers')
+  await runJobs()
 
   const products = await store.products()
-  expect(products).toMatchObject([{ id: lantern.id, price: 25 }])
+  expect(products).toMatchObject([{ id: lanternId, price: 27 }])
 })

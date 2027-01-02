@@ -191,7 +191,7 @@ R2 and the database cannot commit together, so Piston runs each save in order:
 
 `destroy()` deletes the record and any `{ onDelete: 'delete' }` children in one database transaction, then retires their files. Bulk deletes through raw SQL or Drizzle skip file cleanup and leave their files in R2.
 
-Inside a Durable Object's `ctx.storage.transaction()`, replaced and removed files stay in R2 until the outermost transaction commits. A callback that throws or calls `txn.rollback()` leaves the files for the rolled-back changes in place. Inside such a transaction, Piston loads a copied file into memory instead of streaming it, so copy large files outside the transaction. New files from a rolled-back transaction may stay in R2 until you run `removeUnusedFiles()` inside the object or destroy the registered Durable Object.
+Inside a [Durable Object transaction](/docs/design/models/transactions#transactions-in-a-durable-object), replaced and removed files stay in R2 until the outermost transaction commits. A callback that throws leaves the files for the rolled-back changes in place. Inside such a transaction, Piston loads a copied file into memory instead of streaming it, so copy large files outside the transaction. New files from a rolled-back transaction may stay in R2 until you run `removeUnusedFiles()` inside the object or destroy the registered Durable Object.
 
 ## First bytes
 

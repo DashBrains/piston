@@ -12,7 +12,7 @@ export class RestockProductJob extends ApplicationJob.args({
     }
 
     const product = await Product.find(this.args.productId)
-    await product.update({ price: product.price + this.args.add })
+    await product.restock(this.args.add)
 
     if (this.args.tag !== undefined) {
       await TagProductJob.later({

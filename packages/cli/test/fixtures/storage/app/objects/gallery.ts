@@ -25,10 +25,16 @@ export class Gallery extends ApplicationObject {
   }
 
   async undoRemoval(id: number): Promise<void> {
-    await this.ctx.storage.transaction(async (txn) => {
-      await (await this.photo(id)).destroy()
-      txn.rollback()
-    })
+    const undo = new Error('Undo removal')
+
+    try {
+      await this.transaction(async () => {
+        await (await this.photo(id)).destroy()
+        throw undo
+      })
+    } catch (error) {
+      if (error !== undo) throw error
+    }
   }
 
   scheduleRemoval(id: number): Promise<void> {

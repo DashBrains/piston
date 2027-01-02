@@ -4,23 +4,23 @@ description: How each database commits several writes together.
 features:
   Batches on D1: built
   Transactions on Postgres: designed
-  Transactions in a Durable Object: designed
+  Transactions in a Durable Object: built
   Locking a record: not designed
 ---
 
 <Callout title="Draft">
   D1 batches through `db().batch()` and removing `transaction()` from the D1
-  client type are agreed and built. Postgres transactions and Durable Object
-  transactions are planned proposals. Record locking is not designed yet.
+  client type are agreed and built, as are Durable Object transactions. Postgres
+  transactions are planned. Record locking is not designed yet.
 </Callout>
 
 The three databases differ, and Piston does not hide it.
 
-| Database                         | How to commit several writes together  |
-| -------------------------------- | -------------------------------------- |
-| D1                               | `batch()`                              |
-| Postgres (planned)               | `transaction()`                        |
-| Durable Object storage (planned) | `this.transaction()` inside the object |
+| Database               | How to commit several writes together  |
+| ---------------------- | -------------------------------------- |
+| D1                     | `batch()`                              |
+| Postgres (planned)     | `transaction()`                        |
+| Durable Object storage | `this.transaction()` inside the object |
 
 D1 [rejects `BEGIN` and `COMMIT`](https://developers.cloudflare.com/d1/sql-api/sql-statements/), and commits several statements together only through a batch. Drizzle's D1 client still has a `transaction()` method that fails when it runs, so `db()` removes `transaction()` from the type it returns. `destroy()` uses `db().batch()` to delete `onDelete: 'delete'` children with their parent (see [Associations](/docs/design/models/associations)).
 
@@ -31,7 +31,33 @@ await db().batch([
 ])
 ```
 
-Inside a Durable Object, Piston will call [`ctx.storage.transaction()`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#transaction), which accepts an async callback. The Drizzle driver's own `transaction()` accepts only a synchronous one, so model calls that you `await` do not work inside it.
+## Transactions in a Durable Object
+
+Call `this.transaction()` in an object method or `Store.current().transaction()` in code that already runs inside that store. Read any rows used to decide what to write inside the callback, so a concurrent request cannot change them between the read and the write.
+
+```ts
+const order = await Store.current().transaction(async () => {
+  const product = await Product.find(productId)
+  const order = await Order.create({ productId, quantity })
+  await product.update({ stock: product.stock - quantity })
+
+  return order
+})
+```
+
+Piston uses [`ctx.storage.transaction()`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#transaction), which accepts an async callback. It returns the callback's value after committing the object's writes. If the callback throws, Cloudflare rolls back its writes and rethrows the same error. A nested transaction rolls back its own writes on failure. The outer transaction can catch that error and commit its remaining writes.
+
+Follow three rules inside the callback:
+
+- Await every write, and do not start other writes beside the transaction in the same method. Cloudflare has one open transaction per object. A write that runs beside the callback joins it and is lost when it rolls back, and a write that the callback does not await can land after it.
+- Load the records you change inside the callback. After a rollback, a record loaded before it still holds the new values, so repeating the same `update()` finds nothing to save. Call `reload()` on such a record before you use it again.
+- Do not await a promise that another request started, such as one kept in a field of the object. That request waits until the transaction ends, so both stall. `this.cached()` handles this by loading the value again.
+
+Keep the callback short. Cloudflare blocks other events for that object while the transaction runs. If the callback waits longer than 30 seconds, Cloudflare cancels it and resets the object. See [Cloudflare's concurrency timeout](https://developers.cloudflare.com/durable-objects/api/state/#blockconcurrencywhile) and [the storage transaction implementation](https://github.com/cloudflare/workerd/blob/v1.20261217.1/src/workerd/api/actor-state.c%2B%2B#L608-L632).
+
+Awaiting an RPC to the same object inside a transaction stalls until the timeout. Piston's handles reject that call immediately. Call the method directly on `this` or `Store.current()`. Expose a method that opens its own transaction when callers need to reach it from outside the object.
+
+The transaction covers that object's storage. D1 writes and jobs sent to Cloudflare Queues take effect independently and survive a rollback. Enqueue a job after the transaction commits if the job depends on that commit.
 
 ## Open questions
 
