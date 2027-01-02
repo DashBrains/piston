@@ -289,3 +289,75 @@ test('deployed seed in workerd reads mode text and D1, refuses other bindings an
     'Seed warned',
   )
 })
+
+test('deployed seed reports line 1 for a single-line refused object and names the line on validation errors', async () => {
+  app.write('package.json', {
+    name: 'blog',
+    type: 'module',
+    dependencies: {
+      '@pistonjs/core': '*',
+      '@pistonjs/database': '*',
+      '@pistonjs/objects': '*',
+    },
+  })
+
+  app.write(
+    'cloudflare.config.ts',
+    "export default { worker: { name: 'blog', compatibilityDate: '2026-12-16' } }\n",
+  )
+
+  app.write(
+    'app/models/application_model.ts',
+    'export class ApplicationModel extends Model {}\n',
+  )
+
+  app.write(
+    'app/models/user.ts',
+    [
+      'export class User extends ApplicationModel.fields({',
+      '  email: string().required().unique(),',
+      '  name: string().required(),',
+      '}) {}',
+      '',
+    ].join('\n'),
+  )
+
+  app.write(
+    'app/objects/room.ts',
+    "export class Room extends DurableObject { static lookup = ['name'] as const }\n",
+  )
+
+  vi.stubEnv('NODE_ENV', 'production')
+
+  const target = {
+    account: account.id,
+    environment: 'staging',
+    databaseId: database.uuid,
+  }
+
+  app.write('db/seeds.ts', "await Room.create({ name: 'live' })\n")
+
+  await expect(
+    runSeeds(app.root, target, (root, seedTarget) =>
+      startSeedServer(root, seedTarget, false),
+    ),
+  ).rejects.toThrow(
+    'db/seeds.ts:1: Deployed seeds can use only D1 and text bindings. Durable Object or Worker export Room is unavailable.',
+  )
+
+  app.write(
+    'db/seeds.ts',
+    [
+      "import { env } from 'cloudflare:workers'",
+      "await env.DB.prepare('CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)').run()",
+      "await User.create({ email: 'taken@example.com', name: 'First' })",
+      "await User.create({ email: 'taken@example.com', name: 'Second' })",
+    ].join('\n'),
+  )
+
+  await expect(
+    runSeeds(app.root, target, (root, seedTarget) =>
+      startSeedServer(root, seedTarget, false),
+    ),
+  ).rejects.toThrow('db/seeds.ts:4: User is invalid. email: Already taken.')
+})

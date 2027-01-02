@@ -277,17 +277,22 @@ export abstract class Model extends Queryable {
    * Finishes one save, reload or destroy before the next one starts. An answer
    * that arrives late would otherwise undo what a later call did. Without one
    * to wait for, it starts at once, before the caller can edit the record.
+   *
+   * Waiting callers observe a separate promise instead of `Promise.allSettled`
+   * on `run()`, because a second reaction on the running promise drops the
+   * caller's async stack frames in V8.
    */
   async #inTurn(run: () => Promise<void>): Promise<void> {
     while (this.#running !== undefined) await this.#running
 
-    const running = run()
-    this.#running = Promise.allSettled([running])
+    const { promise, resolve } = Promise.withResolvers<void>()
+    this.#running = promise
 
     try {
-      await running
+      await run()
     } finally {
       this.#running = undefined
+      resolve()
     }
   }
 

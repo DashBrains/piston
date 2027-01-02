@@ -43,7 +43,11 @@ export function addImports(
   }
 
   const output = new MagicString(file.code)
-  output.prepend(imports.join(' '))
+
+  // Keep each import on its own line. Vite's import analysis rewrites import
+  // specifiers without returning a source map in dev, which otherwise shifts
+  // column offsets on line 1 and drops its source map entries.
+  if (imports.length > 0) output.prepend(`${imports.join('\n')}\n`)
 
   return { code: output.toString(), map: output.generateMap({ hires: true }) }
 }

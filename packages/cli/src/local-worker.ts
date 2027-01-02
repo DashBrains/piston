@@ -225,6 +225,8 @@ export function renderCaptureError(loadRoutes: string): string {
     'async function captureError(task) {',
     '  const captured = []',
     '  const previous = Error.prepareStackTrace',
+    '  const previousLimit = Error.stackTraceLimit',
+    '  Error.stackTraceLimit = Math.max(previousLimit, 50)',
     '  Error.prepareStackTrace = (error, sites) => {',
     '    const formatted = previous ? previous(error, sites) : String(error)',
     '    captured.push({',
@@ -260,6 +262,7 @@ export function renderCaptureError(loadRoutes: string): string {
     "    return { status: 'error', message, stack }",
     '  } finally {',
     '    Error.prepareStackTrace = previous',
+    '    Error.stackTraceLimit = previousLimit',
     '  }',
     '}',
   ].join('\n')

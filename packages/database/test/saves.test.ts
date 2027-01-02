@@ -269,3 +269,16 @@ test('saves again after a save that failed', async () => {
   await second
   expect(await Account.count()).toBe(2)
 })
+
+test('a failing save keeps the caller in its async stack trace', async () => {
+  await Account.create({ name: 'Ada' })
+
+  async function seedDuplicateAccount(): Promise<void> {
+    await Account.create({ name: 'Ada' })
+  }
+
+  const error = await seedDuplicateAccount().catch((reason: unknown) => reason)
+
+  expect(error).toBeInstanceOf(RecordInvalid)
+  expect((error as RecordInvalid).stack).toContain('seedDuplicateAccount')
+})
