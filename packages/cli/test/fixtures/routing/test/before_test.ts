@@ -163,6 +163,7 @@ test('a hook that returns false stops the request with an error', async () => {
   class DeniedController extends Controller {
     static before: Before<DeniedController> = [
       [note],
+      // @ts-expect-error TypeScript reports this list, but misses some others.
       [(controller) => controller.denied()],
     ]
 
