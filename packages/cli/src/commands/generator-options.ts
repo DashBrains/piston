@@ -45,7 +45,14 @@ export function fixedModelOptions(
 export function generatorArgs(
   args: string[],
   kind:
-    'model' | 'error' | 'form' | 'controller' | 'job' | 'object' | 'channel',
+    | 'model'
+    | 'error'
+    | 'form'
+    | 'controller'
+    | 'job'
+    | 'object'
+    | 'channel'
+    | 'policy',
 ): GeneratorArgs | undefined {
   try {
     const { positionals, values } = parseArgs({

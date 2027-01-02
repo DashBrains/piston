@@ -11,6 +11,7 @@ features:
   piston generate model: built
   piston generate auth: built
   piston generate form and error: built
+  piston generate policy: built
   piston generate job: built
   piston generate failed-jobs: built
   piston generate cache: built
@@ -58,6 +59,7 @@ npm create piston@latest blog
 | `piston generate resource <name> [field ...]`                                                    | [Creates the model and a JSON CRUD controller](/docs/design/tooling/generators)                                                                            |
 | `piston generate scaffold <name> [field ...]`                                                    | [Creates the model, HTML CRUD controller, views and tests](/docs/design/tooling/generators)                                                                |
 | `piston generate form <name>`                                                                    | [Creates a form class and test](/docs/design/tooling/generators)                                                                                           |
+| `piston generate policy <model>`                                                                 | [Creates a policy class and test](/docs/design/tooling/generators#models-forms-policies-errors-jobs-objects-and-channels)                                  |
 | `piston generate error <name>`                                                                   | [Creates an application error and test](/docs/design/tooling/generators)                                                                                   |
 | `piston generate job <name> [field ...]`                                                         | [Creates a job class and test](/docs/design/tooling/generators)                                                                                            |
 | `piston generate failed-jobs`                                                                    | [Creates the `FailedJob` model, test, factory and migration](/docs/design/jobs/failed-jobs)                                                                |

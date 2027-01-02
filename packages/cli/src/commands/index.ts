@@ -17,6 +17,7 @@ import { generateJob } from './generate-job.js'
 import { generateMigration } from './generate-migration.js'
 import { generateModel } from './generate-model.js'
 import { generateObject } from './generate-object.js'
+import { generatePolicy } from './generate-policy.js'
 import { generateResource } from './generate-resource.js'
 import { generateScaffold } from './generate-scaffold.js'
 import { jobsFailed } from './jobs-failed.js'
@@ -38,6 +39,7 @@ const commands: readonly Command[] = [
   generateResource,
   generateScaffold,
   generateForm,
+  generatePolicy,
   generateError,
   generateJob,
   generateFailedJobs,

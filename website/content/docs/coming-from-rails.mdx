@@ -4,8 +4,8 @@ description: Where each part of Rails is in Piston, and what it runs on.
 ---
 
 <Callout title="Status">
-  Mailers, inbound email, password reset pages, policies and Better Auth are
-  planned. The sign-in generator, authentication building blocks (`password()`,
+  Mailers, inbound email, password reset pages and Better Auth are planned. The
+  sign-in generator, authentication building blocks (`password()`,
   `authenticateBy()`, signed cookies and signed tokens) and the other parts in
   the table are built and have no release yet. Each page lists the state of its
   features.
@@ -23,6 +23,7 @@ description: Where each part of Rails is in Piston, and what it runs on.
 | Action Mailer               | [Mailers](/docs/design/messaging/mailers)                                                           | Email Service             |
 | Action Mailbox              | [Inbound email](/docs/design/messaging/inbound-email)                                               | Email Workers             |
 | `has_secure_password`       | [Authentication](/docs/design/auth/authentication)                                                  | Node.js crypto in Workers |
+| Pundit                      | [Policy classes](/docs/design/auth/authorization)                                                   | Piston controllers        |
 | `Rails.cache`               | [Application cache](/docs/design/storage/cache)                                                     | D1 or Workers KV          |
 | `rails` commands            | [Command line](/docs/design/tooling/command-line) and [generators](/docs/design/tooling/generators) | Your machine              |
 

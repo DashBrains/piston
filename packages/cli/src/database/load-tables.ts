@@ -1,7 +1,6 @@
 import { type StagedClass } from '../autoload/index.js'
-import { classesFile, loadedClassesFile } from '../autoload/generated-files.js'
 import { readObjectClasses } from '../autoload/objects.js'
-import { explainLoadError, runInNode } from '../run-in-node.js'
+import { loadApplicationClasses, runInNode } from '../run-in-node.js'
 
 type Classes = Readonly<Record<string, unknown>>
 
@@ -29,13 +28,7 @@ export function loadSchemas(
 
     const objectNames = [...readObjectClasses(resolvedRoot).keys()]
 
-    try {
-      await server.ssrLoadModule(`/${classesFile}`, { fixStacktrace: true })
-    } catch (cause) {
-      throw new Error(explainLoadError(cause, resolvedRoot), { cause })
-    }
-
-    const classes: Classes = await server.ssrLoadModule(`/${loadedClassesFile}`)
+    const classes = await loadApplicationClasses(server)
 
     const schema = (await server.ssrLoadModule(
       '@pistonjs/database/schema',

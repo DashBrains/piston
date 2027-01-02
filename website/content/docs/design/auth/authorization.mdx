@@ -1,59 +1,88 @@
 ---
 title: Authorization
-description: Planned policy classes that decide who may do what.
+description: Use policy classes to decide what a user may do.
 features:
-  Policy classes: designed
-  authorize in a controller: designed
-  Lists limited to allowed records: not designed
+  Policy classes: built
+  Controller policy checks: built
+  Policy generator: built
 ---
 
-<Callout title="Draft">
-  Optional policy classes are agreed. The rest is a proposal. Nothing on this
-  page is built.
-</Callout>
-
-A policy class answers whether a user may act on a record.
+A policy holds the rules for what a user may do. Each rule is a method that takes the arguments it needs. It can query the database and return a promise. Only `true` grants permission.
 
 ```ts title="app/policies/post_policy.ts"
-export class PostPolicy extends ApplicationPolicy<Post> {
-  update() {
-    return this.record.authorId === this.user.id
+export class PostPolicy extends ApplicationPolicy {
+  create(): boolean {
+    return true
+  }
+
+  update(post: Post): boolean {
+    return post.authorId === this.user.id
+  }
+
+  destroy(post: Post): boolean {
+    return this.update(post)
   }
 }
 ```
 
+## In a controller
+
+Call and await `authorize` before changing a record. Piston waits for the rule and throws `NotAllowed` if it denies permission. Browsers get a 403 page. Other clients get a 403 JSON response.
+
 ```ts
 async update() {
   const post = await Post.find(this.params.id)
-  await this.authorize(PostPolicy, post, 'update')
+  await this.authorize(PostPolicy, 'update', post)
   return post.update(await this.params.permit(Post, 'title'))
 }
 ```
 
-`authorize` throws `NotAllowed` when the answer is no, and Piston answers with a 403. TypeScript rejects a rule that the policy does not have and a record of another type.
+Use `await this.allows(PostPolicy, 'update', post)` to get a boolean, for example to decide whether to show an Edit link. Both helpers pass the controller's `user` to the policy. TypeScript checks the user type, the rule name and its arguments. A rule can throw its own error. For example, throw `new RouteNotFound()` to answer with a 404 when the visitor should not know the record exists.
 
-`piston generate policy Post` writes the class and its test.
+The generated `AuthenticatedController` supplies the signed-in user. It sends a signed-out browser to sign-in. [Authentication](/docs/design/auth/authentication#sign-in-generator)
 
-## Without a policy
+## Outside a signed-in action
 
-Policies are optional, and nothing else in Piston depends on them. A small application can use a function in [`static before`](/docs/design/controllers#before-actions).
+A policy is a plain class. Use `await new PostPolicy(user).update(post)` in a job, channel, Durable Object or test.
+
+On a page with optional sign-in, use `findUser()` to get the user. Check for `null` before constructing a policy that requires a signed-in user.
 
 ```ts
-export function requireAdmin(controller: ApplicationController) {
-  if (!controller.user.admin) throw new NotAllowed()
+const user = await this.findUser()
+const canEdit = user === null ? false : await new PostPolicy(user).update(post)
+```
+
+A policy that handles signed-out visitors can extend `Policy<User | null>` and decide what a null user may do.
+
+## Generate a policy
+
+```sh
+piston generate policy Post
+```
+
+The command writes `app/policies/post_policy.ts`, its test in `test/policies/` and an `ApplicationPolicy extends Policy<User>` base class the first time. It looks up the existing `Post` and `User` models and uses their factories in the test. Run `piston generate auth` if you need a `User` model.
+
+When the model belongs to `User` through exactly one association, the generated class allows creation and lets the owner update and delete the record. The test checks those rules with the owner and another user. With zero or several associations to `User`, all three rules deny permission until you edit them.
+
+Piston autoloads classes in `app/policies/` in application code and tests. You can also import `Policy` and `NotAllowed` from `@pistonjs/core`.
+
+## Lists, roles and coverage
+
+Filter lists in the query. A static method can put the filter next to the rules.
+
+```ts
+static visibleTo(user: User) {
+  return Post.where({ authorId: user.id })
 }
 ```
 
-A Hono middleware on a route works too, and so does any other permission library.
+Store roles in an ordinary model field if you need them. A policy can read that field like any other user data.
 
-## Open questions
+The application chooses where to check permissions. A check that runs after an action can find a missing authorization call only after the action has already saved the change. Test that a user who lacks permission gets a denial and that the record stays unchanged.
 
-- How does a policy limit a list to the records that a user may see?
-- Can a test find an action that checks nothing?
-- How does an application store roles?
+You can also write permission checks in a controller's `static before` hook or in Hono middleware. [Before actions](/docs/design/controllers#before-actions)
 
 ## References
 
 - [Pundit for Rails](https://github.com/varvet/pundit)
 - [Laravel: Policies](https://laravel.com/docs/12.x/authorization#creating-policies)
-- [Stratal: Access control](https://stratal.dev/framework/access-control/)

@@ -1,11 +1,12 @@
 ---
 title: Generators
-description: Add models, controllers, views, forms, errors, jobs, Durable Objects and channels to a Piston application.
+description: Add models, controllers, views, forms, policies, errors, jobs, Durable Objects and channels to a Piston application.
 features:
   New application: built
   Model generator: built
   Auth generator: built
   Form and error generators: built
+  Policy generator: built
   Controller generator: built
   Resource generator: built
   Scaffold generator: built
@@ -52,13 +53,14 @@ A new application contains:
 - `app/controllers/application_controller.ts`, `app/controllers/home_controller.ts`, `app/jobs/application_job.ts`, `app/models/application_model.ts`, `app/objects/application_object.ts`, `app/views/application_layout.tsx` and `app/views/home/index.tsx`
 - `db/seeds.ts` and `test/controllers/home_controller_test.ts`
 
-## Models, forms, errors, jobs, objects and channels
+## Models, forms, policies, errors, jobs, objects and channels
 
 Run these commands from the application's root. `piston g` is short for `piston generate`.
 
 ```sh
-piston generate model Post title:string:required:max=120 body:text
 piston generate auth --sign-up
+piston generate model Post title:string:required:max=120 body:text author:references=User:required
+piston generate policy Post
 piston generate form Login email:string:required password:string:required:min=8
 piston generate error PlanLimitReached --status 402
 piston generate job FetchFeed feedId:integer url:string:max=500
@@ -76,6 +78,8 @@ The generated factory creates records through `factory()` with defaults that var
 The auth command requires `@pistonjs/database` in `package.json`. It writes `User`, `Session`, their migration, controllers, forms, pages, factories, tests and `test/support/sign_in.ts`, updates `ApplicationController`, `config/routes.ts` and `cloudflare.config.ts`, and prints manual steps when an existing file has an unusual shape. Pass `--sign-up` to include sign-up, plus `--no-migration`, `--force`, `--skip` or `--dry-run`. See [Sign-in generator](/docs/design/auth/authentication#sign-in-generator).
 
 The form command creates `app/forms/login_form.ts` and a test. The error command creates `app/errors/plan_limit_reached.ts` and a test. Omit `--status` to inherit status 422.
+
+The policy command uses an existing model, the `User` model and their factories in `test/factories/`. It creates `app/policies/post_policy.ts`, `test/policies/post_policy_test.ts` and `app/policies/application_policy.ts` if the base class is missing. The rules use an ownership check when the model has exactly one `belongsTo` association to `User`. Otherwise all three rules deny permission. [Authorization](/docs/design/auth/authorization)
 
 The job command requires `@pistonjs/jobs` in `package.json`. It creates `app/jobs/fetch_feed_job.ts`, `test/jobs/fetch_feed_job_test.ts`, and `app/jobs/application_job.ts` when it is missing. `FetchFeed` and `FetchFeedJob` name the same class. The generated job has an empty `perform()` method, and its test enqueues sample arguments with `later`, checks them with `assertEnqueued` and runs `runJobs()`.
 
