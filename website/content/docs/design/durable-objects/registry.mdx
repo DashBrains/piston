@@ -72,3 +72,7 @@ Leave out `static lookup` to choose the object's name yourself. For example, `Ra
 ## Queries across stores
 
 Each query inside an object reaches one store. For search, reports or an admin list across stores, have a store write a summary to D1 when it changes.
+
+## Resetting local data
+
+`piston db reset` deletes the local data of every Durable Object of this Worker together with the local database, so no object is left without its registry row. Stop `piston dev` first. Files that the objects uploaded to local R2 stay there. Read more about [`piston db reset`](/docs/design/models/seeds).

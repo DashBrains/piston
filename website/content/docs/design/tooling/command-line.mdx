@@ -72,7 +72,7 @@ npm create piston@latest blog
 | `piston add mail`                                                                                | Installs an optional package                                                                                                                               |
 | `piston db migrate [environment] [--allow-destructive]`                                          | [Applies pending migrations to the local or a deployed database and records them in `d1_migrations`](/docs/design/models/migrations)                       |
 | `piston db seed [environment] [--yes]`                                                           | [Runs `db/seeds.ts` against the local or a deployed database](/docs/design/models/seeds)                                                                   |
-| `piston db reset`                                                                                | Empties the local database, then migrates and seeds it                                                                                                     |
+| `piston db reset`                                                                                | Empties the local database and Durable Objects, then migrates and seeds                                                                                    |
 | `piston deploy [environment] [--create-resources] [--secrets-file <file>] [--allow-destructive]` | [Builds, checks, creates resources, migrates D1 and publishes the Worker, for production by default](/docs/design/operations/deployment)                   |
 
 `piston routes` loads `config/routes.ts` from the application root without starting a server or opening a database. It prints aligned rows in matching order, including routes added directly on the returned Hono app, mounted sub-apps and `app.all` handlers, while omitting middleware. Like Hono, it counts a handler that declares a second parameter as middleware. It pairs `PATCH` and `PUT` for one action on one line as `PATCH|PUT`, and prints a plain Hono handler's name or `(handler)`. Pass text such as `piston routes posts` to filter matching lines, or `--json` to print an array for scripts.
@@ -101,7 +101,7 @@ Without an environment, `piston db migrate`, `piston db seed`, `piston jobs fail
 
 These deployed commands do not build or publish the Worker. They look up the live Worker on Cloudflare through `cf`, sign you in or ask which account to use when needed (or read `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`), and use the live Worker's bindings. `piston db seed` uses only its `DB` binding. If the Worker is not deployed yet, they stop and tell you to run `piston deploy` first.
 
-Deployed seeds ask for confirmation. Pass `--yes` to accept without a prompt. Local seeds also run any jobs they enqueue. `piston db reset` works only on your machine. See [Seeds](/docs/design/models/seeds).
+Deployed seeds ask for confirmation. Pass `--yes` to accept without a prompt. Local seeds also run any jobs they enqueue. `piston db reset` works only on your machine and also clears the local Durable Objects of this Worker before migrating and seeding. Stop `piston dev` before you reset an application with Durable Objects. See [Seeds](/docs/design/models/seeds).
 
 ## Open questions
 
