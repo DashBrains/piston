@@ -47,13 +47,14 @@ const order = await Store.current().transaction(async () => {
 
 Piston uses [`ctx.storage.transaction()`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#transaction), which accepts an async callback. It returns the callback's value after committing the object's writes. If the callback throws, Cloudflare rolls back its writes and rethrows the same error. A nested transaction rolls back its own writes on failure. The outer transaction can catch that error and commit its remaining writes.
 
-Follow three rules inside the callback:
+Follow four rules inside the callback:
 
 - Await every write, and do not start other writes beside the transaction in the same method. Cloudflare has one open transaction per object. A write that runs beside the callback joins it and is lost when it rolls back, and a write that the callback does not await can land after it.
 - Load the records you change inside the callback. After a rollback, a record loaded before it still holds the new values, so repeating the same `update()` finds nothing to save. Call `reload()` on such a record before you use it again.
 - Do not await a promise that another request started, such as one kept in a field of the object. That request waits until the transaction ends, so both stall. `this.cached()` handles this by loading the value again.
+- Do not wait on D1, another object or an outside service inside the callback, because every other request to that object waits too. Make the outside change first, then write in the object.
 
-Keep the callback short. Cloudflare blocks other events for that object while the transaction runs. If the callback waits longer than 30 seconds, Cloudflare cancels it and resets the object. See [Cloudflare's concurrency timeout](https://developers.cloudflare.com/durable-objects/api/state/#blockconcurrencywhile) and [the storage transaction implementation](https://github.com/cloudflare/workerd/blob/v1.20261217.1/src/workerd/api/actor-state.c%2B%2B#L608-L632).
+Keep the callback short. If it waits longer than 30 seconds, Cloudflare cancels it and resets the object. See [Cloudflare's concurrency timeout](https://developers.cloudflare.com/durable-objects/api/state/#blockconcurrencywhile) and [the storage transaction implementation](https://github.com/cloudflare/workerd/blob/v1.20261217.1/src/workerd/api/actor-state.c%2B%2B#L608-L632).
 
 Awaiting an RPC to the same object inside a transaction stalls until the timeout. Piston's handles reject that call immediately. Call the method directly on `this` or `Store.current()`. Expose a method that opens its own transaction when callers need to reach it from outside the object.
 

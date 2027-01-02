@@ -197,6 +197,65 @@ test('a failing seed names the file and line, exits 1 and keeps earlier rows', a
   expect(syntax.stderr).toContain('db/seeds.ts:2')
 })
 
+test('a seed validation error names the file and line even on line 1 or through helpers', async () => {
+  write(
+    'app/models/user.ts',
+    [
+      'export class User extends ApplicationModel.fields({',
+      '  email: string().required().unique(),',
+      '  name: string().required(),',
+      '}) {}',
+      '',
+    ].join('\n'),
+  )
+
+  await generateAndMigrate()
+
+  write(
+    'db/seeds.ts',
+    [
+      "await User.create({ email: 'taken@example.com', name: 'First' })",
+      "await User.create({ email: 'taken@example.com', name: 'Second' })",
+    ].join('\n'),
+  )
+
+  const duplicate = await run('db', 'seed')
+  expect(duplicate.status).toBe(1)
+  expect(duplicate.stdout).toBe('')
+
+  expect(duplicate.stderr).toBe(
+    'db/seeds.ts:2: User is invalid. email: Already taken.',
+  )
+
+  write('db/seeds.ts', "await User.create({ email: '', name: '' })\n")
+
+  const invalid = await run('db', 'seed')
+  expect(invalid.status).toBe(1)
+
+  expect(invalid.stderr).toBe(
+    'db/seeds.ts:1: User is invalid. email: Required. name: Required.',
+  )
+
+  write(
+    'db/seeds.ts',
+    [
+      'async function step1() { return await step2() }',
+      'async function step2() { return await step3() }',
+      'async function step3() { return await step4() }',
+      'async function step4() { return await step5() }',
+      "async function step5() { await User.create({ email: 'taken@example.com', name: 'Deep' }) }",
+      'await step1()',
+    ].join('\n'),
+  )
+
+  const deep = await run('db', 'seed')
+  expect(deep.status).toBe(1)
+
+  expect(deep.stderr).toBe(
+    'db/seeds.ts:5: User is invalid. email: Already taken.',
+  )
+})
+
 test('TypeScript checks db/seeds.ts with the generated names', async () => {
   await generateAndMigrate()
 

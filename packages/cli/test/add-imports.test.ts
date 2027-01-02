@@ -21,7 +21,7 @@ function imports(code: string, path = 'app/models/file.ts'): string {
     pistonNames,
   ).code
 
-  return output.slice(0, output.indexOf(code))
+  return output.slice(0, output.indexOf(code)).trimEnd()
 }
 
 const fromItsFile = 'import { User } from "/blog/app/models/user.ts";'
@@ -82,7 +82,9 @@ test.each([
   ['test/other_test.ts', 'const a = 1', ''],
 ])('%s loads every class first', (path, code, ownImports) => {
   expect(imports(code, path)).toBe(
-    ['import "/blog/.piston/classes.js";', ownImports].join(' ').trim(),
+    ['import "/blog/.piston/classes.js";', ownImports]
+      .filter(Boolean)
+      .join('\n'),
   )
 })
 
@@ -125,7 +127,7 @@ test('storage names autoload conditionally and allow local imports, variables an
       names,
     ).code
 
-    return output.slice(0, output.indexOf(code))
+    return output.slice(0, output.indexOf(code)).trimEnd()
   }
 
   expect(withNames('const read = () => bucket().get("a")', storageOnly)).toBe(
@@ -183,7 +185,7 @@ test('storage names autoload conditionally and allow local imports, variables an
   ).toBe('import { bucket } from "@pistonjs/storage";')
 })
 
-test('the imports stay on the first line and come with a source map', () => {
+test('each import sits on its own line ahead of the file with a source map', () => {
   const code = 'const a = 1\nexport const make = () => new User(a)'
   const { program } = parseSync('file.ts', code)
 
@@ -194,6 +196,6 @@ test('the imports stay on the first line and come with a source map', () => {
     pistonNames,
   )
 
-  expect(output.code.split('\n')).toHaveLength(2)
-  expect(output.map.mappings).not.toBe('')
+  expect(output.code).toBe(`${onceLoaded}\n${code}`)
+  expect(output.map.mappings).toMatch(/^;AAAA,/)
 })
