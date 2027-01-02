@@ -21,6 +21,17 @@ export const authenticatedController: GeneratedFile = {
     return this.#session
   }
 
+  /** The address to open after signing in. It always stays on this site. */
+  protected get returnTo(): string {
+    const { url } = this.c.req
+    const target = URL.parse(this.c.req.query('return_to') || '/', url)
+
+    return target?.origin === new URL(url).origin &&
+      !target.pathname.startsWith('//')
+      ? target.pathname + target.search + target.hash
+      : '/'
+  }
+
   /** Loads the user on a page that can also be visited signed out. */
   async findUser(): Promise<User | null> {
     if (this.#session === undefined) {

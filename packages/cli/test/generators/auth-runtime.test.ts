@@ -97,6 +97,81 @@ test('ordinary actions require sign-in and public actions can read the user', as
   const welcome = await browser.json.get('/welcome')
   expect(await welcome.json()).toEqual({ email: user.email })
 })
+
+test('sign-in and sign-up links keep return_to across pages and rejected forms', async () => {
+  const existing = await UserFactory.create()
+  const destination = '/password?tab=security'
+  const query = new URLSearchParams({ return_to: destination })
+
+  const signInPage = await request.get(\`/sign-in?\${query}\`)
+  expect(await signInPage.text()).toContain(
+    \`<a href="/sign-up?\${query}">Sign up</a>\`,
+  )
+
+  const failedSignIn = await request.post(\`/sign-in?\${query}\`, {
+    email: existing.email,
+    password: 'wrong',
+  })
+
+  expect(failedSignIn.status).toBe(422)
+  expect(await failedSignIn.text()).toContain(
+    \`<a href="/sign-up?\${query}">Sign up</a>\`,
+  )
+
+  const signUpPage = await request.get(\`/sign-up?\${query}\`)
+  expect(await signUpPage.text()).toContain(
+    \`<a href="/sign-in?\${query}">Sign in</a>\`,
+  )
+
+  const failedSignUp = await request.post(\`/sign-up?\${query}\`, {
+    email: existing.email,
+    password: 'sample password',
+  })
+
+  expect(failedSignUp.status).toBe(422)
+  expect(await failedSignUp.text()).toContain(
+    \`<a href="/sign-in?\${query}">Sign in</a>\`,
+  )
+
+  const signedUp = await request.post(\`/sign-up?\${query}\`, {
+    email: 'grace@example.com',
+    password: 'sample password',
+  })
+
+  assertRedirect(signedUp, destination, 303)
+})
+
+test.each([
+  '//evil.example',
+  '/\\\\evil.example',
+  'https://evil.example',
+  'javascript:alert(1)',
+  'https://app.test@evil.example',
+  'https://app.test//evil.example',
+])('sign-in and sign-up drop unsafe return_to "%s"', async (unsafe) => {
+  const user = await UserFactory.create()
+  const query = new URLSearchParams({ return_to: unsafe })
+
+  const signInPage = await request.get(\`/sign-in?\${query}\`)
+  expect(await signInPage.text()).toContain('href="/sign-up?return_to=%2F"')
+
+  const signUpPage = await request.get(\`/sign-up?\${query}\`)
+  expect(await signUpPage.text()).toContain('href="/sign-in?return_to=%2F"')
+
+  const signedIn = await request.post(\`/sign-in?\${query}\`, {
+    email: user.email,
+    password: 'sample password',
+  })
+
+  assertRedirect(signedIn, '/', 303)
+
+  const signedUp = await request.post(\`/sign-up?\${query}\`, {
+    email: \`new-\${crypto.randomUUID()}@example.com\`,
+    password: 'sample password',
+  })
+
+  assertRedirect(signedUp, '/', 303)
+})
 `,
     )
 

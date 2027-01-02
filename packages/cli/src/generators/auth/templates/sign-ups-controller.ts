@@ -12,7 +12,10 @@ export const signUpsController: GeneratedFile = {
   ]
 
   new() {
-    return this.render(SignUpPage, { form: this.form(User) })
+    return this.render(SignUpPage, {
+      form: this.form(User),
+      returnTo: this.returnTo,
+    })
   }
 
   async create() {
@@ -22,7 +25,7 @@ export const signUpsController: GeneratedFile = {
 
     await Session.start(user, this.cookies)
 
-    return this.redirect('/')
+    return this.redirect(this.returnTo)
   }
 }
 `,

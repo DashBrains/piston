@@ -2,7 +2,13 @@ import { type GeneratedFile } from '../../writer.js'
 
 export const signUpPage: GeneratedFile = {
   path: 'app/views/sign_up_page.tsx',
-  content: `export function SignUpPage({ form }: { form: Form<User> }) {
+  content: `export function SignUpPage({
+  form,
+  returnTo,
+}: {
+  form: Form<User>
+  returnTo: string
+}) {
   return (
     <>
       <title>Sign up</title>
@@ -22,7 +28,9 @@ export const signUpPage: GeneratedFile = {
         <button type="submit">Sign up</button>
       </form>
       <p>
-        <a href="/sign-in">Sign in</a>
+        <a href={\`/sign-in?\${new URLSearchParams({ return_to: returnTo })}\`}>
+          Sign in
+        </a>
       </p>
     </>
   )

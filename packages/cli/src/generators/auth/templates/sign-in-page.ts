@@ -1,16 +1,28 @@
 import { type GeneratedFile } from '../../writer.js'
 
 export function signInPage(signUp: boolean): GeneratedFile {
+  const header = signUp
+    ? `export function SignInPage({
+  form,
+  returnTo,
+}: {
+  form: Form<SignInForm>
+  returnTo: string
+}) {`
+    : `export function SignInPage({ form }: { form: Form<SignInForm> }) {`
+
   const link = signUp
     ? `
       <p>
-        <a href="/sign-up">Sign up</a>
+        <a href={\`/sign-up?\${new URLSearchParams({ return_to: returnTo })}\`}>
+          Sign up
+        </a>
       </p>`
     : ''
 
   return {
     path: 'app/views/sign_in_page.tsx',
-    content: `export function SignInPage({ form }: { form: Form<SignInForm> }) {
+    content: `${header}
   return (
     <>
       <title>Sign in</title>

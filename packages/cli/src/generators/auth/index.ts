@@ -47,7 +47,6 @@ const baseFiles = [
   signInForm,
   changePasswordForm,
   authenticatedController,
-  sessionsController,
   passwordsController,
   changePasswordPage,
   signInSupport,
@@ -65,9 +64,9 @@ interface ControllerRoutes {
   ])[]
 }
 
-const authRoutes: readonly ControllerRoutes[] = [
+const authRoutes = (sessions: GeneratedFile): readonly ControllerRoutes[] => [
   {
-    file: sessionsController,
+    file: sessions,
     controller: 'SessionsController',
     actions: [
       ['get', '/sign-in', 'new'],
@@ -111,8 +110,11 @@ export async function generateAuthFiles(
     currentPage?.includes('SignInForm') === true &&
     !currentPage.includes('/sign-up')
 
+  const sessions = sessionsController(signUp && !needsSignUpLink)
+
   const files = [
     ...baseFiles,
+    sessions,
     ...(needsSignUpLink ? [] : [page]),
     ...(signUp ? signUpFiles : []),
   ]
@@ -125,7 +127,7 @@ export async function generateAuthFiles(
   const plan = new FilePlan(root, options)
   await plan.collect(files)
 
-  const additions = authRoutes
+  const additions = authRoutes(sessions)
     .filter(({ file }) => files.includes(file) && !plan.keeps(file))
     .flatMap(({ controller, actions }) =>
       actions.map(([method, path, action]): RouteAddition => ({
@@ -162,7 +164,7 @@ export async function generateAuthFiles(
     ...(plan.keeps(user)
       ? [
           'Your existing User model needs these members. Lowercase the emails that you already store.',
-          '  email: string().required().unique().check(z.email().toLowerCase())',
+          '  email: string().required().unique().check(z.email().max(254).toLowerCase())',
           '  password: password().required()',
           "  sessions = hasMany(() => Session, { onDelete: 'delete' })",
         ]
@@ -170,7 +172,8 @@ export async function generateAuthFiles(
     ...(needsSignUpLink
       ? [
           `Add a link to the sign-up page in ${page.path}.`,
-          '  <a href="/sign-up">Sign up</a>',
+          `Pass it returnTo: this.returnTo from new() in ${sessions.path}.`,
+          '  <a href={`/sign-up?${new URLSearchParams({ return_to: returnTo })}`}>Sign up</a>',
         ]
       : []),
     ...(options['no-migration'] && !options['dry-run']
